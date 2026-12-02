@@ -2,6 +2,7 @@ import { clickable } from "../../../components/clickable";
 import { AsyncSection } from "../../../components/AsyncSection";
 import { useProducts, useSaveDraft } from "../../../queries";
 import { useStepFields } from "./useStepFields";
+import { useChangeForm } from "../../../components/formMode";
 import { useFormContext } from "react-hook-form";
 import type { OnboardingForm } from "../../../types";
 
@@ -10,6 +11,7 @@ export function ProductSelectionStep() {
   const { values, choose, message, register } = useStepFields();
   const { getValues } = useFormContext<OnboardingForm>();
   const saveDraft = useSaveDraft();
+  const change = useChangeForm();
 
   const selectedStr = (values.product as string) || "";
   // Split multiple products by comma (e.g. "smart-web-pay,entervo-connect")
@@ -34,8 +36,9 @@ export function ProductSelectionStep() {
       .join(", ");
     choose("productName", nextNames);
 
-    // Auto-save draft in DB so already filled matching fields are never lost
-    saveDraft.mutate(getValues());
+    // Auto-save draft in DB so already filled matching fields are never lost.
+    // A change request isn't a draft: saving it there would overwrite the person's own.
+    if (!change) saveDraft.mutate(getValues());
   };
 
   const startingProductObj = (products.data ?? []).find(p => p.id === selectedList[0]);

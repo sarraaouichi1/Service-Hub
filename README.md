@@ -167,6 +167,23 @@ To send for real:
 *Send test email* and *Send test message* on the screen show at once whether
 the channel accepted the message, and why not.
 
+## Installations and change requests (v1.3)
+
+Every request and its full configuration is stored in PostgreSQL, and what it
+produces is kept as rows: the **customer company**, each **installation** (a
+live system), the **products** bought (with sales order numbers), the **car
+parks** and the **cell computers**. See [docs/data-model.md](docs/data-model.md).
+
+**Installations** in the sidebar lists them — all of them for S&B staff, its
+own company's for a customer, its customers' for a partner. An installation's
+page shows its products, car parks, cell computers, payment provider and full
+history. **Request a change** (or a shortcut: add a product, a car park, a
+cell computer, change an IP address) opens the onboarding form pre-filled with
+the live configuration and lists what will change as it is edited. Changes
+that add a product or a car park go to Sales first; technical ones go straight
+to DevOps. The installation changes when DevOps completes the request, and the
+history records what changed and who applied it.
+
 ## Inviting users
 
 Creating a user without a password returns a one-time activation link (valid
@@ -193,6 +210,7 @@ node scripts/ui-check.cjs           # wizard, admin screens, invitations, themes
 node scripts/ui-check-onepage.cjs   # one-page request, demo accounts, per-field copy
 node scripts/ui-check-projects.cjs  # sales order number, All Projects filters/groups/columns/export
 node scripts/ui-check-notifications.cjs  # account managers, workflow notifications, message log
+node scripts/ui-check-installations.cjs  # installations, change requests, customer accounts
 ```
 
 The API tests drive the real SMTP client and Teams post against local stand-ins

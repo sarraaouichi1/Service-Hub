@@ -1,105 +1,17 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { PSP_DEFINITIONS, blockingRulesFor, can, createOnboardingSchemas, needsPaymentProvider, normalizeDraft, parseProducts } from "@service-hub/shared";
-import type { RuleOverrides } from "@service-hub/shared";
+import { blockingRulesFor, can, createOnboardingSchemas, needsPaymentProvider, normalizeDraft, parseProducts } from "@service-hub/shared";
 import type { AuthUser, OnboardingForm } from "@service-hub/shared";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { requireAnyPermission, requirePermission, requireSignedIn } from "../rbac/guard.js";
 import { announce } from "../notify/workflow.js";
+import { mergeSecrets, withoutSecrets } from "../data/secrets.js";
+import { loadRuleOverrides } from "../data/ruleOverrides.js";
+import { applyProject, findOrCreateCustomer } from "../data/installations.js";
 
 const STATUSES = ["draft", "progress", "review", "approved", "sales-approval", "onboarded"] as const;
 
-/**
- * Credentials the draft carries. They are accepted on a write and never
- * returned by a read, so they stop round-tripping through the browser.
- *
- * This is a floor, not a solution: they are still stored in the draft's JSON
- * rather than encrypted in a secret store, which is what a real PSP integration
- * needs. Anything added here must be added to that store too.
- *
- * Top-level ones are named directly; each cell computer carries its own UI
- * password, reported as `cellComputers.<key>.uiPassword`.
- */
-const SECRET_FIELDS = ["pspKey", "pspSecret"] as const;
-const CELL_SECRET_FIELDS = ["uiPassword"] as const;
-/**
- * PSP credential fields marked secret in the shared PSP definitions. A key is
- * secret if any PSP treats it so — `apiKey` is a secret for NMI, Worldline and
- * CCV alike — so switching PSP can never expose what another one stored.
- * Reported as `pspConfig.fields.<key>`.
- */
-const PSP_SECRET_KEYS = new Set(PSP_DEFINITIONS.flatMap((p) => p.fields.filter((f) => f.secret).map((f) => f.key)));
-
-/** A copy of the draft with every credential removed, and the list of those on file. */
-export function withoutSecrets(stored: OnboardingForm): { draft: OnboardingForm; secretsOnFile: string[] } {
-  const draft: OnboardingForm = { ...stored };
-  const secretsOnFile: string[] = [];
-  for (const key of SECRET_FIELDS) {
-    if (typeof stored[key] === "string" && stored[key]!.length > 0) secretsOnFile.push(key);
-    delete draft[key];
-  }
-  if (Array.isArray(stored.cellComputers)) {
-    draft.cellComputers = stored.cellComputers.map((cell) => {
-      const copy = { ...cell };
-      for (const key of CELL_SECRET_FIELDS) {
-        if (typeof cell[key] === "string" && cell[key].length > 0) secretsOnFile.push(`cellComputers.${cell.key}.${key}`);
-        copy[key] = "";
-      }
-      return copy;
-    });
-  }
-  if (stored.pspConfig) {
-    const fields = { ...(stored.pspConfig.fields ?? {}) };
-    for (const key of Object.keys(fields)) {
-      if (!PSP_SECRET_KEYS.has(key)) continue;
-      if (fields[key]) secretsOnFile.push(`pspConfig.fields.${key}`);
-      fields[key] = "";
-    }
-    draft.pspConfig = { methods: [...(stored.pspConfig.methods ?? [])], fields };
-  }
-  return { draft, secretsOnFile };
-}
-
-/**
- * A blank credential means "leave it alone", not "clear it" — the client is
- * never sent the current value, so it cannot echo one back. Cell computers are
- * matched by their stable key, so reordering or renaming one keeps its password.
- */
-export function mergeSecrets(incoming: OnboardingForm, stored: OnboardingForm): OnboardingForm {
-  const merged: OnboardingForm = { ...incoming };
-  for (const key of SECRET_FIELDS) {
-    const supplied = incoming[key];
-    if (typeof supplied === "string" && supplied.length > 0) continue;
-    if (typeof stored[key] === "string") merged[key] = stored[key];
-    else delete merged[key];
-  }
-  if (Array.isArray(incoming.cellComputers)) {
-    const storedCells = new Map((stored.cellComputers ?? []).map((c) => [c.key, c]));
-    merged.cellComputers = incoming.cellComputers.map((cell) => {
-      const copy = { ...cell };
-      for (const key of CELL_SECRET_FIELDS) {
-        if (typeof cell[key] === "string" && cell[key].length > 0) continue;
-        copy[key] = storedCells.get(cell.key)?.[key] ?? "";
-      }
-      return copy;
-    });
-  }
-  if (!incoming.pspConfig && stored.pspConfig) {
-    // A save that doesn't carry the PSP form at all leaves it as stored.
-    merged.pspConfig = stored.pspConfig;
-  } else if (incoming.pspConfig) {
-    const storedFields = stored.pspConfig?.fields ?? {};
-    const fields = { ...(incoming.pspConfig?.fields ?? {}) };
-    for (const key of PSP_SECRET_KEYS) {
-      if (fields[key]) continue;
-      if (storedFields[key]) fields[key] = storedFields[key];
-      else delete fields[key];
-    }
-    merged.pspConfig = { methods: incoming.pspConfig.methods ?? stored.pspConfig?.methods ?? [], fields };
-  }
-  return merged;
-}
 
 /**
  * A project as list and detail endpoints return it. The stored configuration
@@ -128,14 +40,6 @@ function toPublicProject<T extends { data?: unknown; createdById: string | null;
   };
 }
 
-/** The rule flags as an administrator has set them, for checks run on the server. */
-async function loadRuleOverrides(): Promise<RuleOverrides> {
-  const overrides: RuleOverrides = {};
-  for (const row of await prisma.rule.findMany()) {
-    overrides[row.id] = { active: row.active, severity: row.severity as "error" | "warning" };
-  }
-  return overrides;
-}
 
 const SALES_ORDER_REQUIRED = "Enter the sales order number before releasing the project for deployment";
 
@@ -143,8 +47,10 @@ const SALES_ORDER_REQUIRED = "Enter the sales order number before releasing the 
  * Whether this person may see a given project's details. S&B roles hold
  * project:read-any; partners and customers see the projects they submitted.
  */
-function canSeeProject(user: AuthUser, project: { createdById: string | null }) {
-  return can(user.permissions, "project:read-any") || project.createdById === user.id;
+function canSeeProject(user: AuthUser, project: { createdById: string | null; customerId?: number | null }) {
+  return can(user.permissions, "project:read-any") || project.createdById === user.id ||
+    // A colleague's request for the same customer company.
+    (user.customerId != null && project.customerId === user.customerId);
 }
 
 /**
@@ -211,7 +117,9 @@ export async function projectRoutes(app: FastifyInstance) {
       };
       // A partner's or customer's own submissions are always theirs to see,
       // whatever the country guess makes of their organisation's name.
-      projects = projects.filter(p => matchCountry(p.country) || p.createdById === request.authUser!.id);
+      const customerId = request.authUser!.customerId;
+      projects = projects.filter(p => matchCountry(p.country) || p.createdById === request.authUser!.id ||
+        (customerId != null && p.customerId === customerId));
     }
 
     // Sort projects by country, then by name
@@ -311,7 +219,8 @@ export async function projectRoutes(app: FastifyInstance) {
       // Checked on the way in and against clearing it afterwards, not on every
       // save: projects released before the number existed can still be deployed.
       const released = ["approved", "onboarded"];
-      const releasing = status === "approved" && existing.status !== "approved";
+      // A technical change request carries no sales order; everything else does.
+      const releasing = status === "approved" && existing.status !== "approved" && existing.requiresSalesOrder;
       const clearing = !son && existing.salesOrderNumber !== "" && released.includes(status ?? existing.status);
       if (!son && (releasing || clearing)) {
         return reply.code(422).send({ message: SALES_ORDER_REQUIRED, fieldErrors: { salesOrderNumber: SALES_ORDER_REQUIRED } });
@@ -322,7 +231,14 @@ export async function projectRoutes(app: FastifyInstance) {
       if (son !== existing.salesOrderNumber) data.salesOrderNumber = son;
       if (status === "onboarded" && existing.status !== "onboarded") data.onboardedAt = new Date();
 
-      const updated = await prisma.project.update({ where: { id }, data });
+      // Completing deployment writes the request to its installation in the
+      // same transaction: the project never says onboarded while the
+      // installation doesn't show it, or the other way round.
+      const updated = await prisma.$transaction(async (tx) => {
+        const row = await tx.project.update({ where: { id }, data });
+        if (row.status === "onboarded" && existing.status !== "onboarded") await applyProject(tx, row, user.id);
+        return tx.project.findUniqueOrThrow({ where: { id } });
+      });
       if (updated.status !== existing.status) {
         if (updated.status === "approved") announce("ready-for-deployment", updated, user.id);
         if (updated.status === "onboarded") announce("onboarded", updated, user.id);
@@ -374,10 +290,15 @@ export async function projectRoutes(app: FastifyInstance) {
       }
     }
 
+    const partner = request.authUser!.partner || (draft.opName ?? "—");
+    const customerId = await findOrCreateCustomer(prisma, draft, partner, {
+      id: request.authUser!.id, roles: request.authUser!.roles, customerId: request.authUser!.customerId ?? null,
+    });
     const project = await prisma.project.create({
       data: {
         name: draft.opName ?? "Untitled onboarding",
-        partner: request.authUser!.partner || (draft.opName ?? "—"),
+        partner,
+        customerId,
         pm: request.authUser!.name,
         step: 6,
         total: 6,

@@ -13,8 +13,17 @@ import { resetLoginRateLimits } from "../auth/rateLimit.js";
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from "@service-hub/shared";
 import { deliveryConfig, settle } from "../notify/delivery.js";
 import { decodeMime, startFakeSmtp, startFakeTeams } from "./fakes.js";
+import { syncInstallations } from "../data/installations.js";
 
 let failed = 0;
+/**
+ * Deletes one project a check created. Skips an undefined id: Prisma reads
+ * `{ id: undefined }` as no filter at all and would empty the table.
+ */
+const removeProject = async (id: number | undefined) => {
+  if (id !== undefined) await prisma.project.deleteMany({ where: { id } });
+};
+
 const check = (label: string, got: unknown, want: unknown) => {
   const ok = JSON.stringify(got) === JSON.stringify(want);
   if (!ok) failed++;
@@ -42,6 +51,8 @@ const DEMO_ONBOARDING_DRAFT = {
 const PASSWORD = process.env.SEED_PASSWORD ?? "ChangeMe123!dev";
 
 async function main() {
+  // Installations and customers created by this run are removed at the end.
+  const startedAt = new Date();
   // Re-runnable: a run that fails mid-way must not poison the next one.
   await prisma.user.deleteMany({ where: { email: { in: ["ada.lovelace@example.com", "e@v.il", "z@y.com"] } } });
   await prisma.template.deleteMany({ where: { title: "Ireland" } });
@@ -250,12 +261,12 @@ async function main() {
   await call(`/api/rules/${ipRule.id}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ active: false }) });
   const allowed = await call("/api/projects/submit", { method: "POST", cookie: admin.cookie, body: JSON.stringify(badIp) });
   check("switching the rule off stops the server enforcing it", allowed.status, 201);
-  await prisma.project.deleteMany({ where: { id: (allowed.body?.project as { id: number }).id } });
+  await removeProject((allowed.body?.project as { id: number } | undefined)?.id);
 
   await call(`/api/rules/${ipRule.id}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ severity: "warning" }) });
   const softened = await call("/api/projects/submit", { method: "POST", cookie: admin.cookie, body: JSON.stringify(badIp) });
   check("a rule softened to a warning stops blocking too", softened.status, 201);
-  await prisma.project.deleteMany({ where: { id: (softened.body?.project as { id: number }).id } });
+  await removeProject((softened.body?.project as { id: number } | undefined)?.id);
   await call(`/api/rules/${ipRule.id}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ active: true, severity: "error" }) });
   check("and turning it back on restores the block", (await call("/api/projects/submit", { method: "POST", cookie: admin.cookie, body: JSON.stringify(badIp) })).status, 422);
 
@@ -348,7 +359,7 @@ async function main() {
   check("a malformed sales order number is refused", badSon.status, 422);
   check("with the rule's message", /letters, digits/.test((badSon.body?.fieldErrors as Record<string, string>)?.salesOrderNumber ?? ""), true);
   check("a project manager may not set the sales order number", (await patchAs((await login(PM)).cookie, { salesOrderNumber: "4500123456" })).status, 403);
-  check("nor may a customer, who can't even see this project", (await patchAs((await login(CUSTOMER)).cookie, { salesOrderNumber: "4500123456" })).status, 404);
+  check("nor may the customer company it was submitted for", (await patchAs((await login(CUSTOMER)).cookie, { salesOrderNumber: "4500123456" })).status, 403);
   check("even an administrator can't release without one", (await patchAs(admin.cookie, { status: "approved" })).status, 422);
   check("still waiting in the Delivery Check", (await prisma.project.findUniqueOrThrow({ where: { id: newProj.id } })).status, "sales-approval");
 
@@ -475,7 +486,7 @@ async function main() {
   check("a submission completes its secrets from the saved draft", fromStored.status, 201);
   const storedConfig = (await call(`/api/projects/${(fromStored.body?.project as { id: number }).id}/configuration`, { cookie: admin.cookie })).body as { configuration: unknown; secretsOnFile: string[] };
   check("the stored configuration hides PSP secrets too", JSON.stringify(storedConfig.configuration).includes("shh"), false);
-  await prisma.project.deleteMany({ where: { id: (fromStored.body?.project as { id: number }).id } });
+  await removeProject((fromStored.body?.project as { id: number } | undefined)?.id);
 
   const noSecrets = { ...DEMO_DRAFT_WITHOUT_SECRETS, salesApproved: true };
   const refused = await call("/api/projects/submit", { method: "POST", cookie: (await login(PM)).cookie, body: JSON.stringify(noSecrets) });
@@ -646,6 +657,161 @@ async function main() {
   await Promise.all([smtp2.close(), teams.close(), teams2.close()]);
   await prisma.project.deleteMany({ where: { name: { in: ["Notify Test Garage", "Mail Down Garage", "Offline Garage"] } } });
 
+  // ── v1.3: customers, installations, change requests ────────────────────
+  type Detail = {
+    id: number; name: string; customer: { id: number; operatorId: string };
+    products: { product: string; status: string; salesOrderNumber: string }[];
+    cellComputers: { key: string; name: string; ip: string; passwordOnFile: boolean }[];
+    facilities: { key: string; name: string; cellComputer: string | null }[];
+    history: { summary: string[]; appliedBy: string | null }[];
+    requests: { id: number; kind: string; status: string }[];
+    payment: { provider: string; credentialsOnFile: string[] } | null;
+    linkedUsers: { email: string }[] | null;
+  };
+  const DEVOPS = "devops@scheidt-bachmann.de";
+  const PARTNER_NL = "partner@scheidt-bachmann.de";
+  const pm3 = (await login(PM)).cookie;
+  const sales3 = (await login(SALES)).cookie;
+  const devops3 = (await login(DEVOPS)).cookie;
+  const opId = String(70000 + (Date.now() % 9999)).slice(0, 5);
+  const onboard = await call("/api/projects/submit", { method: "POST", cookie: pm3, body: JSON.stringify({
+    ...DEMO_ONBOARDING_DRAFT, opName: "Install Test Operator", opId, siteName: "Install Test Site", salesApproved: true, contractDate: "2029-06-30",
+  }) });
+  check("an onboarding request is linked to its customer company when submitted", typeof (onboard.body?.project as { customerId: number }).customerId, "number");
+  const onboardId = (onboard.body?.project as { id: number }).id;
+  check("no installation exists before it is deployed", (await prisma.installation.count({ where: { name: "Install Test Site" } })), 0);
+  await call(`/api/projects/${onboardId}`, { method: "PATCH", cookie: sales3, body: JSON.stringify({ salesOrderNumber: "4500330001", status: "approved" }) });
+  check("DevOps completes it", (await call(`/api/projects/${onboardId}`, { method: "PATCH", cookie: devops3, body: JSON.stringify({ status: "onboarded" }) })).status, 200);
+  const instId = (await prisma.project.findUniqueOrThrow({ where: { id: onboardId } })).installationId!;
+  check("which creates the installation, in the same transaction", typeof instId, "number");
+  const detail = async (cookie: string) => (await call(`/api/installations/${instId}`, { cookie }));
+  let d = (await detail(pm3)).body?.installation as Detail;
+  check("stored as rows: the customer with its operator ID", d.customer.operatorId, opId);
+  check("the product with its sales order number", d.products.map(p => `${p.product}:${p.status}:${p.salesOrderNumber}`), ["smart-web-pay:active:4500330001"]);
+  check("every cell computer", d.cellComputers.map(c => `${c.name}@${c.ip}`), ["CC-North@195.171.142.1", "CC-South@195.171.142.2"]);
+  check("every car park, linked to its cell computer", d.facilities.map(f => `${f.key}→${f.cellComputer}`), ["4439→cc-medway-1", "4440→cc-medway-1", "4441→cc-medway-2"]);
+  check("the payment provider, credentials reported only as on file", d.payment?.provider === "fiserv" && d.payment.credentialsOnFile.includes("sharedSecret"), true);
+  check("and the first history entry", d.history.map(h => h.summary.join()), ["Onboarded"]);
+  const rawDetail = JSON.stringify((await detail(pm3)).body);
+  check("no credential ever leaves through a read", ["pw123", "api-pw", "\"shh\"", "uiPassword"].some(x => rawDetail.includes(x)), false);
+  check("but they are stored, for DevOps' systems", (await prisma.cellComputer.findFirstOrThrow({ where: { installationId: instId, key: "cc-medway-1" } })).uiPassword, "pw123");
+  check("every configuration field is kept (product-sheet fields included)", ((await prisma.installation.findUniqueOrThrow({ where: { id: instId } })).settings as Record<string, unknown>).receiptEmails, "finance@medway.example");
+
+  // Who sees what.
+  const customer3 = (await login(CUSTOMER)).cookie;
+  const partner3 = (await login(PARTNER_NL)).cookie;
+  const listFor = async (cookie: string) => ((await call("/api/installations", { cookie })).body?.installations as { name: string }[]).map(i => i.name);
+  check("S&B staff see every installation", (await listFor(pm3)).includes("Install Test Site"), true);
+  check("the customer sees its own company's installation", (await listFor(customer3)).includes("Medway Hospital"), true);
+  check("but not another company's", (await listFor(customer3)).includes("Install Test Site"), false);
+  check("nor can it open one", (await detail(customer3)).status, 404);
+  check("a partner sees its customers' installations", (await listFor(partner3)).includes("Amsterdam Zuid P+R"), true);
+  check("and not other partners'", (await listFor(partner3)).includes("Medway Hospital"), false);
+  check("a reviewer has no installations screen", (await call("/api/installations", { cookie: (await login("reviewer@scheidt-bachmann.de")).cookie })).status, 403);
+
+  // A technical change: straight to DevOps; the installation changes only when it is applied.
+  const cfg = (await call(`/api/installations/${instId}/configuration`, { cookie: pm3 })).body as { configuration: Record<string, unknown> & { cellComputers: { uiPassword: string; ip: string }[] }; secretsOnFile: string[] };
+  check("Request a change opens with the live configuration", cfg.configuration.opName, "Install Test Operator");
+  check("without credentials, listed as on file", [cfg.configuration.cellComputers[0]!.uiPassword, cfg.secretsOnFile.includes("cellComputers.cc-medway-1.uiPassword")], ["", true]);
+  const changeIp = structuredClone(cfg.configuration);
+  changeIp.cellComputers[0]!.ip = "10.20.30.40";
+  const tech = await call(`/api/installations/${instId}/changes`, { method: "POST", cookie: pm3, body: JSON.stringify({ configuration: changeIp }) });
+  check("changing an IP address is accepted without retyping passwords", tech.status, 201);
+  check("described in plain words", (tech.body?.request as { changeSummary: string[] }).changeSummary, ["Cell computer CC-North: ip 195.171.142.1 → 10.20.30.40"]);
+  check("and goes straight to DevOps (no sales order for a technical change)", (tech.body?.request as { status: string }).status, "approved");
+  check("the live installation is unchanged until DevOps applies it", ((await detail(pm3)).body?.installation as Detail).cellComputers[0]!.ip, "195.171.142.1");
+  check("a second change waits for the first", (await call(`/api/installations/${instId}/changes`, { method: "POST", cookie: pm3, body: JSON.stringify({ configuration: changeIp }) })).status, 409);
+  const techId = (tech.body?.request as { id: number }).id;
+  check("DevOps applies it", (await call(`/api/projects/${techId}`, { method: "PATCH", cookie: devops3, body: JSON.stringify({ status: "onboarded" }) })).status, 200);
+  d = (await detail(pm3)).body?.installation as Detail;
+  check("the installation now has the new IP", d.cellComputers[0]!.ip, "10.20.30.40");
+  check("the passwords were kept", (await prisma.cellComputer.findFirstOrThrow({ where: { installationId: instId, key: "cc-medway-1" } })).uiPassword, "pw123");
+  check("and the history says what changed, and who applied it", [d.history[0]!.summary.join(), d.history[0]!.appliedBy], ["Cell computer CC-North: ip 195.171.142.1 → 10.20.30.40", "DevOps Bot"]);
+
+  // Adding a car park is commercial: Sales first, but no sales order needed without a new product.
+  const cfg2 = (await call(`/api/installations/${instId}/configuration`, { cookie: pm3 })).body as typeof cfg;
+  const withPark = { ...cfg2.configuration, facilities: [...(cfg2.configuration.facilities as object[]), { id: "9001", name: "Car Park Z", city: "Gillingham", inpayEntry: 30, inpayPayment: 30, cellComputer: "cc-medway-2", services: ["smart-web-pay"] }] };
+  const park = await call(`/api/installations/${instId}/changes`, { method: "POST", cookie: pm3, body: JSON.stringify({ configuration: withPark }) });
+  check("adding a car park goes to the Delivery Check", (park.body?.request as { status: string }).status, "sales-approval");
+  const parkId = (park.body?.request as { id: number }).id;
+  check("Sales confirms it without a sales order", (await call(`/api/projects/${parkId}`, { method: "PATCH", cookie: sales3, body: JSON.stringify({ status: "approved" }) })).status, 200);
+  await call(`/api/projects/${parkId}`, { method: "PATCH", cookie: devops3, body: JSON.stringify({ status: "onboarded" }) });
+  check("and once applied the car park is there", ((await detail(pm3)).body?.installation as Detail).facilities.map(f => f.name).includes("Car Park Z"), true);
+
+  // Buying another product a year later: a sales order is required, and kept per product.
+  const cfg3 = (await call(`/api/installations/${instId}/configuration`, { cookie: pm3 })).body as typeof cfg;
+  const withProduct = {
+    ...cfg3.configuration, product: "smart-web-pay,smart-validation",
+    tenantShortname: "installtest", tenantDescription: "Install test", subtechEmail: "tech@example.com",
+    incidentEmail: "incident@example.com", onboardingEmail: "onboarding@example.com",
+    facilities: (cfg3.configuration.facilities as { services?: string[] }[]).map(f => ({ ...f, services: ["smart-web-pay", "smart-validation"], timezone: "Europe/London", mediaTypes: ["barcode"] })),
+  };
+  const buy = await call(`/api/installations/${instId}/changes`, { method: "POST", cookie: pm3, body: JSON.stringify({ configuration: withProduct }) });
+  check("adding a product is accepted", buy.status, 201);
+  const buyId = (buy.body?.request as { id: number })?.id;
+  check("and says so first", (buy.body?.request as { changeSummary: string[] })?.changeSummary?.[0], "Adds product entervo smart validation");
+  check("Sales can't release it without a sales order", (await call(`/api/projects/${buyId}`, { method: "PATCH", cookie: sales3, body: JSON.stringify({ status: "approved" }) })).status, 422);
+  await call(`/api/projects/${buyId}`, { method: "PATCH", cookie: sales3, body: JSON.stringify({ salesOrderNumber: "4500330002", status: "approved" }) });
+  await call(`/api/projects/${buyId}`, { method: "PATCH", cookie: devops3, body: JSON.stringify({ status: "onboarded" }) });
+  d = (await detail(pm3)).body?.installation as Detail;
+  check("both products are listed, each with its own sales order", d.products.map(p => `${p.product}:${p.salesOrderNumber}`), ["smart-web-pay:4500330001", "smart-validation:4500330002"]);
+
+  // Taking a product away keeps it on record as removed.
+  const cfg4 = (await call(`/api/installations/${instId}/configuration`, { cookie: pm3 })).body as typeof cfg;
+  const drop = { ...cfg4.configuration, product: "smart-web-pay", facilities: (cfg4.configuration.facilities as { services?: string[] }[]).map(f => ({ ...f, services: ["smart-web-pay"] })) };
+  const dropReq = await call(`/api/installations/${instId}/changes`, { method: "POST", cookie: pm3, body: JSON.stringify({ configuration: drop }) });
+  await call(`/api/projects/${(dropReq.body?.request as { id: number })?.id}`, { method: "PATCH", cookie: devops3, body: JSON.stringify({ status: "onboarded" }) });
+  check("a removed product stays in the purchase history", ((await detail(pm3)).body?.installation as Detail).products.map(p => `${p.product}:${p.status}`), ["smart-web-pay:active", "smart-validation:removed"]);
+  check("the history has one entry per applied request", ((await detail(pm3)).body?.installation as Detail).history.length, 5);
+
+  // Refusals.
+  const cfg5 = (await call(`/api/installations/${instId}/configuration`, { cookie: pm3 })).body as typeof cfg;
+  check("a change that changes nothing is refused", (await call(`/api/installations/${instId}/changes`, { method: "POST", cookie: pm3, body: JSON.stringify({ configuration: cfg5.configuration }) })).status, 422);
+  const badChange = structuredClone(cfg5.configuration);
+  badChange.cellComputers[0]!.ip = "999.1.1.1";
+  const bad = await call(`/api/installations/${instId}/changes`, { method: "POST", cookie: pm3, body: JSON.stringify({ configuration: badChange }) });
+  check("an invalid change is refused with field errors, like a submission", [bad.status, Boolean(bad.body?.fieldErrors)], [422, true]);
+  check("Sales reads installations but can't request changes", (await call(`/api/installations/${instId}/changes`, { method: "POST", cookie: sales3, body: JSON.stringify({ configuration: changeIp }) })).status, 403);
+
+  // The customer requests a change to its own installation.
+  const medway = await prisma.installation.findFirstOrThrow({ where: { name: "Medway Hospital", customer: { users: { some: { email: CUSTOMER } } } }, include: { cellComputers: true } });
+  // Credentials on file, as the seed gives a fresh database, so the customer needn't retype them.
+  await prisma.cellComputer.updateMany({ where: { installationId: medway.id }, data: { uiPassword: "demo-pw" } });
+  await prisma.installation.update({ where: { id: medway.id }, data: { pspSecrets: { fields: { apiPassword: "demo", sharedSecret: "demo", privateKeyPassword: "demo" }, legacy: {} } } });
+  await prisma.project.deleteMany({ where: { installationId: medway.id, kind: "change", status: { in: ["sales-approval", "approved"] } } });
+  const mine = (await call(`/api/installations/${medway.id}/configuration`, { cookie: customer3 })).body as typeof cfg;
+  const myChange = structuredClone(mine.configuration);
+  myChange.cellComputers[0]!.ip = `195.171.142.${100 + (Date.now() % 100)}`;
+  const custReq = await call(`/api/installations/${medway.id}/changes`, { method: "POST", cookie: customer3, body: JSON.stringify({ configuration: myChange }) });
+  check("the customer can request a change to its own installation", custReq.status, 201);
+  check("and sees the request among its projects", ((await call("/api/projects", { cookie: customer3 })).body?.projects as { id: number }[]).some(p => p.id === (custReq.body?.request as { id: number })?.id), true);
+  // Never deleteMany with an undefined id: Prisma reads that as "no filter" and empties the table.
+  const custReqId = (custReq.body?.request as { id: number } | undefined)?.id;
+  if (custReqId) await prisma.project.delete({ where: { id: custReqId } });
+
+  // Linking accounts to a customer company.
+  const customers = (await call("/api/customers", { cookie: admin.cookie })).body?.customers as { id: number; name: string }[];
+  const medwayCustomer = customers.find(c => c.id === medway.customerId)!;
+  check("administrators list customer companies", Boolean(medwayCustomer), true);
+  check("others can't", (await call("/api/customers", { cookie: pm3 })).status, 403);
+  check("linking a partner account to Medway", (await call(`/api/customers/${medwayCustomer.id}/users`, { method: "POST", cookie: admin.cookie, body: JSON.stringify({ email: PARTNER_NL }) })).status, 200);
+  check("lets it see Medway's installation", (await listFor((await login(PARTNER_NL)).cookie)).includes("Medway Hospital"), true);
+  const partnerUser = await prisma.user.findUniqueOrThrow({ where: { email: PARTNER_NL } });
+  check("unlinking takes that away again", (await call(`/api/customers/${medwayCustomer.id}/users/${partnerUser.id}`, { method: "DELETE", cookie: admin.cookie })).status, 204);
+  check("so it no longer sees it", (await listFor((await login(PARTNER_NL)).cookie)).includes("Medway Hospital"), false);
+  check("linking an unknown address is explained", (await call(`/api/customers/${medwayCustomer.id}/users`, { method: "POST", cookie: admin.cookie, body: JSON.stringify({ email: "nobody@example.com" }) })).status, 422);
+
+  check("a later request never renames the customer company", (await prisma.customer.findUniqueOrThrow({ where: { id: medway.customerId } })).name, "Medway Hospital");
+
+  // Requests from before installations existed are brought in once.
+  const legacyLive = await prisma.project.create({ data: {
+    name: "Legacy Live Garage", partner: "S&B UK", pm: "Old", step: 6, total: 6, status: "onboarded", product: "smart-web-pay",
+    data: { ...DEMO_ONBOARDING_DRAFT, opName: "Legacy Live Garage", opId: String(Number(opId) + 1).slice(0, 5) } as object,
+  } });
+  const firstSync = await syncInstallations();
+  check("an onboarded request from before becomes an installation", [firstSync.created >= 1, Boolean((await prisma.project.findUniqueOrThrow({ where: { id: legacyLive.id } })).installationId)], [true, true]);
+  check("and running it again changes nothing", (await syncInstallations()).created, 0);
+
   // ── Sign out ────────────────────────────────────────────────────────────
   check("logout succeeds", (await call("/api/auth/logout", { method: "POST", cookie: admin.cookie })).status, 200);
   check("the session is dead afterwards", (await call("/api/auth/me", { cookie: admin.cookie })).status, 401);
@@ -653,6 +819,12 @@ async function main() {
   // ── Cleanup ─────────────────────────────────────────────────────────────
   await prisma.user.deleteMany({ where: { email: "ada.lovelace@example.com" } });
   await settle();
+  // What this run created: its requests (an onboarded one left behind would be
+  // turned back into an installation on the next start), its installations
+  // with their rows, and customers no account or installation uses.
+  await prisma.project.deleteMany({ where: { createdAt: { gte: startedAt } } });
+  await prisma.installation.deleteMany({ where: { createdAt: { gte: startedAt } } });
+  await prisma.customer.deleteMany({ where: { createdAt: { gte: startedAt }, installations: { none: {} }, users: { none: {} } } });
   await app.close();
   await prisma.$disconnect();
 

@@ -7,6 +7,7 @@ import type {
   AccountManager, AccountManagerInput, OutboundMessage, ProjectsView, TemplateDraft, UserRole,
 } from "@service-hub/shared";
 import { blockingRulesFor, createOnboardingSchemas } from "@service-hub/shared";
+import { useChangeForm } from "../components/formMode";
 import type { FormTextKey, OnboardingSchemas, RuleOverrides } from "@service-hub/shared";
 import * as api from "../api";
 import { useAuth } from "../modules/auth/useAuth";
@@ -30,6 +31,9 @@ export const keys = {
   accountManagers: ["account-managers"] as const,
   messagingStatus: ["messaging", "status"] as const,
   messages: ["messaging", "messages"] as const,
+  installations: ["installations"] as const,
+  installation: (id: number) => ["installations", id] as const,
+  installationConfiguration: (id: number) => ["installations", id, "configuration"] as const,
   message: (id: number) => ["messaging", "messages", id] as const,
   draft: ["draft"] as const,
   products: ["catalog", "products"] as const,
@@ -83,9 +87,12 @@ export function useOnboardingSchemas(): OnboardingSchemas {
   const rules = enforcement.data;
   // Required credentials are checked in the wizard too; ones the server
   // already holds count as given, since the browser is never sent them.
-  const secretsOnFile = useSavedDraft().data?.secretsOnFile;
+  const change = useChangeForm();
+  const draftSecrets = useSavedDraft().data?.secretsOnFile;
+  const secretsOnFile = change ? change.secretsOnFile : draftSecrets;
   const { can } = useAuth();
-  const requireDeliveryCheck = can("project:delivery-check");
+  // A change request has no Delivery Check of its own: Sales confirms it in the queue.
+  const requireDeliveryCheck = !change && can("project:delivery-check");
   return useMemo(() => {
     const options = { requireSecrets: true, secretsOnFile: secretsOnFile ?? [], requireDeliveryCheck };
     if (!rules) return createOnboardingSchemas(undefined, options);
@@ -110,7 +117,11 @@ export const useUsers = () => useQuery({ queryKey: keys.users, queryFn: api.list
 export const useSavedDraft = () => useQuery({ queryKey: keys.draft, queryFn: api.getDraft });
 
 /** Which credentials the server holds. Their values never reach the browser. */
-export const useSecretsOnFile = (): string[] => useSavedDraft().data?.secretsOnFile ?? [];
+export function useSecretsOnFile(): readonly string[] {
+  const change = useChangeForm();
+  const draft = useSavedDraft().data?.secretsOnFile;
+  return change ? change.secretsOnFile : draft ?? [];
+}
 
 /**
  * Products keyed by id — the lookup every project view needs to render a
@@ -150,8 +161,9 @@ function useInvalidating<TData, TVars>(
   });
 }
 
+// Completing deployment writes the installation, so its pages refresh too.
 export const useUpdateProject = (options?: UseMutationOptions<Project, Error, { id: number; patch: Partial<Project> }>) =>
-  useInvalidating(({ id, patch }) => api.updateProject(id, patch), [keys.projects], options);
+  useInvalidating(({ id, patch }) => api.updateProject(id, patch), [keys.projects, ["installations"]], options);
 
 /**
  * Saving a view writes the cache directly rather than refetching: the table
@@ -164,6 +176,20 @@ export const useSaveProjectsView = () => {
     onSuccess: (view) => client.setQueryData(keys.projectsView, view),
   });
 };
+
+// ─── Installations ──────────────────────────────────────────────────────────
+export const useInstallations = () => useQuery({ queryKey: keys.installations, queryFn: api.listInstallations });
+export const useInstallation = (id: number) => useQuery({ queryKey: keys.installation(id), queryFn: () => api.getInstallation(id) });
+/** Fetched fresh each time "Request a change" opens: it must start from the installation as it is now. */
+export const useInstallationConfiguration = (id: number) =>
+  useQuery({ queryKey: keys.installationConfiguration(id), queryFn: () => api.getInstallationConfiguration(id), staleTime: 0, gcTime: 0 });
+// A change request is a project too, so the lists and the installation's own page refresh.
+export const useRequestInstallationChange = (options?: UseMutationOptions<api.ChangeRequestResult, Error, { id: number; configuration: OnboardingForm }>) =>
+  useInvalidating(api.requestInstallationChange, [keys.installations, keys.projects, ["installations"]], options);
+export const useLinkCustomerUser = (options?: UseMutationOptions<unknown, Error, { customerId: number; email: string }>) =>
+  useInvalidating(api.linkCustomerUser, [["installations"]], options);
+export const useUnlinkCustomerUser = (options?: UseMutationOptions<void, Error, { customerId: number; userId: string }>) =>
+  useInvalidating(api.unlinkCustomerUser, [["installations"]], options);
 
 // ─── Account Managers and messaging ─────────────────────────────────────────
 export const useAccountManagers = (enabled = true) =>

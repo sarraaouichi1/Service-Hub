@@ -1,0 +1,216 @@
+import type { FastifyInstance } from "fastify";
+import type { Prisma } from "@prisma/client";
+import {
+  createOnboardingSchemas, describeChanges, needsPaymentProvider, normalizeDraft, parseProducts, splitConfiguration,
+  type AuthUser, type OnboardingForm,
+} from "@service-hub/shared";
+import { prisma } from "../db.js";
+import { requirePermission } from "../rbac/guard.js";
+import { PRODUCTS } from "../data/reference.js";
+import { installationForm, installationScope, loadInstallation, type InstallationGraph } from "../data/installations.js";
+import { mergeSecrets } from "../data/secrets.js";
+import { loadRuleOverrides } from "../data/ruleOverrides.js";
+import { announce } from "../notify/workflow.js";
+
+/** Statuses a change request is still open in: a second one would race it. */
+const OPEN = ["draft", "progress", "review", "sales-approval", "approved"];
+
+const productName = (id: string) => PRODUCTS.find((p) => p.id === id)?.name ?? id;
+
+/** An installation for the screen: everything but the credentials, which are reported as "on file". */
+function toDetail(inst: InstallationGraph) {
+  const pspSettings = (inst.pspSettings ?? {}) as { fields?: Record<string, string>; methods?: string[]; legacy?: Record<string, string> };
+  const pspSecrets = (inst.pspSecrets ?? {}) as { fields?: Record<string, string>; legacy?: Record<string, string> };
+  return {
+    id: inst.id,
+    name: inst.name,
+    status: inst.status,
+    customer: {
+      id: inst.customer.id, name: inst.customer.name, operatorId: inst.customer.operatorId, country: inst.customer.country,
+      partner: inst.customer.partner, email: inst.customer.email, phone: inst.customer.phone, address: inst.customer.address,
+    },
+    country: inst.country, lang: inst.lang, currency: inst.currency, vat: inst.vat, version: inst.version, domain: inst.domain,
+    products: inst.products.map((p) => ({
+      id: p.id, product: p.product, name: productName(p.product), status: p.status, salesOrderNumber: p.salesOrderNumber,
+      contractValidUntil: p.contractValidUntil, activatedAt: p.activatedAt, removedAt: p.removedAt, projectId: p.projectId,
+    })),
+    cellComputers: inst.cellComputers.map(({ uiPassword, installationId: _i, ...c }) => {
+      void _i;
+      return { ...c, passwordOnFile: uiPassword.length > 0 };
+    }),
+    facilities: inst.facilities.map(({ cellComputer, installationId: _i, cellComputerId: _c, ...f }) => {
+      void _i; void _c;
+      return { ...f, cellComputer: cellComputer?.key ?? null };
+    }),
+    payment: inst.pspProvider || inst.pspSettings
+      ? {
+        provider: inst.pspProvider,
+        methods: pspSettings.methods ?? [],
+        fields: { ...(pspSettings.fields ?? {}), ...(pspSettings.legacy ?? {}) },
+        credentialsOnFile: [...Object.keys(pspSecrets.fields ?? {}), ...Object.keys(pspSecrets.legacy ?? {})].filter((k) =>
+          (pspSecrets.fields?.[k] ?? pspSecrets.legacy?.[k] ?? "") !== ""),
+      }
+      : null,
+    createdAt: inst.createdAt,
+    updatedAt: inst.updatedAt,
+  };
+}
+
+export async function installationRoutes(app: FastifyInstance) {
+  const findVisible = async (id: number, request: { authUser?: AuthUser | null }) => {
+    const visible = await prisma.installation.findFirst({ where: { id, ...installationScope(request.authUser!) }, select: { id: true } });
+    return visible ? loadInstallation(id) : null;
+  };
+
+  /** The installations this person may see, with what each holds and whether a change is under way. */
+  app.get("/installations", { preHandler: requirePermission("installation:read") }, async (request) => {
+    const rows = await prisma.installation.findMany({
+      where: installationScope(request.authUser!),
+      include: {
+        customer: { select: { id: true, name: true, partner: true, operatorId: true } },
+        products: { where: { status: "active" }, select: { product: true } },
+        _count: { select: { cellComputers: true, facilities: true } },
+        projects: { where: { kind: "change", status: { in: OPEN } }, select: { id: true, status: true } },
+        revisions: { orderBy: { appliedAt: "desc" }, take: 1, select: { appliedAt: true } },
+      },
+      orderBy: [{ name: "asc" }],
+    });
+    const managers = new Map((await prisma.accountManager.findMany()).map((am) => [am.partner, am.name]));
+    return {
+      installations: rows.map((r) => ({
+        id: r.id, name: r.name, country: r.country, status: r.status,
+        customer: r.customer, accountManager: managers.get(r.customer.partner) ?? "",
+        products: r.products.map((p) => p.product),
+        cellComputers: r._count.cellComputers, facilities: r._count.facilities,
+        openChange: r.projects[0] ?? null,
+        lastChangedAt: r.revisions[0]?.appliedAt ?? r.updatedAt,
+      })),
+    };
+  });
+
+  app.get<{ Params: { id: string } }>("/installations/:id", { preHandler: requirePermission("installation:read") }, async (request, reply) => {
+    const inst = await findVisible(Number(request.params.id), request);
+    if (!inst) return reply.code(404).send({ message: "No such installation, or it isn't one of yours" });
+    const [requests, revisions, users, am] = await Promise.all([
+      prisma.project.findMany({
+        where: { installationId: inst.id }, orderBy: { id: "desc" },
+        select: { id: true, kind: true, name: true, status: true, pm: true, changeSummary: true, salesOrderNumber: true, createdAt: true, onboardedAt: true },
+      }),
+      prisma.installationRevision.findMany({ where: { installationId: inst.id }, orderBy: { appliedAt: "desc" }, select: { id: true, appliedAt: true, summary: true, projectId: true, appliedById: true } }),
+      request.authUser!.permissions.includes("customer:manage")
+        ? prisma.user.findMany({ where: { customerId: inst.customerId }, select: { id: true, name: true, email: true, roles: true } })
+        : Promise.resolve(null),
+      prisma.accountManager.findUnique({ where: { partner: inst.customer.partner } }),
+    ]);
+    const appliers = new Map((await prisma.user.findMany({
+      where: { id: { in: revisions.map((r) => r.appliedById).filter((x): x is string => Boolean(x)) } }, select: { id: true, name: true },
+    })).map((u) => [u.id, u.name]));
+    return {
+      installation: {
+        ...toDetail(inst),
+        accountManager: am ? { name: am.name, email: am.email } : null,
+        requests,
+        history: revisions.map((r) => ({ ...r, appliedBy: r.appliedById ? appliers.get(r.appliedById) ?? null : null })),
+        linkedUsers: users,
+      },
+    };
+  });
+
+  /** The installation as an onboarding form, credentials left out — what "Request a change" opens with. */
+  app.get<{ Params: { id: string } }>("/installations/:id/configuration", { preHandler: requirePermission("installation:read") }, async (request, reply) => {
+    const inst = await findVisible(Number(request.params.id), request);
+    if (!inst) return reply.code(404).send({ message: "No such installation, or it isn't one of yours" });
+    const { form, secretsOnFile } = installationForm(inst, { withSecrets: false });
+    return { configuration: form, secretsOnFile };
+  });
+
+  /**
+   * Asks for a change: the whole configuration as it should be. Credentials
+   * left blank keep the ones on file. Adding a product or a car park goes to
+   * Sales first (it needs a contract); anything else goes straight to DevOps.
+   * The installation itself changes only when DevOps completes the request.
+   */
+  app.post<{ Params: { id: string } }>("/installations/:id/changes", { preHandler: requirePermission("installation:change") }, async (request, reply) => {
+    const user = request.authUser!;
+    const inst = await findVisible(Number(request.params.id), request);
+    if (!inst) return reply.code(404).send({ message: "No such installation, or it isn't one of yours" });
+
+    const open = await prisma.project.findFirst({ where: { installationId: inst.id, kind: "change", status: { in: OPEN } } });
+    if (open) {
+      return reply.code(409).send({ message: `A change to this installation is already in progress (request #${open.id}). It has to be completed before another one is requested.` });
+    }
+
+    const current = installationForm(inst, { withSecrets: true }).form;
+    const body = (request.body as { configuration?: OnboardingForm } | undefined)?.configuration;
+    if (!body || typeof body !== "object") return reply.code(400).send({ message: "Send the configuration as it should be" });
+    const proposed = mergeSecrets(normalizeDraft(body), current);
+
+    const schemas = createOnboardingSchemas(await loadRuleOverrides(), { requireSecrets: true, requireDeliveryCheck: false });
+    const result = schemas.onboardingDraftSchema.safeParse(proposed);
+    if (!result.success) {
+      return reply.code(422).send({ message: "Check the form — some entries need attention", fieldErrors: schemas.toFormErrors(result.error) });
+    }
+    if (!needsPaymentProvider(parseProducts(proposed.product))) {
+      for (const key of Object.keys(proposed) as (keyof OnboardingForm)[]) {
+        if (["psp", "pspMid", "pspTid", "pspKey", "pspSecret", "pspConfig"].includes(key) || String(key).startsWith("pm_")) delete proposed[key];
+      }
+    }
+
+    const change = describeChanges(current, proposed, productName);
+    if (change.lines.length === 0) {
+      return reply.code(422).send({ message: "Nothing has changed yet — edit what should be different, then submit" });
+    }
+
+    const project = await prisma.project.create({
+      data: {
+        kind: "change",
+        name: `${inst.name} — change`,
+        partner: inst.customer.partner || user.partner || inst.customer.name,
+        pm: user.name,
+        step: 6,
+        total: 6,
+        status: change.commercial ? "sales-approval" : "approved",
+        requiresSalesOrder: change.addsProducts.length > 0,
+        psp: proposed.psp ?? "",
+        country: splitConfiguration(proposed).installation.country,
+        product: proposed.product ?? inst.products.map((p) => p.product).join(","),
+        salesOrderNumber: (proposed.salesOrderNumber ?? "").trim(),
+        data: proposed as unknown as Prisma.InputJsonObject,
+        changeSummary: change.lines,
+        createdById: user.id,
+        customerId: inst.customerId,
+        installationId: inst.id,
+      },
+    });
+    announce(change.commercial ? "delivery-check" : "ready-for-deployment", project, user.id);
+    return reply.code(201).send({
+      request: { id: project.id, status: project.status, changeSummary: project.changeSummary, commercial: change.commercial },
+    });
+  });
+
+  // ── Customer companies and their accounts ────────────────────────────────
+  app.get("/customers", { preHandler: requirePermission("customer:manage") }, async () => {
+    const customers = await prisma.customer.findMany({
+      orderBy: { name: "asc" },
+      include: { users: { select: { id: true, name: true, email: true } }, _count: { select: { installations: true } } },
+    });
+    return { customers };
+  });
+
+  /** Links an existing account to a customer company, by email. */
+  app.post<{ Params: { id: string } }>("/customers/:id/users", { preHandler: requirePermission("customer:manage") }, async (request, reply) => {
+    const email = String((request.body as { email?: unknown } | undefined)?.email ?? "").trim().toLowerCase();
+    const customer = await prisma.customer.findUnique({ where: { id: Number(request.params.id) } });
+    if (!customer) return reply.code(404).send({ message: "No such customer" });
+    const user = email ? await prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } } }) : null;
+    if (!user) return reply.code(422).send({ message: "No account with that email — invite the person first", fieldErrors: { email: "No account with that email" } });
+    await prisma.user.update({ where: { id: user.id }, data: { customerId: customer.id } });
+    return { user: { id: user.id, name: user.name, email: user.email } };
+  });
+
+  app.delete<{ Params: { id: string; userId: string } }>("/customers/:id/users/:userId", { preHandler: requirePermission("customer:manage") }, async (request, reply) => {
+    const updated = await prisma.user.updateMany({ where: { id: request.params.userId, customerId: Number(request.params.id) }, data: { customerId: null } });
+    if (updated.count === 0) return reply.code(404).send({ message: "That account isn't linked to this customer" });
+    return reply.code(204).send();
+  });
+}

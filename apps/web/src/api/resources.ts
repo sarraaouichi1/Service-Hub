@@ -253,3 +253,57 @@ export const clearMessages = () => request<void>("/messaging/messages", { method
 
 /** Same-origin, so a plain link downloads it with the session cookie. */
 export const messageEmlUrl = (id: number) => `/api/messaging/messages/${id}/eml`;
+
+// ─── Installations: what customers have, and changes to it ──────────────────
+export interface InstallationSummary {
+  id: number;
+  name: string;
+  country: string;
+  status: string;
+  customer: { id: number; name: string; partner: string; operatorId: string | null };
+  accountManager: string;
+  products: string[];
+  cellComputers: number;
+  facilities: number;
+  openChange: { id: number; status: string } | null;
+  lastChangedAt: string;
+}
+
+export interface InstallationDetail {
+  id: number;
+  name: string;
+  status: string;
+  customer: { id: number; name: string; operatorId: string | null; country: string; partner: string; email: string; phone: string; address: string };
+  country: string; lang: string; currency: string; vat: string; version: string; domain: string;
+  products: { id: number; product: string; name: string; status: string; salesOrderNumber: string; contractValidUntil: string; activatedAt: string; removedAt: string | null; projectId: number | null }[];
+  cellComputers: { id: number; key: string; name: string; cellId: string; ip: string; port: string; url: string; uiUserId: string; deviceId: string; hostName: string; address: string; passwordOnFile: boolean }[];
+  facilities: { id: number; key: string; name: string; city: string; address: string; carparkType: string; timezone: string; inpayEntry: string; inpayPayment: string; services: string[]; cellComputer: string | null }[];
+  payment: { provider: string; methods: string[]; fields: Record<string, string>; credentialsOnFile: string[] } | null;
+  accountManager: { name: string; email: string } | null;
+  requests: { id: number; kind: string; name: string; status: string; pm: string; changeSummary: string[]; salesOrderNumber: string; createdAt: string; onboardedAt: string | null }[];
+  history: { id: number; appliedAt: string; summary: string[]; projectId: number | null; appliedBy: string | null }[];
+  /** Only for people who manage customer companies. */
+  linkedUsers: { id: string; name: string; email: string; roles: string[] }[] | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const listInstallations = () =>
+  request<{ installations: InstallationSummary[] }>("/installations").then((r) => r.installations);
+
+export const getInstallation = (id: number) =>
+  request<{ installation: InstallationDetail }>(`/installations/${id}`).then((r) => r.installation);
+
+export const getInstallationConfiguration = (id: number) =>
+  request<{ configuration: OnboardingForm; secretsOnFile: string[] }>(`/installations/${id}/configuration`);
+
+export interface ChangeRequestResult { id: number; status: string; changeSummary: string[]; commercial: boolean }
+export const requestInstallationChange = ({ id, configuration }: { id: number; configuration: OnboardingForm }) =>
+  request<{ request: ChangeRequestResult }>(`/installations/${id}/changes`, { method: "POST", body: JSON.stringify({ configuration }) })
+    .then((r) => r.request);
+
+export const linkCustomerUser = ({ customerId, email }: { customerId: number; email: string }) =>
+  request<{ user: { id: string; name: string; email: string } }>(`/customers/${customerId}/users`, { method: "POST", body: JSON.stringify({ email }) });
+
+export const unlinkCustomerUser = ({ customerId, userId }: { customerId: number; userId: string }) =>
+  request<void>(`/customers/${customerId}/users/${userId}`, { method: "DELETE" });

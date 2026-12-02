@@ -14,3 +14,24 @@ export const SimpleFormProvider = SimpleFormContext.Provider;
 export function useSimpleForm(): boolean {
   return useContext(SimpleFormContext);
 }
+
+/**
+ * Which form the steps are filling in. Normally the signed-in person's
+ * onboarding draft: steps autosave it, and the credentials it holds count as
+ * given. For a change to a live installation the steps are the same but the
+ * form isn't a draft — nothing autosaves, and the credentials on file are the
+ * installation's, as the server reported them.
+ */
+export interface ChangeFormSession {
+  installationId: number;
+  secretsOnFile: readonly string[];
+}
+
+const ChangeFormContext = createContext<ChangeFormSession | null>(null);
+
+export const ChangeFormProvider = ChangeFormContext.Provider;
+
+/** The change-request session, or null inside the ordinary onboarding form. */
+export function useChangeForm(): ChangeFormSession | null {
+  return useContext(ChangeFormContext);
+}

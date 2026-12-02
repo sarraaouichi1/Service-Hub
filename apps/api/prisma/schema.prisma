@@ -57,6 +57,11 @@ model User {
   sessions     Session[]
   draft        OnboardingDraft?
 
+  /// The customer company this account belongs to. Its users see and can
+  /// request changes to that company's installations.
+  customerId   Int?
+  customer     Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+
   @@unique([issuer, externalId])
   @@index([email])
 }
@@ -101,11 +106,167 @@ model Project {
   data        Json?
   /// Who submitted it. Roles without project:read-any see only their own.
   createdById String?
+  /// "onboarding" for a new installation, "change" for a change to a live one.
+  kind      String   @default("onboarding")
+  /// A change that adds a product needs a sales order; a technical one doesn't.
+  requiresSalesOrder Boolean @default(true)
+  /// For a change request: what it changes, one line each.
+  changeSummary String[] @default([])
+  customerId     Int?
+  customer       Customer?     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  /// Set for a change request at creation, for an onboarding once it is applied.
+  installationId Int?
+  installation   Installation? @relation(fields: [installationId], references: [id], onDelete: SetNull)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([status])
   @@index([createdById])
+  @@index([customerId])
+  @@index([installationId])
+}
+
+/// An operator company — the customer S&B onboards. Several sites
+/// (installations) and several user accounts can belong to one.
+model Customer {
+  id         Int      @id @default(autoincrement())
+  name       String
+  /// The entervo operator ID (5 digits) when known; identifies the company across requests.
+  operatorId String?  @unique
+  country    String   @default("")
+  /// The S&B partner / country organisation that looks after it.
+  partner    String   @default("")
+  email      String   @default("")
+  techEmail  String   @default("")
+  phone      String   @default("")
+  address    String   @default("")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  users         User[]
+  installations Installation[]
+  projects      Project[]
+
+  @@index([name])
+  @@index([partner])
+}
+
+/// One live entervo smart system for a customer: what has been onboarded,
+/// kept current as change requests are applied.
+model Installation {
+  id          Int      @id @default(autoincrement())
+  customerId  Int
+  customer    Customer @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  /// The site name, else the operator's — for lists and search.
+  name        String
+  country     String   @default("")
+  lang        String   @default("")
+  currency    String   @default("")
+  decimals    String   @default("")
+  vat         String   @default("")
+  domain      String   @default("")
+  version     String   @default("")
+  pspProvider String   @default("")
+  /// The PSP's non-secret fields and payment methods.
+  pspSettings Json?
+  /// The PSP's credentials. Write-only, like a draft's: never returned by a read.
+  pspSecrets  Json?
+  /// Every other configuration value: product-sheet fields, feature switches.
+  /// Shape-checked by the shared onboarding schemas before it is written.
+  settings    Json     @default("{}")
+  status      String   @default("active")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  products      ProductSubscription[]
+  cellComputers CellComputer[]
+  facilities    Facility[]
+  revisions     InstallationRevision[]
+  projects      Project[]
+
+  @@index([customerId])
+  @@index([name])
+}
+
+/// A product the customer has bought for an installation.
+model ProductSubscription {
+  id                 Int          @id @default(autoincrement())
+  installationId     Int
+  installation       Installation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  product            String
+  /// "active", or "removed" once a change request takes it away. Never deleted: it is purchase history.
+  status             String       @default("active")
+  salesOrderNumber   String       @default("")
+  contractValidUntil String       @default("")
+  activatedAt        DateTime     @default(now())
+  removedAt          DateTime?
+  /// The request that added it.
+  projectId          Int?
+
+  @@unique([installationId, product])
+}
+
+model CellComputer {
+  id                Int          @id @default(autoincrement())
+  installationId    Int
+  installation      Installation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  /// Stable across renames and reorders; what change requests match on.
+  key               String
+  name              String       @default("")
+  cellId            String       @default("")
+  ip                String       @default("")
+  port              String       @default("")
+  url               String       @default("")
+  uiUserId          String       @default("")
+  /// Write-only: accepted on a write, never returned by a read.
+  uiPassword        String       @default("")
+  deviceId          String       @default("")
+  sshPort           String       @default("")
+  hostName          String       @default("")
+  address           String       @default("")
+  cashierContractId String       @default("")
+  cashierConsumerId String       @default("")
+  facilities        Facility[]
+
+  @@unique([installationId, key])
+}
+
+/// A car park (facility) of an installation.
+model Facility {
+  id             Int           @id @default(autoincrement())
+  installationId Int
+  installation   Installation  @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  /// The facility ID from the entervo system; stable, what change requests match on.
+  key            String
+  name           String        @default("")
+  city           String        @default("")
+  address        String        @default("")
+  carparkType    String        @default("")
+  timezone       String        @default("")
+  inpayEntry     String        @default("")
+  inpayPayment   String        @default("")
+  /// The enclosing facility's key, for a nested area.
+  parentKey      String        @default("")
+  cellComputerId Int?
+  cellComputer   CellComputer? @relation(fields: [cellComputerId], references: [id], onDelete: SetNull)
+  services       String[]      @default([])
+  mediaTypes     String[]      @default([])
+
+  @@unique([installationId, key])
+}
+
+/// The installation as it was after each applied request, without credentials.
+model InstallationRevision {
+  id             Int          @id @default(autoincrement())
+  installationId Int
+  installation   Installation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  projectId      Int?
+  appliedById    String?
+  appliedAt      DateTime     @default(now())
+  summary        String[]     @default([])
+  snapshot       Json
+
+  @@index([installationId])
 }
 
 model Template {

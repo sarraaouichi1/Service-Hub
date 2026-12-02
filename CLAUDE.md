@@ -213,6 +213,28 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
 - **Notifications are per user** (`Notification.userId`); rows with no user are
   the seeded, everyone-sees-them ones. Reading and marking read are scoped to
   the caller.
+- **Installations are written only by `applyProject`** (`apps/api/src/data/installations.ts`),
+  in the same transaction as the status change to onboarded. Nothing edits an
+  installation directly: every change is a `Project` with `kind: "change"`, so
+  there is always a request, a workflow and a revision behind it.
+- **`splitConfiguration` / `assembleConfiguration` are the only mapping** between
+  a configuration and the installation tables, and their round trip is tested.
+  A new form field lands in `Installation.settings` with no migration; give it
+  a column only if something needs to search or join on it.
+- **Cell computers and car parks are matched by their stable keys** across
+  requests (`CellComputer.key`, `Facility.key`). Blank credentials in a change
+  keep the ones on file (`mergeSecrets`, now in `src/data/secrets.ts`).
+- **A request never overwrites customer details already on record** — it only
+  fills blanks. Several sites share one operator ID; a new site's request must
+  not rename the company.
+- **Products are never deleted from an installation** — removed ones are marked
+  `removed`, because they are purchase history.
+- **`syncInstallations` runs on API start** and brings requests from before
+  v1.3 in, idempotently. Seed data is matched by name, not fixed ids: a
+  database in use already has requests 7 and 8.
+- **In tests, never `deleteMany({ where: { id: x } })` with a possibly undefined
+  `x`** — Prisma treats it as no filter and empties the table. Use
+  `removeProject` in `src/test/run.ts`.
 - **Router devtools are lazy-loaded behind `import.meta.env.PROD`** so the
   package is dropped from production builds.
 
@@ -288,6 +310,10 @@ Don't re-report these as new findings.
   but the warning-with-confirmation flow the admin screen describes doesn't
   exist.
 - **`AUDIT_LOG` is still static seed data**, not written by anything.
+- **Item 2 — organising data by role rather than by account or country** is
+  next and not started. The project list still scopes partners and customers
+  by a country guess from their organisation's name (plus their own and their
+  company's requests); installations already scope by customer link / partner.
 - **No real mail server or Teams channel is connected** in the demo; messages
   are logged. The seed assigns every partner to one test Account Manager
   mailbox.

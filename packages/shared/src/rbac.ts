@@ -47,6 +47,12 @@ export const PERMISSIONS = [
   "account-manager:write",
   // Email and Teams delivery: channel settings, test sends, the message log.
   "notification:manage",
+  // Live installations: see them (scoped to the customer for customers and
+  // partners), and ask for a change to one.
+  "installation:read",
+  "installation:change",
+  // Customer companies: edit them and link user accounts to them.
+  "customer:manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -56,20 +62,29 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   Admin: PERMISSIONS,
   "Project Manager": [
     "project:read", "project:read-any", "project:delivery-check", "project:create", "project:update", "project:submit",
-    "template:read", "rule:read", "account-manager:read",
+    "template:read", "rule:read", "account-manager:read", "installation:read", "installation:change",
   ],
-  Sales: ["project:read", "project:read-any", "payment:confirm", "account-manager:read"],
+  // Sales sees installations to confirm what a change request adds, but doesn't request changes.
+  Sales: ["project:read", "project:read-any", "payment:confirm", "account-manager:read", "installation:read"],
   Reviewer: ["project:read", "project:read-any", "project:review", "project:approve", "rule:read", "audit:read"],
   // DevOps also opens onboarding requests itself, on the one-page form.
   DevOps: [
     "project:read", "project:read-any", "project:deploy", "patch:read", "patch:schedule",
     "project:create", "project:update", "project:submit", "template:read",
+    "installation:read", "installation:change",
   ],
   // Everyone who fills in the wizard reads the country templates: choosing a
   // country prefills its locale from them.
-  Partner: ["project:read", "project:create", "project:update", "project:submit", "project:delivery-check", "template:read"],
+  Partner: [
+    "project:read", "project:create", "project:update", "project:submit", "project:delivery-check", "template:read",
+    "installation:read", "installation:change",
+  ],
   // A customer (the operator) fills in and submits their own onboarding request.
-  Customer: ["project:read", "project:create", "project:update", "project:submit", "template:read"],
+  // …and later finds what they bought, and asks for changes to it.
+  Customer: [
+    "project:read", "project:create", "project:update", "project:submit", "template:read",
+    "installation:read", "installation:change",
+  ],
 };
 
 /** Everything the given roles allow, flattened and de-duplicated. */

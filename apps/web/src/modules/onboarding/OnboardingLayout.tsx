@@ -51,6 +51,7 @@ function OnboardingShell() {
   const mainNav: NavLink[] = [
     { to: "/onboarding/dashboard", icon: "grid", label: "Dashboard" },
     { to: "/onboarding/projects", icon: "list", label: "All projects", badge: projects.length },
+    { to: "/onboarding/installations", icon: "server", label: "Installations", fuzzy: true, permission: "installation:read" },
   ];
   const reviewNav: NavLink[] = [
     {

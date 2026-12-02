@@ -1,10 +1,11 @@
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { DEMO_ACCOUNTS, DEMO_PASSWORD, VALIDATION_RULES } from "@service-hub/shared";
 import { hashPassword } from "../src/auth/password.js";
 import { syncRules } from "../src/data/syncRules.js";
+import { syncInstallations } from "../src/data/installations.js";
 import {
   AUDIT_LOG, DEFAULT_PLATFORM_CONFIG, DEMO_ONBOARDING_DRAFT, INITIAL_NOTIFS,
-  INITIAL_ACCOUNT_MANAGERS, INITIAL_TEMPLATES, PROJECTS,
+  DEMO_INSTALLATIONS, INITIAL_ACCOUNT_MANAGERS, INITIAL_TEMPLATES, PROJECTS,
 } from "../src/data/seed-data.js";
 
 /**
@@ -62,6 +63,14 @@ async function main() {
   for (const project of PROJECTS) {
     await prisma.project.upsert({ where: { id: project.id }, update: {}, create: project });
   }
+  // No fixed ids: a database in use already has requests 7 and 8. Matched by
+  // name, so reseeding finds them instead of adding them again.
+  for (const { submitter, project } of DEMO_INSTALLATIONS) {
+    const exists = await prisma.project.findFirst({ where: { name: project.name, status: "onboarded", kind: "onboarding", data: { not: Prisma.AnyNull } } });
+    if (exists) continue;
+    const createdById = (await prisma.user.findUnique({ where: { email: submitter } }))?.id ?? null;
+    await prisma.project.create({ data: { ...project, createdById } });
+  }
   // Created once; an administrator's reassignment survives reseeding.
   for (const am of INITIAL_ACCOUNT_MANAGERS) {
     await prisma.accountManager.upsert({ where: { partner: am.partner }, update: {}, create: am });
@@ -82,6 +91,15 @@ async function main() {
   // insert that lets Postgres choose an id collides with a seeded row. Nudge
   // each sequence past the highest id actually present.
   for (const table of ["Project", "Template", "Notification"]) {
+    await prisma.$executeRawUnsafe(
+      `SELECT setval(pg_get_serial_sequence('"${table}"', 'id'), COALESCE((SELECT MAX(id) FROM "${table}"), 0) + 1, false)`,
+    );
+  }
+
+  // Onboarded requests become installations (the demo ones, and any from before v1.3).
+  const synced = await syncInstallations();
+  if (synced.created || synced.linked) console.log(`Installations: ${synced.created} created, ${synced.linked} requests linked to their customer.`);
+  for (const table of ["Customer", "Installation"]) {
     await prisma.$executeRawUnsafe(
       `SELECT setval(pg_get_serial_sequence('"${table}"', 'id'), COALESCE((SELECT MAX(id) FROM "${table}"), 0) + 1, false)`,
     );

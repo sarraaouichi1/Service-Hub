@@ -23,6 +23,9 @@ import { AdminRules } from "./modules/onboarding/admin/AdminRules";
 import { AdminUsers } from "./modules/onboarding/admin/AdminUsers";
 import { AdminSettings } from "./modules/onboarding/admin/AdminSettings";
 import { AdminNotifications } from "./modules/onboarding/admin/AdminNotifications";
+import { InstallationsView } from "./modules/onboarding/installations/InstallationsView";
+import { InstallationDetailView } from "./modules/onboarding/installations/InstallationDetailView";
+import { InstallationChangeView } from "./modules/onboarding/installations/InstallationChangeView";
 import { AccountSettingsView } from "./modules/onboarding/views/settings/AccountSettingsView";
 import { PrivacySecurityView } from "./modules/onboarding/views/settings/PrivacySecurityView";
 import { NotificationPreferencesView } from "./modules/onboarding/views/settings/NotificationPreferencesView";
@@ -155,6 +158,31 @@ const projectConfigurationRoute = createRoute({
   path: "projects/$id/configuration",
   component: ProjectConfigurationView,
   staticData: { title: "Projects — Configuration" } satisfies RouteStaticData,
+});
+
+const installationsRoute = createRoute({
+  getParentRoute: () => onboardingRoute,
+  path: "installations",
+  component: InstallationsView,
+  staticData: { title: "Installations" } satisfies RouteStaticData,
+});
+
+const installationRoute = createRoute({
+  getParentRoute: () => onboardingRoute,
+  path: "installations/$id",
+  component: InstallationDetailView,
+  staticData: { title: "Installations — Installation" } satisfies RouteStaticData,
+});
+
+/** `focus` opens the form at a section: products, cells or facilities. */
+const installationChangeRoute = createRoute({
+  getParentRoute: () => onboardingRoute,
+  path: "installations/$id/change",
+  component: InstallationChangeView,
+  validateSearch: (search: Record<string, unknown>): { focus?: string } => ({
+    focus: typeof search.focus === "string" ? search.focus : undefined,
+  }),
+  staticData: { title: "Installations — Request a change" } satisfies RouteStaticData,
 });
 
 const wizardIndexRoute = createRoute({
@@ -363,6 +391,9 @@ export const routeTree = rootRoute.addChildren([
     adminUsersRoute,
     adminSettingsRoute,
     adminNotificationsRoute,
+    installationsRoute,
+    installationRoute,
+    installationChangeRoute,
     accountSettingsRoute,
     privacySecurityRoute,
     notificationPreferencesRoute,

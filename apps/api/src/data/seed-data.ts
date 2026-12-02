@@ -141,3 +141,49 @@ export const DEMO_ACCOUNT_MANAGER_EMAIL = "aouichi.sarra@scheidt-bachmann.de";
 export const INITIAL_ACCOUNT_MANAGERS = ["S&B UK", "S&B DE", "S&B CH", "S&B NL", "S&B BE", "Medway Hospital"].map((partner) => ({
   partner, name: "Sarra Aouichi", email: DEMO_ACCOUNT_MANAGER_EMAIL,
 }));
+
+/**
+ * Two live installations, so "My installations" has something to show: Medway
+ * Hospital's, submitted by the customer demo account, and one looked after by
+ * the S&B NL partner demo account. Each is an onboarded request carrying its
+ * configuration; the API turns it into an installation on start
+ * (syncInstallations), exactly as it does for real data from before v1.3.
+ */
+export const DEMO_INSTALLATIONS = [
+  {
+    submitter: "customer@scheidt-bachmann.de",
+    project: {
+      name: "Medway Hospital", partner: "Medway Hospital", pm: "Medway IT", step: 6, total: 6, status: "onboarded",
+      psp: "fiserv", country: "GB", product: "smart-web-pay", salesOrderNumber: "4500120001",
+      onboardedAt: new Date("2025-11-20T10:00:00Z"), createdAt: new Date("2025-11-03T09:00:00Z"),
+      // Demo credentials, so a change can be requested without typing them again.
+      data: {
+        ...DEMO_ONBOARDING_DRAFT, salesApproved: true, salesOrderNumber: "4500120001",
+        cellComputers: DEMO_ONBOARDING_DRAFT.cellComputers.map((c) => ({ ...c, uiPassword: "demo-pw" })),
+        pspConfig: { ...DEMO_ONBOARDING_DRAFT.pspConfig, fields: { ...DEMO_ONBOARDING_DRAFT.pspConfig.fields, apiPassword: "demo", sharedSecret: "demo", privateKeyPassword: "demo" } },
+      },
+    },
+  },
+  {
+    submitter: "partner@scheidt-bachmann.de",
+    project: {
+      name: "Amsterdam Zuid P+R", partner: "S&B NL", pm: "Joost van Dijk", step: 6, total: 6, status: "onboarded",
+      psp: "", country: "NL", product: "smart-validation", salesOrderNumber: "4500120002",
+      onboardedAt: new Date("2026-03-02T10:00:00Z"), createdAt: new Date("2026-02-10T09:00:00Z"),
+      data: {
+        product: "smart-validation", opName: "Gemeente Amsterdam Parkeren", opId: "51207", opEmail: "parkeren@amsterdam.example",
+        siteName: "Amsterdam Zuid P+R", address: "Parnassusweg 220, Amsterdam", city: "Amsterdam",
+        lang: "nl-NL", country: "NL", currency: "EUR", decimals: "2", vat: "21", version: "V3R0M4",
+        tenantShortname: "amsterdamzuid", tenantDescription: "P+R Zuid", subtechEmail: "tech@amsterdam.example",
+        incidentEmail: "incident@amsterdam.example", onboardingEmail: "onboarding@amsterdam.example",
+        cellComputers: [
+          { key: "cc-ams-1", name: "CC-Zuid", cellId: "5120", url: "", ip: "83.161.20.14", port: "8443", uiUserId: "120", uiPassword: "demo-pw", deviceId: "800", sshPort: "", hostName: "", address: "", cashierContractId: "", cashierConsumerId: "" },
+        ],
+        facilities: [
+          { id: "5121", name: "P+R Zuid", city: "Amsterdam", inpayEntry: 20, inpayPayment: 20, cellComputer: "cc-ams-1", services: ["smart-validation"], timezone: "Europe/Amsterdam", mediaTypes: ["barcode"] },
+        ],
+        salesApproved: true, contractDate: "2028-03-01", salesOrderNumber: "4500120002",
+      },
+    },
+  },
+];

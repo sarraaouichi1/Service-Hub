@@ -46,6 +46,7 @@ type UserRow = {
   timezone?: string | null;
   notificationSettings?: unknown;
   privacySettings?: unknown;
+  customerId?: number | null;
 };
 
 /** Shape a database row the way the client expects, deriving permissions from roles. */
@@ -62,6 +63,7 @@ export function toAuthUser(user: UserRow): AuthUser {
     roles,
     permissions: permissionsFor(roles),
     issuer: user.issuer,
+    customerId: user.customerId ?? null,
     lastLoginAt: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,
     username: user.username ?? user.email.split("@")[0] ?? "user",
     phone: user.phone ?? undefined,

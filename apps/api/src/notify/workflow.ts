@@ -34,15 +34,17 @@ const EVENTS: Record<WorkflowEvent, EventCopy> = {
   "delivery-check": {
     inApp: "payment:confirm",
     title: (p) => `Delivery Check: ${p.name}`,
-    lead: (p) => `A new onboarding request from ${p.partner} is waiting for Sales to confirm delivery and enter the sales order number.`,
-    amLead: (p, am) => `Hello ${am}, a new onboarding request for ${p.partner}, which you look after, has reached the Delivery Check. Sales Administration will now confirm delivery and enter the sales order number.`,
+    lead: (p) => `${what(p)} from ${p.partner} is waiting for Sales to confirm delivery${p.requiresSalesOrder ? " and enter the sales order number" : ""}.`,
+    amLead: (p, am) => `Hello ${am}, ${what(p).toLowerCase()} for ${p.partner}, which you look after, has reached the Delivery Check. Sales Administration will now confirm delivery${p.requiresSalesOrder ? " and enter the sales order number" : ""}.`,
     link: () => "/onboarding/review-queue",
     type: "submit", color: "#FFF0F6", iconColor: "#C0185A", accent: "#C0185A",
   },
   "ready-for-deployment": {
     inApp: "project:deploy",
     title: (p) => `Ready for deployment: ${p.name}`,
-    lead: (p) => `Sales confirmed delivery${p.salesOrderNumber ? ` (sales order ${p.salesOrderNumber})` : ""}. The project is ready for DevOps to deploy.`,
+    lead: (p) => p.kind === "change" && p.status === "approved" && !p.requiresSalesOrder && !p.salesOrderNumber
+      ? "A technical change is ready for DevOps to apply."
+      : `Sales confirmed delivery${p.salesOrderNumber ? ` (sales order ${p.salesOrderNumber})` : ""}. The ${p.kind === "change" ? "change" : "project"} is ready for DevOps to deploy.`,
     amLead: (p, am) => `Hello ${am}, Sales confirmed delivery for ${p.name}${p.salesOrderNumber ? ` under sales order ${p.salesOrderNumber}` : ""}. It is now with DevOps for deployment.`,
     link: () => "/onboarding/approved",
     type: "approve", color: "#E8FAF1", iconColor: "#1AB870", accent: "#1AB870",
@@ -50,12 +52,17 @@ const EVENTS: Record<WorkflowEvent, EventCopy> = {
   onboarded: {
     inApp: "submitter",
     title: (p) => `Onboarded: ${p.name}`,
-    lead: () => "DevOps completed the deployment. The customer is live on entervo smart.",
-    amLead: (p, am) => `Hello ${am}, DevOps completed the deployment for ${p.name}. The customer is now live on entervo smart.`,
-    link: (p) => `/onboarding/projects/${p.id}/configuration`,
+    lead: (p) => p.kind === "change" ? "DevOps applied the change. The installation is up to date." : "DevOps completed the deployment. The customer is live on entervo smart.",
+    amLead: (p, am) => p.kind === "change"
+      ? `Hello ${am}, DevOps applied the change to ${p.name.replace(/ — change$/, "")}. The installation is up to date.`
+      : `Hello ${am}, DevOps completed the deployment for ${p.name}. The customer is now live on entervo smart.`,
+    link: (p) => p.installationId ? `/onboarding/installations/${p.installationId}` : `/onboarding/projects/${p.id}/configuration`,
     type: "info", color: "#E8F0FB", iconColor: "#1A6FD4", accent: "#1A6FD4",
   },
 };
+
+/** "A new onboarding request" or "A change request". */
+const what = (p: Project) => (p.kind === "change" ? "A change request" : "A new onboarding request");
 
 const escapeHtml = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -80,6 +87,8 @@ function facts(p: Project, accountManager: string | null): [string, string][] {
     ["Status", STATUS_LABEL[p.status] ?? p.status],
     ["Sales order no.", p.salesOrderNumber || "—"],
     ["Account manager", accountManager ?? "Not assigned"],
+    // What a change request changes, in the words the requester saw.
+    ...(p.kind === "change" && p.changeSummary.length ? [["Changes", p.changeSummary.join("; ")] as [string, string]] : []),
   ];
 }
 
