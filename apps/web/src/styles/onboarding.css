@@ -476,13 +476,19 @@
 @media (max-width: 760px) { .onepage-section { padding: var(--space-4); } }
 
 /* Per-field copy buttons in the configuration view */
-.review-row.copyable { grid-template-columns: 200px 1fr 32px; align-items: center; }
+/* A labelled, always-visible button: testers missed the bare icon that only
+   showed a border on hover. Fixed width so "Copy" → "Copied" doesn't shift the row. */
+.review-row.copyable { grid-template-columns: 200px 1fr 92px; align-items: center; }
 .review-row.copyable .review-val { word-break: break-word; }
 .copy-cell {
-  flex-shrink: 0; margin-left: var(--space-2); width: 28px; height: 28px; border-radius: var(--radius-sm);
-  border: 1px solid transparent; background: transparent; color: var(--color-text-subtle); cursor: pointer;
+  justify-self: end; width: 84px; height: 28px; padding: 0 var(--space-2); gap: 6px;
+  border-radius: var(--radius-sm); border: 1px solid var(--color-border);
+  background: var(--color-surface); color: var(--color-text);
+  font: inherit; font-size: 12px; font-weight: 600; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;
+  transition: background .12s, border-color .12s, color .12s;
 }
-.copy-cell:hover { border-color: var(--color-border); color: var(--color-text); background: var(--color-surface-muted); }
+.copy-cell:hover { border-color: var(--color-accent); color: var(--color-accent); background: var(--color-accent-soft); }
 .copy-cell:focus-visible { outline: none; box-shadow: var(--ring-focus); }
-.copy-cell.done { color: var(--color-success-text); }
+.copy-cell.done { color: var(--color-success-text); border-color: var(--color-success-text); }
+.copy-cell.failed { color: var(--color-danger-text); border-color: var(--color-danger-text); }

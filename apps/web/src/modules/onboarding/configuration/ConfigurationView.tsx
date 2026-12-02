@@ -134,9 +134,10 @@ function CopyRow({ label, value }: { label: string; value: string }) {
       <div className="review-key">{label}</div>
       <div className="review-val">{value}</div>
       {copyable ? (
-        <button type="button" className={`copy-cell${state === "done" ? " done" : ""}`} onClick={() => void copy()}
+        <button type="button" className={`copy-cell${state === "done" ? " done" : state === "failed" ? " failed" : ""}`} onClick={() => void copy()}
           aria-label={`Copy ${label}`} title={state === "failed" ? "Your browser blocked clipboard access" : state === "done" ? "Copied" : `Copy ${label}`}>
           <Icon name={state === "done" ? "check" : "copy"} size={13} />
+          <span>{state === "done" ? "Copied" : state === "failed" ? "Blocked" : "Copy"}</span>
         </button>
       ) : <span />}
     </div>

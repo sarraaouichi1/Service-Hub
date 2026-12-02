@@ -24,6 +24,12 @@ const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok 
     await page.click('button[type="submit"]');
     await page.waitForURL(`${BASE}/`);
   };
+
+  await page.goto(`${BASE}/login`);
+  await page.waitForSelector(".auth-demo-chips button");
+  check("the sign-in page offers a Customer / Operator demo account", await page.isVisible('.auth-demo-chips button:has-text("Customer / Operator")'));
+  await page.click('.auth-demo-chips button:has-text("Customer / Operator")');
+  check("its chip prefills the customer address", (await page.inputValue('input[type="email"], input[name="email"]')) === "customer@scheidt-bachmann.de");
   const logout = async () => {
     await page.click('button[aria-label^="Account menu"]');
     await page.click("text=Sign out");
@@ -108,7 +114,10 @@ const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok 
   check("Copy JSON and Copy configuration are still at the top", await page.isVisible('.config-toolbar button:has-text("Copy JSON")') && await page.isVisible('.config-toolbar button:has-text("Copy configuration")'));
   const buttons = await page.locator(".copy-cell").count();
   check("every filled field has its own copy button", buttons > 20, String(buttons));
+  check("each copy button is labelled \"Copy\" and visible without hovering", (await page.locator('button[aria-label="Copy Public IP"]').innerText()).trim() === "Copy");
   await page.click('button[aria-label="Copy Public IP"]');
+  const confirmed = await page.waitForSelector('button[aria-label="Copy Public IP"]:has-text("Copied")', { timeout: 1000 }).then(() => true, () => false);
+  check("the button confirms with \"Copied\"", confirmed);
   check("a field's copy button copies just that value", (await page.evaluate(() => navigator.clipboard.readText())) === "203.0.113.10");
   check("an empty field has no copy button", (await page.locator('.review-row:has(.review-key:text-is("Public URL")) .copy-cell').count()) === 0);
   await page.hover('button[aria-label="Copy Public IP"]');
