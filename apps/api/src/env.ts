@@ -23,6 +23,26 @@ const envSchema = z.object({
   OIDC_CLIENT_ID: z.string().optional(),
   OIDC_CLIENT_SECRET: z.string().optional(),
   OIDC_REDIRECT_URI: z.string().optional(),
+
+  /** Where links in emails and Teams messages point. */
+  APP_URL: z.string().default("http://localhost:5173"),
+  /**
+   * Outgoing email. Without SMTP_HOST nothing is sent: every email is recorded
+   * in the message log instead (Administration → Notifications), so the
+   * workflow can be shown before a mail server is connected.
+   */
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  /** true: TLS from the first byte (port 465). false: STARTTLS when offered (587, 25). */
+  SMTP_SECURE: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  MAIL_FROM: z.string().default("entervo Service Hub <noreply@scheidt-bachmann.de>"),
+  /**
+   * A Teams channel's incoming webhook (Workflows). Takes precedence over the
+   * one an administrator can paste into the hub.
+   */
+  TEAMS_WEBHOOK_URL: z.string().optional(),
 });
 
 const parsed = envSchema.safeParse(process.env);

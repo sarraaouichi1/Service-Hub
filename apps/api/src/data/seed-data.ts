@@ -131,3 +131,13 @@ export const DEMO_ONBOARDING_DRAFT = {
     { id: "4441", name: "Car Park B – Staff", city: "Gillingham", inpayEntry: 30, inpayPayment: 30, cellComputer: "cc-medway-2", services: ["smart-web-pay"] },
   ],
 };
+
+/**
+ * Every demo partner's Account Manager. For trying the workflow emails, they
+ * all point at one real mailbox; replace them on the Notifications admin
+ * screen before using the hub with real partners.
+ */
+export const DEMO_ACCOUNT_MANAGER_EMAIL = "aouichi.sarra@scheidt-bachmann.de";
+export const INITIAL_ACCOUNT_MANAGERS = ["S&B UK", "S&B DE", "S&B CH", "S&B NL", "S&B BE", "Medway Hospital"].map((partner) => ({
+  partner, name: "Sarra Aouichi", email: DEMO_ACCOUNT_MANAGER_EMAIL,
+}));

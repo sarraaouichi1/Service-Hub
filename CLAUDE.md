@@ -197,6 +197,22 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
 - **Export to Excel uses the in-house writer `packages/shared/src/xlsx.ts`**
   (stored zip, inline strings). Verified with openpyxl and LibreOffice; keep it
   dependency-free unless the export needs formulas or several sheets.
+- **Workflow notifications go through `apps/api/src/notify/workflow.ts`**
+  (`announce`), called where a status changes. Delivery runs after the response
+  (`track`/`settle` in `notify/delivery.ts`) and every email and Teams post is
+  written to `OutboundMessage`, sent or not — with no channel configured the
+  status is `logged`, which is how the workflow is demoed. Tests point
+  `deliveryConfig` at the stand-ins in `src/test/fakes.ts`.
+- **The SMTP client (`notify/smtp.ts`) is in-house and refuses to send a
+  password unencrypted.** Keep that check; Microsoft 365 relays on 587 need
+  STARTTLS, which it does with certificate verification.
+- **The Teams webhook link is write-only and host-restricted**
+  (`teamsWebhookSchema` in `packages/shared/src/schemas/messaging.ts`): it is a
+  credential for the channel, and restricting hosts stops the setting from
+  posting to arbitrary servers.
+- **Notifications are per user** (`Notification.userId`); rows with no user are
+  the seeded, everyone-sees-them ones. Reading and marking read are scoped to
+  the caller.
 - **Router devtools are lazy-loaded behind `import.meta.env.PROD`** so the
   package is dropped from production builds.
 
@@ -265,15 +281,15 @@ Don't re-report these as new findings.
 - **Rate limiting is in-memory**, so it protects one instance and resets with the
   process. More than one API instance means moving those counters to Redis; the
   shape doesn't change.
-- **The Review/Approve/Confirm Payment flow has no notifications or audit
-  writes** — the status changes, nothing announces it.
+- **The workflow writes no audit entries** — notifications announce each step,
+  but `AUDIT_LOG` doesn't record them.
 - **Soft warnings are documented but never surfaced.** Rules with
   `severity: "warning"` render in the admin table and are excluded from blocking,
   but the warning-with-confirmation flow the admin screen describes doesn't
   exist.
 - **`AUDIT_LOG` is still static seed data**, not written by anything.
-- **Account Manager** (Partner → Account Manager assignment, its column, and
-  notifying them at the Delivery Check) and **Teams notifications** wait for the
-  Account Manager list and a channel webhook.
+- **No real mail server or Teams channel is connected** in the demo; messages
+  are logged. The seed assigns every partner to one test Account Manager
+  mailbox.
 - **Seed projects 2 and 5 use the legacy product id `econnect`**, which the
   catalogue doesn't list, so they show the raw id. Demo data only.

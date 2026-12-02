@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { Link, Outlet, getRouteApi, useMatches } from "@tanstack/react-router";
+import { Link, Outlet, getRouteApi, useMatches, useNavigate } from "@tanstack/react-router";
 import { NOTIFICATION_STYLE, countByStatus } from "../../data/display";
 import { useProjects } from "../../queries";
 import { clickable } from "../../components/clickable";
@@ -74,6 +74,7 @@ function OnboardingShell() {
     { to: "/onboarding/admin/templates", icon: "globe", label: "Countries", permission: ["template:read", "project:read-any"] },
     { to: "/onboarding/admin/rules", icon: "shield", label: "Validation rules", permission: "rule:read" },
     { to: "/onboarding/admin/users", icon: "users", label: "User management", permission: "user:read" },
+    { to: "/onboarding/admin/notifications", icon: "bell", label: "Notifications", permission: "account-manager:read" },
     { to: "/onboarding/admin/settings", icon: "settings", label: "Settings", permission: "settings:read" },
   ];
 
@@ -170,8 +171,19 @@ function OnboardingShell() {
   );
 }
 
+/** "Just now", "12 min ago", "3 h ago", then the date. */
+function ago(iso?: string) {
+  if (!iso) return "";
+  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
+  if (minutes < 1) return "Just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 24 * 60) return `${Math.round(minutes / 60)} h ago`;
+  return new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
+}
+
 function NotificationsMenu() {
   const { notifs, markAllRead, markRead } = useOnboarding();
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(false), []);
@@ -202,14 +214,18 @@ function NotificationsMenu() {
             {notifs.map(n => {
               const style = NOTIFICATION_STYLE[n.type];
               return (
-                <div key={n.id} className={`notif-item${n.read ? "" : " unread"}`} {...clickable(() => { if (!n.read) markRead(n.id); })}>
+                <div key={n.id} className={`notif-item${n.read ? "" : " unread"}`} {...clickable(() => {
+                  if (!n.read) markRead(n.id);
+                  // Workflow notifications open the page where the next step is taken.
+                  if (n.link) { close(); void navigate({ to: n.link }); }
+                })}>
                   <div className="notif-icon" style={{ background: style.bg, color: style.color }}>
                     <Icon name={style.icon} size={16} />
                   </div>
                   <div className="notif-body">
                     <div className="notif-title">{n.title}</div>
                     <div className="notif-desc">{n.desc}</div>
-                    <div className="notif-time">{n.time}</div>
+                    <div className="notif-time">{n.time || ago(n.createdAt)}</div>
                   </div>
                   {!n.read && <div className="notif-dot" />}
                 </div>

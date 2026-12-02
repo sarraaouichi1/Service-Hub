@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from "react";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import {
-  PROJECT_COLUMNS, PROJECT_GROUP_BY, applyProjectsView, filterOptions, parseProducts,
+  DEFAULT_PROJECTS_VIEW, PROJECT_COLUMNS, PROJECT_GROUP_BY, applyProjectsView, filterOptions, parseProducts,
   type ProjectColumnId, type ProjectFilterKey, type ProjectGroupBy, type ProjectLabels,
 } from "@service-hub/shared";
 import { STATUS_COLOR, STATUS_MAP } from "../../../data/display";
@@ -33,16 +33,18 @@ const FILTERS: { key: ProjectFilterKey; label: string }[] = [
   { key: "partner", label: "Partner" },
   { key: "country", label: "Country" },
   { key: "psp", label: "PSP" },
+  { key: "accountManager", label: "Account manager" },
 ];
 
 const GROUP_LABELS: Record<ProjectGroupBy, string> = {
-  none: "No grouping", product: "Product", partner: "Partner", country: "Country", psp: "PSP", status: "Status",
+  none: "No grouping", product: "Product", partner: "Partner", country: "Country", psp: "PSP",
+  accountManager: "Account manager", status: "Status",
 };
 
 /** Grid track per column; the table scrolls sideways rather than squeezing them. */
 const TRACK: Record<ProjectColumnId, string> = {
   name: "minmax(180px, 2fr)", product: "minmax(150px, 1.4fr)", partner: "minmax(110px, 1.1fr)",
-  country: "minmax(70px, .6fr)", psp: "minmax(90px, .9fr)", salesOrderNumber: "minmax(120px, 1fr)",
+  country: "minmax(70px, .6fr)", psp: "minmax(90px, .9fr)", accountManager: "minmax(130px, 1fr)", salesOrderNumber: "minmax(120px, 1fr)",
   status: "minmax(175px, 1.2fr)", progress: "minmax(110px, 1fr)", pm: "minmax(120px, 1fr)",
   createdAt: "minmax(100px, .9fr)", onboardedAt: "minmax(110px, .9fr)", contractValidUntil: "minmax(130px, 1fr)",
   updatedAt: "minmax(110px, .9fr)",
@@ -133,7 +135,7 @@ export function ProjectsView() {
         return <span>{value ? formatDate(String(value).slice(0, 10)) : "—"}</span>;
       }
       default: {
-        const text = { partner: p.partner, country: (p.country ?? "").toUpperCase(), psp: p.psp ? labels.pspName(p.psp) : "", pm: p.pm }[id];
+        const text = { partner: p.partner, country: (p.country ?? "").toUpperCase(), psp: p.psp ? labels.pspName(p.psp) : "", pm: p.pm, accountManager: p.accountManager ?? "" }[id];
         return <span>{text || "—"}</span>;
       }
     }
@@ -178,7 +180,7 @@ export function ProjectsView() {
       ))}
       {activeFilters > 0 && (
         <button type="button" className="link-button"
-          onClick={() => update(v => ({ ...v, filters: { product: [], partner: [], country: [], psp: [] } }))}>
+          onClick={() => update(v => ({ ...v, filters: DEFAULT_PROJECTS_VIEW.filters }))}>
           Clear filters
         </button>
       )}
@@ -262,7 +264,7 @@ export function ProjectsView() {
         <div style={{ padding: 40, textAlign: "center", color: "var(--gray-400)", fontSize: 13 }}>
           No projects match the current filters.
           {activeFilters > 0 && <> <button type="button" className="link-button"
-            onClick={() => update(v => ({ ...v, filters: { product: [], partner: [], country: [], psp: [] } }))}>Clear filters</button></>}
+            onClick={() => update(v => ({ ...v, filters: DEFAULT_PROJECTS_VIEW.filters }))}>Clear filters</button></>}
         </div>
       )}
       </>}

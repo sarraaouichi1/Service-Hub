@@ -42,6 +42,11 @@ export const PERMISSIONS = [
   "settings:read",
   "settings:write",
   "audit:read",
+  // Which Account Manager looks after each partner / country organisation.
+  "account-manager:read",
+  "account-manager:write",
+  // Email and Teams delivery: channel settings, test sends, the message log.
+  "notification:manage",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -51,9 +56,9 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   Admin: PERMISSIONS,
   "Project Manager": [
     "project:read", "project:read-any", "project:delivery-check", "project:create", "project:update", "project:submit",
-    "template:read", "rule:read",
+    "template:read", "rule:read", "account-manager:read",
   ],
-  Sales: ["project:read", "project:read-any", "payment:confirm"],
+  Sales: ["project:read", "project:read-any", "payment:confirm", "account-manager:read"],
   Reviewer: ["project:read", "project:read-any", "project:review", "project:approve", "rule:read", "audit:read"],
   // DevOps also opens onboarding requests itself, on the one-page form.
   DevOps: [

@@ -22,6 +22,7 @@ import { AdminTemplates } from "./modules/onboarding/admin/AdminTemplates";
 import { AdminRules } from "./modules/onboarding/admin/AdminRules";
 import { AdminUsers } from "./modules/onboarding/admin/AdminUsers";
 import { AdminSettings } from "./modules/onboarding/admin/AdminSettings";
+import { AdminNotifications } from "./modules/onboarding/admin/AdminNotifications";
 import { AccountSettingsView } from "./modules/onboarding/views/settings/AccountSettingsView";
 import { PrivacySecurityView } from "./modules/onboarding/views/settings/PrivacySecurityView";
 import { NotificationPreferencesView } from "./modules/onboarding/views/settings/NotificationPreferencesView";
@@ -227,6 +228,13 @@ const adminSettingsRoute = createRoute({
   staticData: { title: "Admin — Platform Settings" } satisfies RouteStaticData,
 });
 
+const adminNotificationsRoute = createRoute({
+  getParentRoute: () => onboardingRoute,
+  path: "admin/notifications",
+  component: AdminNotifications,
+  staticData: { title: "Admin — Notifications" } satisfies RouteStaticData,
+});
+
 const accountSettingsRoute = createRoute({
   getParentRoute: () => onboardingRoute,
   path: "settings/account",
@@ -354,6 +362,7 @@ export const routeTree = rootRoute.addChildren([
     adminRulesRoute,
     adminUsersRoute,
     adminSettingsRoute,
+    adminNotificationsRoute,
     accountSettingsRoute,
     privacySecurityRoute,
     notificationPreferencesRoute,

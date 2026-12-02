@@ -11,6 +11,8 @@ import { syncRules } from "../data/syncRules.js";
 import { prisma } from "../db.js";
 import { resetLoginRateLimits } from "../auth/rateLimit.js";
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from "@service-hub/shared";
+import { deliveryConfig, settle } from "../notify/delivery.js";
+import { decodeMime, startFakeSmtp, startFakeTeams } from "./fakes.js";
 
 let failed = 0;
 const check = (label: string, got: unknown, want: unknown) => {
@@ -517,12 +519,140 @@ async function main() {
   check("so the default applies again", (await call("/api/me/projects-view", { cookie: viewer })).body?.view, null);
   check("signed out, there is no view to read", (await call("/api/me/projects-view")).status, 401);
 
+  // ── v1.2: Account Managers ──────────────────────────────────────────────
+  const SARRA = "aouichi.sarra@scheidt-bachmann.de";
+  await prisma.accountManager.deleteMany({ where: { partner: { in: ["S&B FR", "Test Partner"] } } });
+  await prisma.accountManager.upsert({ where: { partner: "S&B UK" }, update: { name: "Sarra Aouichi", email: SARRA }, create: { partner: "S&B UK", name: "Sarra Aouichi", email: SARRA } });
+  const pmCookie = (await login(PM)).cookie;
+  const amList = await call("/api/account-managers", { cookie: admin.cookie });
+  check("administrators see the account managers", amList.status, 200);
+  check("S&B UK is looked after by Sarra", (amList.body?.accountManagers as { partner: string; email: string }[]).find(a => a.partner === "S&B UK")?.email, SARRA);
+  check("and the partners known to the hub are listed for assigning", (amList.body?.partners as string[]).includes("S&B NL"), true);
+  check("project managers may read them", (await call("/api/account-managers", { cookie: pmCookie })).status, 200);
+  check("but not change them", (await call("/api/account-managers", { method: "PUT", cookie: pmCookie, body: JSON.stringify({ partner: "S&B FR", name: "X", email: "x@y.de" }) })).status, 403);
+  check("customers may not read them", (await call("/api/account-managers", { cookie: (await login(CUSTOMER)).cookie })).status, 403);
+  const badAm = await call("/api/account-managers", { method: "PUT", cookie: admin.cookie, body: JSON.stringify({ partner: "S&B FR", name: "Fr", email: "not-an-email" }) });
+  check("an invalid address is refused on its field", (badAm.body?.fieldErrors as Record<string, string>)?.email, "Enter a valid email address, e.g. name@scheidt-bachmann.de");
+  const frAm = await call("/api/account-managers", { method: "PUT", cookie: admin.cookie, body: JSON.stringify({ partner: "S&B FR", name: "Sarra Aouichi", email: SARRA }) });
+  check("an administrator assigns one", frAm.status, 200);
+  check("and can remove it", (await call(`/api/account-managers/${(frAm.body?.accountManager as { id: number }).id}`, { method: "DELETE", cookie: admin.cookie })).status, 204);
+  check("projects show their account manager", ((await call("/api/projects", { cookie: admin.cookie })).body?.projects as { partner: string; accountManager: string }[]).find(p => p.partner === "S&B UK")?.accountManager, "Sarra Aouichi");
+
+  // ── v1.2: workflow emails, Teams and in-app notifications ───────────────
+  const smtp = await startFakeSmtp();
+  const teams = await startFakeTeams();
+  deliveryConfig.smtp = { host: "127.0.0.1", port: smtp.port, secure: false };
+  deliveryConfig.teamsWebhookUrl = teams.url;
+  await settle();
+  smtp.messages.length = 0;
+  teams.posts.length = 0;
+  await prisma.outboundMessage.deleteMany({});
+
+  const submitted = await call("/api/projects/submit", { method: "POST", cookie: pmCookie, body: JSON.stringify({ ...DEMO_ONBOARDING_DRAFT, opName: "Notify Test Garage", product: "smart-web-pay", salesApproved: true, contractDate: "2029-06-30" }) });
+  check("a project manager (S&B UK) submits a request", submitted.status, 201);
+  const notifyProject = submitted.body?.project as { id: number; accountManager: string };
+  check("it carries its account manager", notifyProject.accountManager, "Sarra Aouichi");
+  await settle();
+  check("the account manager is emailed at the Delivery Check", smtp.messages.map(m => m.to).flat(), [SARRA]);
+  const dcMail = decodeMime(smtp.messages[0]?.data ?? "");
+  check("with a subject naming the project", dcMail.subject, "[Service Hub] Delivery Check: Notify Test Garage");
+  check("addressed by name", dcMail.to, `Sarra Aouichi <${SARRA}>`);
+  check("an HTML body with the facts and a link into the hub", dcMail.html.includes("Notify Test Garage") && dcMail.html.includes(`/onboarding/review-queue`) && dcMail.html.includes("S&amp;B UK"), true);
+  check("and a plain-text body", dcMail.text.includes("Hello Sarra Aouichi"), true);
+  check("from the hub's sender address", smtp.messages[0]?.from, "noreply@scheidt-bachmann.de");
+  const card = (teams.posts[0] as { attachments: { content: { type: string; body: { text?: string; facts?: { title: string; value: string }[] }[] } }[] })?.attachments?.[0]?.content;
+  check("Teams receives an Adaptive Card", card?.type, "AdaptiveCard");
+  check("headed with the step", card?.body?.[1]?.text, "Delivery Check: Notify Test Garage");
+  check("listing the account manager", card?.body?.find(b => b.facts)?.facts?.find(f => f.title === "Account manager")?.value, `Sarra Aouichi <${SARRA}>`);
+  check("both are logged as sent", (await prisma.outboundMessage.findMany({ where: { projectId: notifyProject.id }, orderBy: { id: "asc" } })).map(m => `${m.channel}:${m.status}`).sort(), ["email:sent", "teams:sent"]);
+  const salesNotes = (await call("/api/notifications", { cookie: (await login(SALES)).cookie })).body?.notifications as { title: string; link: string; userId: string }[];
+  check("Sales is notified in the hub, linking to the confirmation page", salesNotes.find(n => n.title === "Delivery Check: Notify Test Garage")?.link, "/onboarding/review-queue");
+  check("the account manager's own hub account is notified too", ((await call("/api/notifications", { cookie: (await login(SARRA)).cookie })).body?.notifications as { title: string }[]).some(n => n.title === "Delivery Check: Notify Test Garage"), true);
+  check("but not the person who submitted it", ((await call("/api/notifications", { cookie: pmCookie })).body?.notifications as { title: string }[]).some(n => n.title === "Delivery Check: Notify Test Garage"), false);
+  const salesNoteId = (salesNotes.find(n => n.title === "Delivery Check: Notify Test Garage") as unknown as { id: number }).id;
+  check("nobody can mark someone else's notification read", (await call(`/api/notifications/${salesNoteId}/read`, { method: "POST", cookie: pmCookie })).status, 404);
+
+  smtp.messages.length = 0; teams.posts.length = 0;
+  check("Sales releases it with a sales order number", (await call(`/api/projects/${notifyProject.id}`, { method: "PATCH", cookie: (await login(SALES)).cookie, body: JSON.stringify({ salesOrderNumber: "4500999001", status: "approved" }) })).status, 200);
+  await settle();
+  check("the account manager hears it is ready for deployment", decodeMime(smtp.messages[0]?.data ?? "").subject, "[Service Hub] Ready for deployment: Notify Test Garage");
+  check("with the sales order number", decodeMime(smtp.messages[0]?.data ?? "").text.includes("4500999001"), true);
+  check("DevOps is notified in the hub", ((await call("/api/notifications", { cookie: (await login("devops@scheidt-bachmann.de")).cookie })).body?.notifications as { title: string }[]).some(n => n.title === "Ready for deployment: Notify Test Garage"), true);
+  check("and Teams gets the step", (teams.posts[0] as { attachments: { content: { body: { text?: string }[] } }[] }).attachments[0]!.content.body[1]!.text, "Ready for deployment: Notify Test Garage");
+
+  smtp.messages.length = 0;
+  check("DevOps completes deployment", (await call(`/api/projects/${notifyProject.id}`, { method: "PATCH", cookie: (await login("devops@scheidt-bachmann.de")).cookie, body: JSON.stringify({ status: "onboarded" }) })).status, 200);
+  await settle();
+  check("the account manager hears it is onboarded", decodeMime(smtp.messages[0]?.data ?? "").subject, "[Service Hub] Onboarded: Notify Test Garage");
+  check("and whoever submitted it is told in the hub", ((await call("/api/notifications", { cookie: pmCookie })).body?.notifications as { title: string }[]).some(n => n.title === "Onboarded: Notify Test Garage"), true);
+
+  // Failures are recorded, never thrown at the person who clicked.
+  await smtp.close();
+  teams.state.status = 410;
+  const down = await call("/api/projects/submit", { method: "POST", cookie: pmCookie, body: JSON.stringify({ ...DEMO_ONBOARDING_DRAFT, opName: "Mail Down Garage", product: "smart-web-pay", salesApproved: true, contractDate: "2029-06-30" }) });
+  check("a submission succeeds while the mail server is down", down.status, 201);
+  await settle();
+  const downLog = await prisma.outboundMessage.findMany({ where: { projectId: (down.body?.project as { id: number }).id }, orderBy: { channel: "asc" } });
+  check("and the email is logged as failed, with the reason", downLog[0]?.status === "failed" && /ECONNREFUSED|reach/.test(downLog[0]?.error ?? ""), true);
+  check("as is a Teams channel that refuses", downLog[1]?.status === "failed" && (downLog[1]?.error ?? "").includes("410"), true);
+
+  // No channel set up: recorded, not sent.
+  deliveryConfig.smtp = null;
+  deliveryConfig.teamsWebhookUrl = null;
+  await prisma.messagingConfig.deleteMany({});
+  const offline = await call("/api/projects/submit", { method: "POST", cookie: pmCookie, body: JSON.stringify({ ...DEMO_ONBOARDING_DRAFT, opName: "Offline Garage", product: "smart-web-pay", salesApproved: true, contractDate: "2029-06-30" }) });
+  await settle();
+  check("without a mail server or webhook, messages are logged instead of sent", (await prisma.outboundMessage.findMany({ where: { projectId: (offline.body?.project as { id: number }).id } })).map(m => m.status), ["logged", "logged"]);
+
+  // ── v1.2: channel settings, test sends, the message log ─────────────────
+  check("only administrators see the delivery settings", (await call("/api/messaging/status", { cookie: pmCookie })).status, 403);
+  const status0 = (await call("/api/messaging/status", { cookie: admin.cookie })).body as { email: { connected: boolean }; teams: { connected: boolean } };
+  check("which say nothing is connected yet", [status0.email.connected, status0.teams.connected], [false, false]);
+  check("a webhook on another host is refused", (await call("/api/messaging/teams", { method: "PUT", cookie: admin.cookie, body: JSON.stringify({ webhookUrl: "https://evil.example.com/hook" }) })).status, 422);
+  check("as is a plain-http one", (await call("/api/messaging/teams", { method: "PUT", cookie: admin.cookie, body: JSON.stringify({ webhookUrl: "http://prod-1.westeurope.logic.azure.com/workflows/x" }) })).status, 422);
+  const saved = await call("/api/messaging/teams", { method: "PUT", cookie: admin.cookie, body: JSON.stringify({ webhookUrl: "https://prod-12.westeurope.logic.azure.com:443/workflows/abc/triggers/manual/paths/invoke?sig=s3cret" }) });
+  check("a Teams Workflows link is accepted", (saved.body?.teams as { connected: boolean; source: string }), { connected: true, source: "hub" });
+  check("and is never sent back", JSON.stringify((await call("/api/messaging/status", { cookie: admin.cookie })).body).includes("s3cret"), false);
+  check("clearing it disconnects Teams", ((await call("/api/messaging/teams", { method: "PUT", cookie: admin.cookie, body: JSON.stringify({ webhookUrl: "" }) })).body?.teams as { connected: boolean }).connected, false);
+
+  const smtp2 = await startFakeSmtp({ auth: true });
+  deliveryConfig.smtp = { host: "127.0.0.1", port: smtp2.port, secure: false, user: "relay", pass: "pw" };
+  const noTls = await call("/api/messaging/test-email", { method: "POST", cookie: admin.cookie, body: JSON.stringify({ to: SARRA }) });
+  check("a password is never sent over an unencrypted connection", (noTls.body?.message as { status: string; error: string }).status === "failed" && /no encryption/.test((noTls.body?.message as { error: string }).error), true);
+  check("so the server never saw it", smtp2.messages.length, 0);
+  deliveryConfig.smtp = { host: "127.0.0.1", port: smtp2.port, secure: false };
+  const testMail = await call("/api/messaging/test-email", { method: "POST", cookie: admin.cookie, body: JSON.stringify({ to: SARRA }) });
+  check("Send test email reaches the mail server", (testMail.body?.message as { status: string }).status, "sent");
+  check("addressed to the address typed", smtp2.messages[0]?.to, [SARRA]);
+  check("a test email needs a valid address", (await call("/api/messaging/test-email", { method: "POST", cookie: admin.cookie, body: JSON.stringify({ to: "sarra" }) })).status, 422);
+  const teams2 = await startFakeTeams();
+  deliveryConfig.teamsWebhookUrl = teams2.url;
+  check("Send test message reaches Teams", ((await call("/api/messaging/test-teams", { method: "POST", cookie: admin.cookie })).body?.message as { status: string }).status, "sent");
+  check("as a card", (teams2.posts[0] as { attachments: { content: { type: string } }[] }).attachments[0]!.content.type, "AdaptiveCard");
+
+  const log = (await call("/api/messaging/messages", { cookie: admin.cookie })).body?.messages as { id: number; channel: string; subject: string; html?: string }[];
+  check("the message log lists the newest first", log[0]?.subject, "Test message from entervo Service Hub");
+  check("without the HTML in the list", log.every(m => m.html === undefined), true);
+  const mailEntry = log.find(m => m.channel === "email")!;
+  check("one entry opens with its HTML for the preview", ((await call(`/api/messaging/messages/${mailEntry.id}`, { cookie: admin.cookie })).body?.message as { html: string }).html.startsWith("<!doctype html>"), true);
+  const eml = await fetch(`${base}/api/messaging/messages/${mailEntry.id}/eml`, { headers: { cookie: admin.cookie, origin: process.env.WEB_ORIGIN ?? "http://localhost:5173" } });
+  const emlText = await eml.text();
+  check("and downloads as an .eml file Outlook can open", [eml.headers.get("content-type"), /^From: .*\r\nTo: .*aouichi\.sarra@/m.test(emlText)], ["message/rfc822", true]);
+  check("the log is administrators' only", (await call("/api/messaging/messages", { cookie: (await login(SALES)).cookie })).status, 403);
+
+  deliveryConfig.smtp = null;
+  deliveryConfig.teamsWebhookUrl = null;
+  await settle();
+  await Promise.all([smtp2.close(), teams.close(), teams2.close()]);
+  await prisma.project.deleteMany({ where: { name: { in: ["Notify Test Garage", "Mail Down Garage", "Offline Garage"] } } });
+
   // ── Sign out ────────────────────────────────────────────────────────────
   check("logout succeeds", (await call("/api/auth/logout", { method: "POST", cookie: admin.cookie })).status, 200);
   check("the session is dead afterwards", (await call("/api/auth/me", { cookie: admin.cookie })).status, 401);
 
   // ── Cleanup ─────────────────────────────────────────────────────────────
   await prisma.user.deleteMany({ where: { email: "ada.lovelace@example.com" } });
+  await settle();
   await app.close();
   await prisma.$disconnect();
 

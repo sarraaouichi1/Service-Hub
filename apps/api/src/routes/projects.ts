@@ -6,6 +6,7 @@ import type { AuthUser, OnboardingForm } from "@service-hub/shared";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { requireAnyPermission, requirePermission, requireSignedIn } from "../rbac/guard.js";
+import { announce } from "../notify/workflow.js";
 
 const STATUSES = ["draft", "progress", "review", "approved", "sales-approval", "onboarded"] as const;
 
@@ -106,13 +107,25 @@ export function mergeSecrets(incoming: OnboardingForm, stored: OnboardingForm): 
  * configuration endpoint, which strips them. `mine` says whether the caller
  * submitted it.
  */
-function toPublicProject<T extends { data?: unknown; createdById: string | null }>(project: T, user: AuthUser) {
+/** Partner → Account Manager name, for the projects table. */
+async function accountManagerNames(): Promise<Map<string, string>> {
+  return new Map((await prisma.accountManager.findMany()).map((am) => [am.partner, am.name]));
+}
+
+function toPublicProject<T extends { data?: unknown; createdById: string | null; partner: string }>(
+  project: T, user: AuthUser, managers?: Map<string, string>,
+) {
   const { data: configuration, createdById, ...rest } = project;
   // The contract date is the one configuration value the projects table shows.
   // It is no credential, and it is read here rather than copied into a column
   // so it can't drift from what was submitted.
   const contractDate = (configuration as { contractDate?: unknown } | null | undefined)?.contractDate;
-  return { ...rest, contractValidUntil: typeof contractDate === "string" ? contractDate : "", mine: createdById === user.id };
+  return {
+    ...rest,
+    contractValidUntil: typeof contractDate === "string" ? contractDate : "",
+    accountManager: managers?.get(project.partner) ?? "",
+    mine: createdById === user.id,
+  };
 }
 
 /** The rule flags as an administrator has set them, for checks run on the server. */
@@ -209,7 +222,8 @@ export async function projectRoutes(app: FastifyInstance) {
       return a.name.localeCompare(b.name);
     });
 
-    return { projects: projects.map((p) => toPublicProject(p, request.authUser!)) };
+    const managers = await accountManagerNames();
+    return { projects: projects.map((p) => toPublicProject(p, request.authUser!, managers)) };
   });
 
   app.get<{ Params: { id: string } }>(
@@ -218,7 +232,7 @@ export async function projectRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const project = await prisma.project.findUnique({ where: { id: Number(request.params.id) } });
       if (!project) return reply.code(404).send({ message: "No such project" });
-      return { project: toPublicProject(project, request.authUser!) };
+      return { project: toPublicProject(project, request.authUser!, await accountManagerNames()) };
     },
   );
 
@@ -308,7 +322,13 @@ export async function projectRoutes(app: FastifyInstance) {
       if (son !== existing.salesOrderNumber) data.salesOrderNumber = son;
       if (status === "onboarded" && existing.status !== "onboarded") data.onboardedAt = new Date();
 
-      return { project: toPublicProject(await prisma.project.update({ where: { id }, data }), user) };
+      const updated = await prisma.project.update({ where: { id }, data });
+      if (updated.status !== existing.status) {
+        if (updated.status === "approved") announce("ready-for-deployment", updated, user.id);
+        if (updated.status === "onboarded") announce("onboarded", updated, user.id);
+        if (updated.status === "sales-approval") announce("delivery-check", updated, user.id);
+      }
+      return { project: toPublicProject(updated, user, await accountManagerNames()) };
     },
   );
 
@@ -375,7 +395,8 @@ export async function projectRoutes(app: FastifyInstance) {
 
     // Clear working draft after submission
     await prisma.onboardingDraft.deleteMany({ where: { userId: request.authUser!.id } });
-    return reply.code(201).send({ project: toPublicProject(project, request.authUser!) });
+    announce("delivery-check", project, request.authUser!.id);
+    return reply.code(201).send({ project: toPublicProject(project, request.authUser!, await accountManagerNames()) });
   });
 
   /**

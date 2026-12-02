@@ -1,0 +1,178 @@
+import type { Project } from "@prisma/client";
+import { ROLE_PERMISSIONS, parseProducts, type Permission, type UserRole } from "@service-hub/shared";
+import { prisma } from "../db.js";
+import { PRODUCTS, PSP_LIST } from "../data/reference.js";
+import { deliveryConfig, sendEmail, sendTeams, track } from "./delivery.js";
+
+/**
+ * Who hears about a project when it moves on, and how.
+ *
+ *   Delivery Check        → its Account Manager (email + in the hub, if they
+ *                           have an account), Sales (in the hub), Teams
+ *   Ready for deployment  → Account Manager, DevOps (in the hub), Teams
+ *   Onboarded             → Account Manager, whoever submitted it, Teams
+ *
+ * Everything is sent after the request has answered and recorded in the
+ * message log, sent or not — see ./delivery.
+ */
+export type WorkflowEvent = "delivery-check" | "ready-for-deployment" | "onboarded";
+
+interface EventCopy {
+  /** Who in the hub gets an in-app notification, by permission. */
+  inApp: Permission | "submitter";
+  title: (p: Project) => string;
+  lead: (p: Project) => string;
+  amLead: (p: Project, am: string) => string;
+  link: (p: Project) => string;
+  type: "submit" | "approve" | "info";
+  color: string;
+  iconColor: string;
+  accent: string;
+}
+
+const EVENTS: Record<WorkflowEvent, EventCopy> = {
+  "delivery-check": {
+    inApp: "payment:confirm",
+    title: (p) => `Delivery Check: ${p.name}`,
+    lead: (p) => `A new onboarding request from ${p.partner} is waiting for Sales to confirm delivery and enter the sales order number.`,
+    amLead: (p, am) => `Hello ${am}, a new onboarding request for ${p.partner}, which you look after, has reached the Delivery Check. Sales Administration will now confirm delivery and enter the sales order number.`,
+    link: () => "/onboarding/review-queue",
+    type: "submit", color: "#FFF0F6", iconColor: "#C0185A", accent: "#C0185A",
+  },
+  "ready-for-deployment": {
+    inApp: "project:deploy",
+    title: (p) => `Ready for deployment: ${p.name}`,
+    lead: (p) => `Sales confirmed delivery${p.salesOrderNumber ? ` (sales order ${p.salesOrderNumber})` : ""}. The project is ready for DevOps to deploy.`,
+    amLead: (p, am) => `Hello ${am}, Sales confirmed delivery for ${p.name}${p.salesOrderNumber ? ` under sales order ${p.salesOrderNumber}` : ""}. It is now with DevOps for deployment.`,
+    link: () => "/onboarding/approved",
+    type: "approve", color: "#E8FAF1", iconColor: "#1AB870", accent: "#1AB870",
+  },
+  onboarded: {
+    inApp: "submitter",
+    title: (p) => `Onboarded: ${p.name}`,
+    lead: () => "DevOps completed the deployment. The customer is live on entervo smart.",
+    amLead: (p, am) => `Hello ${am}, DevOps completed the deployment for ${p.name}. The customer is now live on entervo smart.`,
+    link: (p) => `/onboarding/projects/${p.id}/configuration`,
+    type: "info", color: "#E8F0FB", iconColor: "#1A6FD4", accent: "#1A6FD4",
+  },
+};
+
+const escapeHtml = (text: string) =>
+  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+const productNames = (product: string) =>
+  parseProducts(product).map((id) => PRODUCTS.find((p) => p.id === id)?.name ?? id).join(", ") || product;
+
+const pspName = (psp: string) =>
+  PSP_LIST.find((p) => p.id === psp || p.name.toLowerCase() === psp.toLowerCase())?.name ?? psp;
+
+const STATUS_LABEL: Record<string, string> = {
+  "sales-approval": "Delivery Check", approved: "Ready for deployment", onboarded: "Onboarded",
+};
+
+function facts(p: Project, accountManager: string | null): [string, string][] {
+  return [
+    ["Project", p.name],
+    ["Partner", p.partner],
+    ["Country", p.country || "—"],
+    ["Product", productNames(p.product)],
+    ["PSP", p.psp ? pspName(p.psp) : "—"],
+    ["Status", STATUS_LABEL[p.status] ?? p.status],
+    ["Sales order no.", p.salesOrderNumber || "—"],
+    ["Account manager", accountManager ?? "Not assigned"],
+  ];
+}
+
+/** A plain, table-based email: renders the same in Outlook as in a browser. */
+export function renderEmail(heading: string, lead: string, rows: [string, string][], url: string, accent: string) {
+  const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#f3f4f6;font-family:Segoe UI,Arial,sans-serif;color:#1a1a1a">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb">
+<tr><td style="height:4px;background:${accent}"></td></tr>
+<tr><td style="padding:24px 28px 8px">
+<div style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;color:#6b7280">entervo Service Hub</div>
+<h1 style="margin:8px 0 12px;font-size:20px;font-weight:600">${escapeHtml(heading)}</h1>
+<p style="margin:0 0 16px;font-size:14px;line-height:1.5;color:#374151">${escapeHtml(lead)}</p>
+</td></tr>
+<tr><td style="padding:0 28px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:13px;border-top:1px solid #e5e7eb">
+${rows.map(([k, v]) => `<tr><td style="padding:8px 0;color:#6b7280;width:40%;border-bottom:1px solid #f3f4f6">${escapeHtml(k)}</td><td style="padding:8px 0;font-weight:600;border-bottom:1px solid #f3f4f6">${escapeHtml(v)}</td></tr>`).join("\n")}
+</table></td></tr>
+<tr><td style="padding:20px 28px 28px"><a href="${escapeHtml(url)}" style="display:inline-block;padding:10px 18px;background:#111111;color:#ffffff;text-decoration:none;border-radius:20px;font-size:13px;font-weight:600">Open in Service Hub</a></td></tr>
+</table>
+<p style="max-width:600px;margin:12px auto 0;font-size:11px;color:#9ca3af">Sent by entervo Service Hub, Scheidt &amp; Bachmann. You receive this because you are the account manager for this partner.</p>
+</body></html>`;
+  const text = `${heading}\n\n${lead}\n\n${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\nOpen in Service Hub: ${url}\n`;
+  return { html, text };
+}
+
+/** An Adaptive Card 1.4: headline, the facts, and a button into the hub. */
+export function renderCard(heading: string, lead: string, rows: [string, string][], url: string) {
+  return {
+    $schema: "http://adaptivecards.io/schemas/adaptive-card.json",
+    type: "AdaptiveCard",
+    version: "1.4",
+    body: [
+      { type: "TextBlock", text: "entervo Service Hub", size: "Small", isSubtle: true, weight: "Bolder" },
+      { type: "TextBlock", text: heading, size: "Large", weight: "Bolder", wrap: true },
+      { type: "TextBlock", text: lead, wrap: true },
+      { type: "FactSet", facts: rows.map(([title, value]) => ({ title, value })) },
+    ],
+    actions: [{ type: "Action.OpenUrl", title: "Open in Service Hub", url }],
+  };
+}
+
+/** Users holding a permission through a role other than Admin, which holds every one for access, not as a mailbox. */
+async function holdersOf(permission: Permission) {
+  const roles = (Object.keys(ROLE_PERMISSIONS) as UserRole[])
+    .filter((role) => role !== "Admin" && ROLE_PERMISSIONS[role].includes(permission));
+  return prisma.user.findMany({ where: { status: "active", roles: { hasSome: roles } }, select: { id: true } });
+}
+
+async function deliver(event: WorkflowEvent, project: Project, actorId: string | null) {
+  const copy = EVENTS[event];
+  const am = await prisma.accountManager.findUnique({ where: { partner: project.partner } });
+  const url = `${deliveryConfig.appUrl}${copy.link(project)}`;
+  const heading = copy.title(project);
+  const rows = facts(project, am ? `${am.name} <${am.email}>` : null);
+
+  // In the hub: the people who act next, the Account Manager if they have an
+  // account, never the person who caused it.
+  const recipients = new Set<string>();
+  if (copy.inApp === "submitter") {
+    if (project.createdById) recipients.add(project.createdById);
+  } else {
+    for (const u of await holdersOf(copy.inApp)) recipients.add(u.id);
+  }
+  if (am) {
+    const amUser = await prisma.user.findFirst({ where: { email: { equals: am.email, mode: "insensitive" }, status: "active" } });
+    if (amUser) recipients.add(amUser.id);
+  }
+  if (actorId) recipients.delete(actorId);
+  if (recipients.size) {
+    await prisma.notification.createMany({
+      data: [...recipients].map((userId) => ({
+        userId, projectId: project.id, link: copy.link(project), type: copy.type,
+        title: heading, desc: copy.lead(project), time: "", color: copy.color, iconColor: copy.iconColor,
+      })),
+    });
+  }
+
+  const sends: Promise<unknown>[] = [];
+  if (am) {
+    const lead = copy.amLead(project, am.name);
+    const { html, text } = renderEmail(heading, lead, rows, url, copy.accent);
+    sends.push(sendEmail({ event, to: `${am.name} <${am.email}>`, subject: `[Service Hub] ${heading}`, text, html, projectId: project.id }));
+  }
+  const lead = copy.lead(project);
+  sends.push(sendTeams({
+    event, title: heading, projectId: project.id,
+    text: `${lead}\n${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}`,
+    card: renderCard(heading, lead, rows, url),
+  }));
+  await Promise.all(sends);
+}
+
+/** Announces a workflow step. Returns at once; delivery happens in the background. */
+export function announce(event: WorkflowEvent, project: Project, actorId: string | null) {
+  track(deliver(event, project, actorId));
+}

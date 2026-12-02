@@ -10,6 +10,7 @@ import { catalogRoutes } from "./routes/catalog.js";
 import { patchInquiriesRoutes } from "./routes/patchInquiries.js";
 import { patchTicketsRoutes } from "./routes/patchTickets.js";
 import { preferenceRoutes } from "./routes/preferences.js";
+import { messagingRoutes } from "./routes/messaging.js";
 import { projectRoutes } from "./routes/projects.js";
 import { userRoutes } from "./routes/users.js";
 
@@ -91,6 +92,7 @@ export async function buildServer() {
     await patchInquiriesRoutes(api);
     await patchTicketsRoutes(api);
     await preferenceRoutes(api);
+    await messagingRoutes(api);
   }, { prefix: "/api" });
 
   return app;

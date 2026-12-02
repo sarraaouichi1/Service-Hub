@@ -16,7 +16,17 @@ set "DATABASE_URL=postgresql://servicehub:servicehub@localhost:%PGPORT_SH%/servi
 set "SESSION_SECRET=dev-only-secret-change-me-at-least-32-chars"
 set "WEB_ORIGIN=http://localhost:5173"
 set "SEED_PASSWORD=ChangeMe123!dev"
-set "SEED_MARKER=%LOCALAPPDATA%\service-hub\seeded"
+
+REM ---- Notifications (optional) ----
+REM Without these, emails and Teams messages are not sent: they appear in
+REM Administration - Notifications - Message log instead.
+REM Remove "REM " in front of a line to switch it on.
+REM set "SMTP_HOST=smtp.office365.com"
+REM set "SMTP_PORT=587"
+REM set "SMTP_USER=aouichi.sarra@scheidt-bachmann.de"
+REM set "SMTP_PASS=your-password"
+REM set "MAIL_FROM=entervo Service Hub <aouichi.sarra@scheidt-bachmann.de>"
+REM set "TEAMS_WEBHOOK_URL=https://...logic.azure.com/workflows/..."
 
 echo [1/6] Checking Node.js and pnpm...
 where node >nul 2>nul || (echo [ERROR] Node.js not found. Install it from https://nodejs.org/ and re-run. & goto :fail)
@@ -83,13 +93,9 @@ REM leaves it marked failed. The migration is now re-runnable; clear that mark
 REM so it can be applied. On any other database this does nothing.
 call pnpm --filter @service-hub/api exec prisma migrate resolve --rolled-back 20261103100000_patch_requests_and_user_settings >nul 2>nul
 call pnpm --filter @service-hub/api db:migrate || goto :fail
-if not exist "%SEED_MARKER%" (
-  call pnpm --filter @service-hub/api db:seed || goto :fail
-  if not exist "%LOCALAPPDATA%\service-hub" mkdir "%LOCALAPPDATA%\service-hub"
-  echo seeded> "%SEED_MARKER%"
-) else (
-  echo Already seeded - skipping. ^(Delete "%SEED_MARKER%" to seed again.^)
-)
+REM The seed only adds what is missing (new demo data such as account
+REM managers) and never overwrites edits, so it runs every time.
+call pnpm --filter @service-hub/api db:seed || goto :fail
 
 echo.
 echo [6/6] Starting API (:3001) and web (:5173)...

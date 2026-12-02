@@ -2,6 +2,7 @@ import type {
   AppNotification, AuditLogEntry, CountryTemplate, OnboardingForm, PatchBulletin,
   PatchServiceTier, PatchStage, PlatformConfig, ProductDefinition, Project, Psp,
   TemplateDraft, ValidationRule, AuthUser, UserRole, ProjectsView,
+  AccountManager, AccountManagerInput, OutboundMessage,
 } from "@service-hub/shared";
 import { request } from "./http";
 
@@ -213,3 +214,42 @@ export const updateUser = (id: string, patch: { name?: string; partner?: string;
 
 export const deleteUser = (id: string) =>
   request<void>(`/users/${id}`, { method: "DELETE" });
+
+// ─── Account Managers ───────────────────────────────────────────────────────
+export const listAccountManagers = () =>
+  request<{ accountManagers: AccountManager[]; partners: string[] }>("/account-managers");
+
+export const saveAccountManager = (input: AccountManagerInput) =>
+  request<{ accountManager: AccountManager }>("/account-managers", { method: "PUT", body: JSON.stringify(input) })
+    .then((r) => r.accountManager);
+
+export const deleteAccountManager = (id: number) =>
+  request<void>(`/account-managers/${id}`, { method: "DELETE" });
+
+// ─── Email and Teams delivery ───────────────────────────────────────────────
+export interface MessagingStatus {
+  email: { connected: boolean; server: string | null; from: string; authenticated: boolean };
+  teams: { connected: boolean; source: "environment" | "hub" | null };
+  appUrl: string;
+}
+export const getMessagingStatus = () => request<MessagingStatus>("/messaging/status");
+
+export const saveTeamsWebhook = (webhookUrl: string) =>
+  request<{ teams: MessagingStatus["teams"] }>("/messaging/teams", { method: "PUT", body: JSON.stringify({ webhookUrl }) });
+
+export const sendTestEmail = (to: string) =>
+  request<{ message: OutboundMessage }>("/messaging/test-email", { method: "POST", body: JSON.stringify({ to }) }).then((r) => r.message);
+
+export const sendTestTeams = () =>
+  request<{ message: OutboundMessage }>("/messaging/test-teams", { method: "POST" }).then((r) => r.message);
+
+export const listMessages = () =>
+  request<{ messages: OutboundMessage[] }>("/messaging/messages").then((r) => r.messages);
+
+export const getMessage = (id: number) =>
+  request<{ message: OutboundMessage & { html: string; payload: unknown } }>(`/messaging/messages/${id}`).then((r) => r.message);
+
+export const clearMessages = () => request<void>("/messaging/messages", { method: "DELETE" });
+
+/** Same-origin, so a plain link downloads it with the session cookie. */
+export const messageEmlUrl = (id: number) => `/api/messaging/messages/${id}/eml`;

@@ -4,7 +4,7 @@ import { hashPassword } from "../src/auth/password.js";
 import { syncRules } from "../src/data/syncRules.js";
 import {
   AUDIT_LOG, DEFAULT_PLATFORM_CONFIG, DEMO_ONBOARDING_DRAFT, INITIAL_NOTIFS,
-  INITIAL_TEMPLATES, PROJECTS,
+  INITIAL_ACCOUNT_MANAGERS, INITIAL_TEMPLATES, PROJECTS,
 } from "../src/data/seed-data.js";
 
 /**
@@ -61,6 +61,10 @@ async function main() {
 
   for (const project of PROJECTS) {
     await prisma.project.upsert({ where: { id: project.id }, update: {}, create: project });
+  }
+  // Created once; an administrator's reassignment survives reseeding.
+  for (const am of INITIAL_ACCOUNT_MANAGERS) {
+    await prisma.accountManager.upsert({ where: { partner: am.partner }, update: {}, create: am });
   }
   for (const template of INITIAL_TEMPLATES) {
     await prisma.template.upsert({ where: { id: template.id }, update: {}, create: template });

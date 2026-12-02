@@ -40,6 +40,8 @@ export interface Project {
   onboardedAt?: string | null;
   /** The contract date entered in the Delivery Check, "" when none. Set by the API. */
   contractValidUntil?: string;
+  /** The Account Manager assigned to this project's partner, "" when none. Set by the API. */
+  accountManager?: string;
   /** True when the signed-in person submitted it. Set by the API. */
   mine?: boolean;
 }
@@ -94,6 +96,39 @@ export interface AppNotification {
   read: boolean;
   color: string;
   iconColor: string;
+  /** In-app route to open, e.g. the project's configuration. */
+  link?: string | null;
+  createdAt?: string;
+}
+
+/** Who looks after a partner / country organisation, and gets its workflow emails. */
+export interface AccountManager {
+  id: number;
+  partner: string;
+  name: string;
+  email: string;
+}
+
+export type MessageChannel = "email" | "teams";
+/**
+ * "sent": delivered to the mail server or Teams. "logged": no channel is set
+ * up, so it was recorded here instead. "failed": the channel refused it.
+ */
+export type MessageStatus = "sent" | "logged" | "failed";
+
+/** One email or Teams message the hub sent, or would have sent. */
+export interface OutboundMessage {
+  id: number;
+  channel: MessageChannel;
+  event: string;
+  recipient: string;
+  subject: string;
+  /** Plain-text version, for the log's preview. */
+  text: string;
+  status: MessageStatus;
+  error: string | null;
+  projectId: number | null;
+  createdAt: string;
 }
 
 /**

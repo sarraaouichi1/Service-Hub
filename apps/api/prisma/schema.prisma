@@ -145,7 +145,53 @@ model Notification {
   read      Boolean  @default(false)
   color     String
   iconColor String
+  /// Who it is for; null for the seeded, everyone-sees-it notifications.
+  userId    String?
+  projectId Int?
+  /// In-app route the notification opens.
+  link      String?
   createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+/// Which Account Manager looks after a partner / country organisation. Matched
+/// to projects by the project's partner name.
+model AccountManager {
+  id        Int      @id @default(autoincrement())
+  partner   String   @unique
+  name      String
+  email     String
+  updatedAt DateTime @updatedAt
+}
+
+/// Every email and Teams message the hub sent — or, with no channel set up,
+/// would have sent. The log is what lets a demo show the workflow without a
+/// mail server, and what tells an administrator why a message didn't arrive.
+model OutboundMessage {
+  id        Int      @id @default(autoincrement())
+  channel   String
+  event     String
+  recipient String
+  subject   String
+  text      String
+  html      String   @default("")
+  /// The Teams card as posted.
+  payload   Json?
+  status    String
+  error     String?
+  projectId Int?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// Delivery settings an administrator sets in the hub. One row (id 1).
+model MessagingConfig {
+  id              Int      @id @default(1)
+  /// Write-only, like PSP credentials: anyone holding it can post to the channel.
+  teamsWebhookUrl String   @default("")
+  updatedAt       DateTime @updatedAt
 }
 
 /// One row, id "platform". A settings table with a single row beats a

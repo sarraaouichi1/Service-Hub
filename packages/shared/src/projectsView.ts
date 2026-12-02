@@ -18,6 +18,7 @@ export const PROJECT_COLUMNS = [
   { id: "partner", label: "Partner" },
   { id: "country", label: "Country" },
   { id: "psp", label: "PSP" },
+  { id: "accountManager", label: "Account manager" },
   { id: "salesOrderNumber", label: "Sales order no." },
   { id: "status", label: "Status" },
   { id: "progress", label: "Progress" },
@@ -34,9 +35,9 @@ const DATE_COLUMNS = new Set<ProjectColumnId>(["createdAt", "onboardedAt", "cont
 export const isDateColumn = (column: ProjectColumnId) => DATE_COLUMNS.has(column);
 
 /** Columns a list can be narrowed by and grouped by. */
-export const PROJECT_FILTER_KEYS = ["product", "partner", "country", "psp"] as const;
+export const PROJECT_FILTER_KEYS = ["product", "partner", "country", "psp", "accountManager"] as const;
 export type ProjectFilterKey = (typeof PROJECT_FILTER_KEYS)[number];
-export const PROJECT_GROUP_BY = ["none", "product", "partner", "country", "psp", "status"] as const;
+export const PROJECT_GROUP_BY = ["none", "product", "partner", "country", "psp", "accountManager", "status"] as const;
 export type ProjectGroupBy = (typeof PROJECT_GROUP_BY)[number];
 
 const filterValues = z.array(z.string().max(120)).max(100);
@@ -49,6 +50,8 @@ export const projectsViewSchema = z.object({
   groupBy: z.enum(PROJECT_GROUP_BY),
   filters: z.object({
     product: filterValues, partner: filterValues, country: filterValues, psp: filterValues,
+    // Added after views were first saved; those come back with it empty.
+    accountManager: filterValues.default([]),
   }),
 });
 export type ProjectsView = z.infer<typeof projectsViewSchema>;
@@ -57,7 +60,7 @@ export const DEFAULT_PROJECTS_VIEW: ProjectsView = {
   columns: ["name", "product", "partner", "country", "psp", "salesOrderNumber", "status", "progress"],
   sort: null,
   groupBy: "none",
-  filters: { product: [], partner: [], country: [], psp: [] },
+  filters: { product: [], partner: [], country: [], psp: [], accountManager: [] },
 };
 
 /**
@@ -80,6 +83,7 @@ export function projectCellText(project: Project, column: ProjectColumnId, label
     case "country": return (project.country ?? "").trim().toUpperCase();
     case "psp": return project.psp ? labels.pspName(project.psp) : "";
     case "salesOrderNumber": return project.salesOrderNumber ?? "";
+    case "accountManager": return project.accountManager ?? "";
     case "status": return labels.statusLabel(project.status);
     case "progress": return `Step ${project.step} of ${project.total}`;
     case "pm": return project.pm ?? "";

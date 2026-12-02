@@ -4,7 +4,7 @@ import {
 } from "@tanstack/react-query";
 import type {
   CountryTemplate, OnboardingForm, PlatformConfig, ProductDefinition, Project,
-  ProjectsView, TemplateDraft, UserRole,
+  AccountManager, AccountManagerInput, OutboundMessage, ProjectsView, TemplateDraft, UserRole,
 } from "@service-hub/shared";
 import { blockingRulesFor, createOnboardingSchemas } from "@service-hub/shared";
 import type { FormTextKey, OnboardingSchemas, RuleOverrides } from "@service-hub/shared";
@@ -27,6 +27,10 @@ export const keys = {
   project: (id: number) => ["projects", id] as const,
   projectConfiguration: (id: number) => ["projects", id, "configuration"] as const,
   projectsView: ["me", "projects-view"] as const,
+  accountManagers: ["account-managers"] as const,
+  messagingStatus: ["messaging", "status"] as const,
+  messages: ["messaging", "messages"] as const,
+  message: (id: number) => ["messaging", "messages", id] as const,
   draft: ["draft"] as const,
   products: ["catalog", "products"] as const,
   psps: ["catalog", "psps"] as const,
@@ -100,7 +104,8 @@ export function useFieldRules(key: FormTextKey) {
 }
 export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: api.getSettings });
 export const useAuditLog = () => useQuery({ queryKey: keys.auditLog, queryFn: api.listAuditLog });
-export const useNotifications = () => useQuery({ queryKey: keys.notifications, queryFn: api.listNotifications });
+// Polled, so a workflow notification arrives without a reload.
+export const useNotifications = () => useQuery({ queryKey: keys.notifications, queryFn: api.listNotifications, refetchInterval: 15_000 });
 export const useUsers = () => useQuery({ queryKey: keys.users, queryFn: api.listUsers });
 export const useSavedDraft = () => useQuery({ queryKey: keys.draft, queryFn: api.getDraft });
 
@@ -159,6 +164,31 @@ export const useSaveProjectsView = () => {
     onSuccess: (view) => client.setQueryData(keys.projectsView, view),
   });
 };
+
+// ─── Account Managers and messaging ─────────────────────────────────────────
+export const useAccountManagers = (enabled = true) =>
+  useQuery({ queryKey: keys.accountManagers, queryFn: api.listAccountManagers, enabled });
+// The projects list carries each project's account manager, so it refreshes too.
+export const useSaveAccountManager = (options?: UseMutationOptions<AccountManager, Error, AccountManagerInput>) =>
+  useInvalidating(api.saveAccountManager, [keys.accountManagers, keys.projects], options);
+export const useDeleteAccountManager = (options?: UseMutationOptions<void, Error, number>) =>
+  useInvalidating(api.deleteAccountManager, [keys.accountManagers, keys.projects], options);
+
+export const useMessagingStatus = (enabled = true) =>
+  useQuery({ queryKey: keys.messagingStatus, queryFn: api.getMessagingStatus, enabled });
+/** The log refreshes on its own, so messages sent by someone else's click show up. */
+export const useMessages = (enabled = true) =>
+  useQuery({ queryKey: keys.messages, queryFn: api.listMessages, enabled, refetchInterval: 5_000 });
+export const useMessage = (id: number | null) =>
+  useQuery({ queryKey: keys.message(id ?? 0), queryFn: () => api.getMessage(id!), enabled: id !== null });
+export const useSaveTeamsWebhook = (options?: UseMutationOptions<Awaited<ReturnType<typeof api.saveTeamsWebhook>>, Error, string>) =>
+  useInvalidating(api.saveTeamsWebhook, [keys.messagingStatus], options);
+export const useSendTestEmail = (options?: UseMutationOptions<OutboundMessage, Error, string>) =>
+  useInvalidating(api.sendTestEmail, [keys.messages], options);
+export const useSendTestTeams = (options?: UseMutationOptions<OutboundMessage, Error, void>) =>
+  useInvalidating(() => api.sendTestTeams(), [keys.messages], options);
+export const useClearMessages = (options?: UseMutationOptions<void, Error, void>) =>
+  useInvalidating(() => api.clearMessages(), [keys.messages], options);
 
 export const useCreateTemplate = (options?: UseMutationOptions<CountryTemplate, Error, TemplateDraft>) =>
   useInvalidating(api.createTemplate, [keys.templates], options);

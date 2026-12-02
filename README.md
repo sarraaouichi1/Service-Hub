@@ -117,8 +117,55 @@ screen order — as an `.xlsx` with real dates and a filterable header row. The
 file is written by `packages/shared/src/xlsx.ts`, with no spreadsheet library
 in the bundle.
 
-Not yet: an *Account Manager* column, which needs the Partner → Account
-Manager assignment.
+## Account Managers and notifications (v1.2)
+
+**Administration → Notifications** assigns each partner / country
+organisation its Account Manager (name and email; matched to projects by the
+project's partner) and shows them in the projects table as a column, filter
+and grouping. Project managers and Sales can read the list; only
+administrators change it.
+
+Each workflow step tells the people concerned:
+
+| Step | Account manager | In the hub | Teams |
+|---|---|---|---|
+| Delivery Check (request submitted) | email | Sales | card |
+| Ready for deployment (Sales confirmed) | email | DevOps | card |
+| Onboarded (DevOps deployed) | email | whoever submitted it | card |
+
+Whoever caused the step isn't notified of it, and an Account Manager with a
+hub account also gets the in-hub notification. Sending happens after the
+request has answered; a mail server or Teams channel that is down never blocks
+Sales or DevOps.
+
+**Without a mail server or Teams webhook nothing leaves the hub**: every
+message is recorded in the *Message log* on the same screen as "Logged only",
+with a preview and an `.eml` download that opens in Outlook. That is how the
+workflow is demonstrated before IT has connected anything. The demo seed
+assigns every partner to one test mailbox (`DEMO_ACCOUNT_MANAGER_EMAIL` in
+`apps/api/src/data/seed-data.ts`); reassign them before real use.
+
+To send for real:
+
+- **Email** — set in the API's `.env` and restart:
+  ```
+  SMTP_HOST=smtp.office365.com     # or the company relay IT gives you
+  SMTP_PORT=587                    # STARTTLS; 465 with SMTP_SECURE=true
+  SMTP_USER=…                      # leave out for a relay without sign-in
+  SMTP_PASS=…
+  MAIL_FROM=entervo Service Hub <noreply@scheidt-bachmann.de>
+  APP_URL=https://service-hub.example   # where email links point
+  ```
+  The client encrypts before signing in and refuses to send a password over a
+  plain connection. Microsoft 365 needs SMTP AUTH enabled for the mailbox
+  (IT), and `MAIL_FROM` must be an address that mailbox may send as.
+- **Teams** — in the channel: *⋯ → Workflows → "Post to a channel when a
+  webhook request is received"*, then paste the link on the Notifications
+  screen (or set `TEAMS_WEBHOOK_URL`). Only Workflows / incoming-webhook hosts
+  are accepted, and the link is never shown again once saved.
+
+*Send test email* and *Send test message* on the screen show at once whether
+the channel accepted the message, and why not.
 
 ## Inviting users
 
@@ -145,7 +192,11 @@ Browser checks (Playwright, app running on :5173, demo data seeded):
 node scripts/ui-check.cjs           # wizard, admin screens, invitations, themes
 node scripts/ui-check-onepage.cjs   # one-page request, demo accounts, per-field copy
 node scripts/ui-check-projects.cjs  # sales order number, All Projects filters/groups/columns/export
+node scripts/ui-check-notifications.cjs  # account managers, workflow notifications, message log
 ```
+
+The API tests drive the real SMTP client and Teams post against local stand-ins
+(`apps/api/src/test/fakes.ts`).
 
 ## Authentication
 

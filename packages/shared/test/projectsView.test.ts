@@ -40,7 +40,7 @@ test("PSP ids and names are one value, so filtering by Worldline finds both spel
 });
 
 test("filters combine: partner and status-independent country both apply", () => {
-  const [all] = applyProjectsView(list, view({ filters: { product: [], psp: [], partner: ["S&B UK"], country: ["UK"] } }), labels);
+  const [all] = applyProjectsView(list, view({ filters: { product: [], psp: [], partner: ["S&B UK"], country: ["UK"], accountManager: [] } }), labels);
   assert.deepEqual(all!.projects.map((p) => p.id), [2, 3]);
 });
 
@@ -133,4 +133,16 @@ test("the .xlsx is a valid zip with every part Excel needs", () => {
 
 test("column letters run A…Z, AA…", () => {
   assert.deepEqual([0, 25, 26, 51, 52].map(columnLetter), ["A", "Z", "AA", "AZ", "BA"]);
+});
+
+test("views saved before the Account Manager filter existed still load", () => {
+  const old = { ...DEFAULT_PROJECTS_VIEW, filters: { product: [], partner: [], country: [], psp: [] } };
+  assert.deepEqual(projectsViewSchema.parse(old).filters.accountManager, []);
+});
+
+test("filtering and grouping by account manager", () => {
+  const withAm = [project({ id: 1, accountManager: "Sarra Aouichi" }), project({ id: 2, accountManager: "" })];
+  const [only] = applyProjectsView(withAm, view({ filters: { ...DEFAULT_PROJECTS_VIEW.filters, accountManager: ["Sarra Aouichi"] } }), labels);
+  assert.deepEqual(only!.projects.map((p) => p.id), [1]);
+  assert.deepEqual(applyProjectsView(withAm, view({ groupBy: "accountManager" }), labels).map((g) => g.label), ["Sarra Aouichi", "Not set"]);
 });
