@@ -17,7 +17,5 @@ export const DEMO_ACCOUNTS = [
   { label: "Sales Team", email: "sales@scheidt-bachmann.de" },
   { label: "DevOps", email: "devops@scheidt-bachmann.de" },
   { label: "Admin", email: "admin@scheidt-bachmann.de" },
-  { label: "Reviewer", email: "reviewer@scheidt-bachmann.de" },
-  { label: "Partner", email: "partner@scheidt-bachmann.de" },
   { label: "Customer / Operator", email: "customer@scheidt-bachmann.de" },
 ] as const;

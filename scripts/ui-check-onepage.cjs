@@ -28,6 +28,14 @@ const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok 
   await page.goto(`${BASE}/login`);
   await page.waitForSelector(".auth-demo-chips button");
   check("the sign-in page offers a Customer / Operator demo account", await page.isVisible('.auth-demo-chips button:has-text("Customer / Operator")'));
+  check("Reviewer and Partner are not offered as demo accounts", (await page.locator('.auth-demo-chips button:has-text("Reviewer"), .auth-demo-chips button:has-text("Partner")').count()) === 0);
+  await page.evaluate(() => { localStorage.setItem("service-hub-theme", "dark"); });
+  await page.reload();
+  await page.waitForSelector(".auth-demo-chips button");
+  check("dark mode: the sign-in form side follows the theme", (await page.evaluate(() => getComputedStyle(document.querySelector(".auth-form-side")).backgroundColor)) !== "rgb(255, 255, 255)");
+  await page.evaluate(() => { localStorage.removeItem("service-hub-theme"); });
+  await page.reload();
+  await page.waitForSelector(".auth-demo-chips button");
   await page.click('.auth-demo-chips button:has-text("Customer / Operator")');
   check("its chip prefills the customer address", (await page.inputValue('input[type="email"], input[name="email"]')) === "customer@scheidt-bachmann.de");
   const logout = async () => {

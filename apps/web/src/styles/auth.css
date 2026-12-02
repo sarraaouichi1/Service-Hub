@@ -1,4 +1,4 @@
-/* Sign-in: a clean, professional slate brand panel beside a white form, matching Scheidt & Bachmann design standards. */
+/* Sign-in: a slate brand panel beside the form. Every colour comes from a token so both themes work. */
 
 .auth-root {
   min-height: 100vh;
@@ -32,7 +32,7 @@
   align-items: center;
   justify-content: center;
   padding: var(--space-12) var(--space-10);
-  background: #ffffff;
+  background: var(--color-surface);
 }
 .auth-card { width: 100%; max-width: 400px; }
 .auth-card .page-title { margin: var(--space-3) 0 var(--space-2); }
