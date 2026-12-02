@@ -427,6 +427,13 @@ export const VALIDATION_RULES: RuleDefinition[] = [
     message: "Service fee must be a number, e.g. 0.50 or 2.5",
     check: (value) => isNumber(value) && Number(value) >= 0,
   },
+  {
+    id: 52, key: "salesOrderNumber", field: "Sales Order Number", category: "Finance", type: "Text",
+    pattern: "Letters, digits, - and /; up to 30", severity: "error", active: true,
+    description: "Sales Administration's order number, required before Ready for deployment",
+    message: "Use letters, digits, - or / only (up to 30 characters), e.g. 4500123456",
+    check: (value) => /^[A-Za-z0-9][A-Za-z0-9/-]{0,29}$/.test(value),
+  },
 ];
 
 /**

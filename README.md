@@ -94,6 +94,32 @@ what the selected products' sheets require is asked. The Delivery Check is
 required only from roles with `project:delivery-check` (Admin, Project
 Manager, Partner); requests from others reach Sales unconfirmed.
 
+## Sales Order Number and the All Projects table (v1.2)
+
+**Sales Order Number.** Whoever fills in the Delivery Check may enter it if
+they have it. Sales Administration enters or confirms it on *Sales Delivery
+Confirmation* — the Confirm button waits for it, and the API refuses to move a
+project to *Ready for deployment* without one (for administrators too). Only
+`payment:confirm` may set or change it; a released project can't lose it. The
+format is validation rule 52 (letters, digits, `-` and `/`, up to 30), which
+administrators can switch off like any other rule. Projects released before
+v1.2 keep working without one.
+
+**All Projects.** Filter by product, partner, country and PSP (several values
+each), group by any of those or by status, sort by clicking a column heading,
+and pick columns with the gear (*Columns*): sales order number, submitted,
+onboarded on, contract valid until, last updated and project manager are
+available beside the defaults. The view is saved to the signed-in person's
+account (`/api/me/projects-view`), so it follows them between browsers;
+*Reset view* in the gear menu restores the default. **Export to Excel**
+downloads exactly what the table shows — visible columns, filtered rows, on-
+screen order — as an `.xlsx` with real dates and a filterable header row. The
+file is written by `packages/shared/src/xlsx.ts`, with no spreadsheet library
+in the bundle.
+
+Not yet: an *Account Manager* column, which needs the Partner → Account
+Manager assignment.
+
 ## Inviting users
 
 Creating a user without a password returns a one-time activation link (valid
@@ -112,6 +138,14 @@ pnpm --filter @service-hub/api test          # auth + RBAC against a real databa
 
 The API tests need Postgres up and the schema migrated; they run the real server
 rather than replacing the parts that matter.
+
+Browser checks (Playwright, app running on :5173, demo data seeded):
+
+```bash
+node scripts/ui-check.cjs           # wizard, admin screens, invitations, themes
+node scripts/ui-check-onepage.cjs   # one-page request, demo accounts, per-field copy
+node scripts/ui-check-projects.cjs  # sales order number, All Projects filters/groups/columns/export
+```
 
 ## Authentication
 

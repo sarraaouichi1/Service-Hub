@@ -35,6 +35,9 @@ model User {
 
   notificationSettings Json?
   privacySettings      Json?
+  /// The All Projects table as this person last left it: columns, sort,
+  /// grouping, filters. Validated against projectsViewSchema before storing.
+  projectsView         Json?
 
   /// Null for accounts that can only sign in through an identity provider.
   passwordHash String?
@@ -89,6 +92,10 @@ model Project {
   psp       String   @default("")
   country   String   @default("")
   product   String   @default("smart-web-pay")
+  /// Sales Administration's order number. Required before Ready for deployment.
+  salesOrderNumber String @default("")
+  /// When DevOps marked it onboarded.
+  onboardedAt DateTime?
   /// The submitted onboarding configuration, credentials included. Read only
   /// through the configuration endpoint, which strips the credentials.
   data        Json?

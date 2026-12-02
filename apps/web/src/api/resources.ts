@@ -1,7 +1,7 @@
 import type {
   AppNotification, AuditLogEntry, CountryTemplate, OnboardingForm, PatchBulletin,
   PatchServiceTier, PatchStage, PlatformConfig, ProductDefinition, Project, Psp,
-  TemplateDraft, ValidationRule, AuthUser, UserRole,
+  TemplateDraft, ValidationRule, AuthUser, UserRole, ProjectsView,
 } from "@service-hub/shared";
 import { request } from "./http";
 
@@ -35,6 +35,15 @@ export const updateProject = (id: number, patch: Partial<Project>) =>
   request<{ project: Project }>(`/projects/${id}`, {
     method: "PATCH", body: JSON.stringify(patch),
   }).then((r) => r.project);
+
+/** The signed-in person's saved All Projects view; null when they never saved one. */
+export const getProjectsView = () =>
+  request<{ view: ProjectsView | null }>("/me/projects-view").then((r) => r.view);
+
+export const saveProjectsView = (view: ProjectsView) =>
+  request<{ view: ProjectsView }>("/me/projects-view", { method: "PUT", body: JSON.stringify({ view }) }).then((r) => r.view);
+
+export const resetProjectsView = () => request<void>("/me/projects-view", { method: "DELETE" });
 
 export const submitDraft = (draft: OnboardingForm) =>
   request<{ project: Project }>("/projects/submit", {

@@ -186,6 +186,17 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   sequences afterwards** (`setval(pg_get_serial_sequence(...))` in
   `prisma/seed.ts`). Without it the first insert that lets the database pick an
   id collides with a seeded row.
+- **The All Projects view lives in `packages/shared/src/projectsView.ts`**:
+  the column list, the saved-view schema the API validates against, and the
+  filter/sort/group logic (unit-tested there). Filters, groups, sorting and the
+  Excel export all go through `projectCellText`, so a PSP stored as `worldline`
+  and one stored as `Worldline` are one value everywhere.
+- **The sales order number is checked on the way into Ready for deployment,
+  not on every save.** Requiring it on every PATCH would block DevOps from
+  deploying projects released before v1.2.
+- **Export to Excel uses the in-house writer `packages/shared/src/xlsx.ts`**
+  (stored zip, inline strings). Verified with openpyxl and LibreOffice; keep it
+  dependency-free unless the export needs formulas or several sheets.
 - **Router devtools are lazy-loaded behind `import.meta.env.PROD`** so the
   package is dropped from production builds.
 
@@ -261,3 +272,8 @@ Don't re-report these as new findings.
   but the warning-with-confirmation flow the admin screen describes doesn't
   exist.
 - **`AUDIT_LOG` is still static seed data**, not written by anything.
+- **Account Manager** (Partner → Account Manager assignment, its column, and
+  notifying them at the Delivery Check) and **Teams notifications** wait for the
+  Account Manager list and a channel webhook.
+- **Seed projects 2 and 5 use the legacy product id `econnect`**, which the
+  catalogue doesn't list, so they show the raw id. Demo data only.

@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { PSP_DEFINITIONS, can, createOnboardingSchemas, needsPaymentProvider, normalizeDraft, parseProducts } from "@service-hub/shared";
+import { PSP_DEFINITIONS, blockingRulesFor, can, createOnboardingSchemas, needsPaymentProvider, normalizeDraft, parseProducts } from "@service-hub/shared";
 import type { RuleOverrides } from "@service-hub/shared";
 import type { AuthUser, OnboardingForm } from "@service-hub/shared";
 import type { Prisma } from "@prisma/client";
@@ -107,10 +107,24 @@ export function mergeSecrets(incoming: OnboardingForm, stored: OnboardingForm): 
  * submitted it.
  */
 function toPublicProject<T extends { data?: unknown; createdById: string | null }>(project: T, user: AuthUser) {
-  const { data: _configuration, createdById, ...rest } = project;
-  void _configuration;
-  return { ...rest, mine: createdById === user.id };
+  const { data: configuration, createdById, ...rest } = project;
+  // The contract date is the one configuration value the projects table shows.
+  // It is no credential, and it is read here rather than copied into a column
+  // so it can't drift from what was submitted.
+  const contractDate = (configuration as { contractDate?: unknown } | null | undefined)?.contractDate;
+  return { ...rest, contractValidUntil: typeof contractDate === "string" ? contractDate : "", mine: createdById === user.id };
 }
+
+/** The rule flags as an administrator has set them, for checks run on the server. */
+async function loadRuleOverrides(): Promise<RuleOverrides> {
+  const overrides: RuleOverrides = {};
+  for (const row of await prisma.rule.findMany()) {
+    overrides[row.id] = { active: row.active, severity: row.severity as "error" | "warning" };
+  }
+  return overrides;
+}
+
+const SALES_ORDER_REQUIRED = "Enter the sales order number before releasing the project for deployment";
 
 /**
  * Whether this person may see a given project's details. S&B roles hold
@@ -137,6 +151,7 @@ const updateProjectSchema = z.object({
   pm: z.string().optional(),
   step: z.number().int().min(0).optional(),
   status: z.enum(STATUSES).optional(),
+  salesOrderNumber: z.string().max(60).optional(),
 });
 
 function fieldErrorsFrom(issues: z.ZodError["issues"]) {
@@ -245,7 +260,7 @@ export async function projectRoutes(app: FastifyInstance) {
 
       const user = request.authUser!;
       const isAdmin = user.roles?.includes("Admin");
-      const { status, ...details } = parsed.data;
+      const { status, salesOrderNumber, ...details } = parsed.data;
 
       if (!isAdmin) {
         if (!canSeeProject(user, existing)) {
@@ -265,7 +280,35 @@ export async function projectRoutes(app: FastifyInstance) {
         }
       }
 
-      return { project: toPublicProject(await prisma.project.update({ where: { id }, data: parsed.data }), user) };
+      // The sales order number is Sales Administration's to enter or change,
+      // and a project can't be Ready for deployment without one — whoever moves
+      // it there, administrators included.
+      let son = existing.salesOrderNumber;
+      if (salesOrderNumber !== undefined && salesOrderNumber.trim() !== existing.salesOrderNumber) {
+        if (!can(user.permissions, "payment:confirm")) {
+          return reply.code(403).send({ message: "Only Sales Administration may set the sales order number" });
+        }
+        son = salesOrderNumber.trim();
+        const broken = son ? blockingRulesFor("salesOrderNumber", await loadRuleOverrides()).find((rule) => !rule.check!(son)) : undefined;
+        if (broken) {
+          return reply.code(422).send({ message: "Check the sales order number", fieldErrors: { salesOrderNumber: broken.message } });
+        }
+      }
+      // Checked on the way in and against clearing it afterwards, not on every
+      // save: projects released before the number existed can still be deployed.
+      const released = ["approved", "onboarded"];
+      const releasing = status === "approved" && existing.status !== "approved";
+      const clearing = !son && existing.salesOrderNumber !== "" && released.includes(status ?? existing.status);
+      if (!son && (releasing || clearing)) {
+        return reply.code(422).send({ message: SALES_ORDER_REQUIRED, fieldErrors: { salesOrderNumber: SALES_ORDER_REQUIRED } });
+      }
+
+      const data: Prisma.ProjectUpdateInput = { ...details };
+      if (status !== undefined) data.status = status;
+      if (son !== existing.salesOrderNumber) data.salesOrderNumber = son;
+      if (status === "onboarded" && existing.status !== "onboarded") data.onboardedAt = new Date();
+
+      return { project: toPublicProject(await prisma.project.update({ where: { id }, data }), user) };
     },
   );
 
@@ -281,13 +324,7 @@ export async function projectRoutes(app: FastifyInstance) {
     // Validated against the rules as an administrator has them configured, so
     // switching a rule off on the admin screen actually stops the server
     // enforcing it.
-    const overrides: RuleOverrides = {};
-    for (const row of await prisma.rule.findMany()) {
-      overrides[row.id] = {
-        active: row.active,
-        severity: row.severity as "error" | "warning",
-      };
-    }
+    const overrides = await loadRuleOverrides();
     // Here, unlike in the browser, the stored credentials are at hand, so the
     // ones the sheets require are checked too.
     const schemas = createOnboardingSchemas(overrides, {
@@ -328,6 +365,9 @@ export async function projectRoutes(app: FastifyInstance) {
         psp: draft.psp ?? "",
         country: draft.country ?? "",
         product: draft.product ?? "smart-web-pay",
+        // Known at submission if whoever filled in the Delivery Check had it;
+        // Sales Administration confirms or enters it when releasing the project.
+        salesOrderNumber: (draft.salesOrderNumber ?? "").trim(),
         data: draft as unknown as Prisma.InputJsonObject,
         createdById: request.authUser!.id,
       },

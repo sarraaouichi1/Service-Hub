@@ -1,15 +1,23 @@
+import { Fragment, useMemo, useState } from "react";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
+import {
+  PROJECT_COLUMNS, PROJECT_GROUP_BY, applyProjectsView, filterOptions, parseProducts,
+  type ProjectColumnId, type ProjectFilterKey, type ProjectGroupBy, type ProjectLabels,
+} from "@service-hub/shared";
 import { STATUS_COLOR, STATUS_MAP } from "../../../data/display";
 import { Icon } from "../../../components/Icon";
 import { AsyncSection } from "../../../components/AsyncSection";
-import { useProductLookup, useProjects } from "../../../queries";
+import { useProductLookup, useProjects, usePsps } from "../../../queries";
 import { Can } from "../../auth/Can";
 import { clickable } from "../../../components/clickable";
 import { formatSavedAt } from "../context/formatSavedAt";
 import { useOnboarding } from "../context/onboardingContext";
+import { ColumnMenu, FilterMenu } from "../projects/ProjectsMenus";
+import { exportProjectsToExcel } from "../projects/exportProjects";
+import { useProjectsTableView } from "../projects/useProjectsTableView";
 import type { Project, ProjectStatus } from "../../../types";
 
-/** Filter chips. `value` is the `status` search param written to the URL. */
+/** Status chips. `value` is the `status` search param written to the URL, so dashboard links can land on one. */
 const PROJECT_FILTERS: { value: ProjectStatus | "all"; label: string }[] = [
   { value: "all", label: "All" },
   { value: "draft", label: "Draft" },
@@ -20,7 +28,30 @@ const PROJECT_FILTERS: { value: ProjectStatus | "all"; label: string }[] = [
   { value: "onboarded", label: "Onboarded" },
 ];
 
+const FILTERS: { key: ProjectFilterKey; label: string }[] = [
+  { key: "product", label: "Product" },
+  { key: "partner", label: "Partner" },
+  { key: "country", label: "Country" },
+  { key: "psp", label: "PSP" },
+];
+
+const GROUP_LABELS: Record<ProjectGroupBy, string> = {
+  none: "No grouping", product: "Product", partner: "Partner", country: "Country", psp: "PSP", status: "Status",
+};
+
+/** Grid track per column; the table scrolls sideways rather than squeezing them. */
+const TRACK: Record<ProjectColumnId, string> = {
+  name: "minmax(180px, 2fr)", product: "minmax(150px, 1.4fr)", partner: "minmax(110px, 1.1fr)",
+  country: "minmax(70px, .6fr)", psp: "minmax(90px, .9fr)", salesOrderNumber: "minmax(120px, 1fr)",
+  status: "minmax(175px, 1.2fr)", progress: "minmax(110px, 1fr)", pm: "minmax(120px, 1fr)",
+  createdAt: "minmax(100px, .9fr)", onboardedAt: "minmax(110px, .9fr)", contractValidUntil: "minmax(130px, 1fr)",
+  updatedAt: "minmax(110px, .9fr)",
+};
+
 const route = getRouteApi("/onboarding/projects");
+
+const formatDate = (iso: string) =>
+  iso ? new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 
 export function ProjectsView() {
   const navigate = useNavigate();
@@ -28,22 +59,85 @@ export function ProjectsView() {
   const { requestNewOnboarding, savedDraft, resumeDraft } = useOnboarding();
   const projects = useProjects();
   const productById = useProductLookup();
+  const psps = usePsps();
+  const { view, update, reset, status: saveStatus } = useProjectsTableView();
+  const [exported, setExported] = useState<string | null>(null);
+
+  const labels: ProjectLabels = useMemo(() => ({
+    productName: (id) => productById[id]?.name ?? id,
+    pspName: (v) => psps.data?.find((p) => p.id === v || p.name.toLowerCase() === v.toLowerCase())?.name ?? v,
+    statusLabel: (s) => STATUS_MAP[s as ProjectStatus]?.label ?? s,
+  }), [productById, psps.data]);
 
   // A submitted project opens on its configuration: everything it was
   // submitted with, on one page, ready to copy.
   const openProject = (p: Project) =>
     navigate({ to: "/onboarding/projects/$id/configuration", params: { id: String(p.id) } });
 
-  const startNewOnboarding = requestNewOnboarding;
-
+  const all = useMemo(() => projects.data ?? [], [projects.data]);
   const needle = (q ?? "").trim().toLowerCase();
-  const visible = (projects.data ?? []).filter(p =>
-    (status === "all" || p.status === status) &&
-    (needle === "" ||
-      p.name.toLowerCase().includes(needle) ||
-      p.partner.toLowerCase().includes(needle) ||
-      p.pm.toLowerCase().includes(needle)),
-  );
+  const groups = useMemo(() => applyProjectsView(
+    all.filter(p =>
+      (status === "all" || p.status === status) &&
+      (needle === "" || [p.name, p.partner, p.pm, p.salesOrderNumber ?? ""].some(v => v.toLowerCase().includes(needle)))),
+    view, labels,
+  ), [all, status, needle, view, labels]);
+  const shownCount = groups.reduce((n, g) => n + g.projects.length, 0);
+
+  const columns = PROJECT_COLUMNS.filter(c => view.columns.includes(c.id));
+  const grid = `${columns.map(c => TRACK[c.id]).join(" ")} 72px`;
+  const minWidth = columns.reduce((n, c) => n + parseInt(TRACK[c.id].match(/\d+/)![0], 10), 72) + 36;
+  const activeFilters = FILTERS.reduce((n, f) => n + view.filters[f.key].length, 0);
+
+  const sortBy = (column: ProjectColumnId) => update(v => ({
+    ...v,
+    // Ascending, then descending, then back to the list's natural order.
+    sort: v.sort?.column !== column ? { column, dir: "asc" } : v.sort.dir === "asc" ? { column, dir: "desc" } : null,
+  }));
+
+  const showDraftRow = savedDraft && (status === "all" || status === "draft");
+
+  const cell = (p: Project, id: ProjectColumnId) => {
+    switch (id) {
+      case "name":
+        return (
+          <div>
+            <div className="pt-name">{p.name}</div>
+            {!view.columns.includes("pm") && <div className="pt-sub">PM: {p.pm}</div>}
+          </div>
+        );
+      case "product":
+        return (
+          <div className="pt-pills">
+            {parseProducts(p.product).map(pid => {
+              const pc = productById[pid];
+              return <span key={pid} className="pt-pill" style={{ background: pc?.bg ?? "var(--gray-100)", color: pc?.color ?? "var(--gray-400)" }}>{pc?.name ?? pid}</span>;
+            })}
+          </div>
+        );
+      case "status":
+        return <span className={`badge ${STATUS_MAP[p.status].cls}`}>{STATUS_MAP[p.status].label}</span>;
+      case "progress":
+        return (
+          <div>
+            <div className="pt-bar"><div style={{ width: `${Math.round((p.step / p.total) * 100)}%`, background: STATUS_COLOR[p.status] }} /></div>
+            <div className="pt-sub">Step {p.step} of {p.total}</div>
+          </div>
+        );
+      case "salesOrderNumber":
+        return p.salesOrderNumber
+          ? <span className="mono">{p.salesOrderNumber}</span>
+          : <span className="pt-missing">{p.status === "sales-approval" ? "Awaiting Sales" : "—"}</span>;
+      case "createdAt": case "updatedAt": case "onboardedAt": case "contractValidUntil": {
+        const value = p[id];
+        return <span>{value ? formatDate(String(value).slice(0, 10)) : "—"}</span>;
+      }
+      default: {
+        const text = { partner: p.partner, country: (p.country ?? "").toUpperCase(), psp: p.psp ? labels.pspName(p.psp) : "", pm: p.pm }[id];
+        return <span>{text || "—"}</span>;
+      }
+    }
+  };
 
   return (
   <div className="fade-in">
@@ -53,14 +147,14 @@ export function ProjectsView() {
         <div className="page-desc">Every onboarding project across all partners and products.</div>
       </div>
       <Can permission="project:create">
-        <button className="btn btn-primary" onClick={startNewOnboarding}>
+        <button className="btn btn-primary" onClick={requestNewOnboarding}>
           <Icon name="plus" /> New Onboarding
         </button>
       </Can>
     </div>
 
-    {/* Filter bar */}
-    <div style={{ display: "flex", gap: 8, marginBottom: 20, flexWrap: "wrap" }}>
+    {/* Status chips and search */}
+    <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
       {PROJECT_FILTERS.map(f => (
         <button key={f.value} type="button"
           onClick={() => navigate({ to: "/onboarding/projects", search: { status: f.value, q } })}
@@ -69,27 +163,70 @@ export function ProjectsView() {
         </button>
       ))}
       <div style={{ marginLeft: "auto" }}>
-        <input placeholder="Search projects…" value={q}
+        <input placeholder="Search projects or order no…" value={q ?? ""} aria-label="Search projects"
             onChange={e => navigate({ to: "/onboarding/projects", search: { status, q: e.target.value || undefined } })}
-            style={{ padding: "6px 14px", border: "1.5px solid var(--gray-200)", borderRadius: 20, fontFamily: "var(--font)", fontSize: 13, outline: "none", width: 220, background: "var(--color-surface)", color: "var(--color-text)" }} />
+            style={{ padding: "6px 14px", border: "1.5px solid var(--gray-200)", borderRadius: 20, fontFamily: "var(--font)", fontSize: 13, outline: "none", width: 240, background: "var(--color-surface)", color: "var(--color-text)" }} />
       </div>
     </div>
 
-    {/* The table keeps a readable minimum width and scrolls sideways in a
-        narrow window, rather than squeezing every column. */}
-    <div className="table-scroll">
-    <div className="table-scroll-inner">
-    {/* Table header */}
-    <div style={{ display: "grid", gridTemplateColumns: "2fr 1.2fr 1.2fr 1fr 1fr 1.2fr 80px", padding: "10px 18px", background: "var(--gray-50)", border: "1px solid var(--gray-200)", borderRadius: "8px 8px 0 0", borderBottom: "none" }}>
-      {["Project", "Product", "Partner", "PSP", "Progress", "Status", ""].map((h, i) => (
-        <div key={i} style={{ fontSize: 11, fontWeight: 700, color: "var(--gray-400)", textTransform: "uppercase", letterSpacing: "0.8px" }}>{h}</div>
+    {/* Filters, grouping, columns, export */}
+    <div className="projects-toolbar">
+      <span className="toolbar-caption"><Icon name="list" size={14} /> Filter</span>
+      {FILTERS.map(f => (
+        <FilterMenu key={f.key} label={f.label} options={filterOptions(all, f.key, labels)} selected={view.filters[f.key]}
+          onChange={next => update(v => ({ ...v, filters: { ...v.filters, [f.key]: next } }))} />
       ))}
+      {activeFilters > 0 && (
+        <button type="button" className="link-button"
+          onClick={() => update(v => ({ ...v, filters: { product: [], partner: [], country: [], psp: [] } }))}>
+          Clear filters
+        </button>
+      )}
+      <span className="toolbar-divider" />
+      <label className="toolbar-select">
+        <Icon name="layers" size={14} />
+        <span>Group by</span>
+        <select value={view.groupBy} aria-label="Group by"
+          onChange={e => update(v => ({ ...v, groupBy: e.target.value as ProjectGroupBy }))}>
+          {PROJECT_GROUP_BY.map(g => <option key={g} value={g}>{GROUP_LABELS[g]}</option>)}
+        </select>
+      </label>
+      <div className="toolbar-end">
+        <ColumnMenu visible={view.columns} saveStatus={saveStatus} onReset={reset}
+          onToggle={id => update(v => ({ ...v, columns: v.columns.includes(id) ? v.columns.filter(c => c !== id) : [...v.columns, id] }))} />
+        <button type="button" className="btn btn-secondary btn-sm" disabled={shownCount === 0}
+          onClick={() => {
+            const n = exportProjectsToExcel(groups, view.columns, view.groupBy, labels);
+            setExported(`Exported ${n} project${n === 1 ? "" : "s"} to Excel`);
+            window.setTimeout(() => setExported(null), 4000);
+          }}>
+          <Icon name="download" size={14} /> Export to Excel
+        </button>
+      </div>
     </div>
-    <div className="table-scroll-body" style={{ border: "1px solid var(--gray-200)", borderRadius: "0 0 8px 8px", overflow: "hidden", background: "var(--color-surface)" }}>
+    {exported && <div className="toolbar-note" role="status">{exported}</div>}
+
+    <div className="table-scroll">
+    <div style={{ minWidth }}>
+    <div className="pt-head" style={{ gridTemplateColumns: grid }}>
+      {columns.map(c => {
+        const sorted = view.sort?.column === c.id ? view.sort.dir : null;
+        return (
+          <button key={c.id} type="button" className={`pt-head-cell${sorted ? " sorted" : ""}`} onClick={() => sortBy(c.id)}
+            aria-sort={sorted === "asc" ? "ascending" : sorted === "desc" ? "descending" : "none"}
+            title={`Sort by ${c.label}`}>
+            {c.label}
+            <span className={`pt-sort ${sorted ?? ""}`}><Icon name="chevronDown" size={12} /></span>
+          </button>
+        );
+      })}
+      <div />
+    </div>
+    <div className="pt-body">
       <AsyncSection query={projects} label="projects">
         {() => <>
       {/* The signed-in person's own saved draft, so it is never lost from view. */}
-      {savedDraft && (status === "all" || status === "draft") && (
+      {showDraftRow && (
         <div className="draft-row" {...clickable(resumeDraft)}>
           <div>
             <div className="draft-row-title">{savedDraft.title}</div>
@@ -101,40 +238,31 @@ export function ProjectsView() {
           </button>
         </div>
       )}
-      {visible.map((p, i) => {
-        const pc = productById[p.product];
-        return (
-          <div key={p.id} {...clickable(() => openProject(p))} style={{ display: "grid", gridTemplateColumns: "2fr 1.2fr 1.2fr 1fr 1fr 1.2fr 80px", padding: "14px 18px", borderBottom: i < visible.length - 1 ? "1px solid var(--gray-100)" : "none", alignItems: "center", cursor: "pointer", transition: "background 0.12s" }}
-            className="table-row-hover">
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: "var(--navy)" }}>{p.name}</div>
-              <div style={{ fontSize: 11, color: "var(--gray-400)", marginTop: 2 }}>PM: {p.pm}</div>
+      {groups.map(g => (
+        <Fragment key={g.label || "all"}>
+          {view.groupBy !== "none" && (
+            <div className="pt-group" role="rowgroup" aria-label={`${GROUP_LABELS[view.groupBy]}: ${g.label}`}>
+              <span className="pt-group-label">{g.label}</span>
+              <span className="pt-group-count">{g.projects.length}</span>
             </div>
-            <div>
-              <span style={{ fontSize: 11, fontWeight: 600, padding: "3px 10px", borderRadius: 20, background: pc?.bg ?? "var(--gray-100)", color: pc?.color ?? "var(--gray-400)" }}>{pc?.name ?? p.product}</span>
-            </div>
-            <div style={{ fontSize: 13, color: "var(--gray-600)" }}>{p.partner}</div>
-            <div style={{ fontSize: 13, color: "var(--gray-600)" }}>{p.psp}</div>
-            <div>
-              <div style={{ width: "80%", background: "var(--gray-200)", borderRadius: 10, height: 6, overflow: "hidden" }}>
-                <div style={{ width: `${Math.round((p.step / p.total) * 100)}%`, background: STATUS_COLOR[p.status], height: "100%", borderRadius: 10 }} />
+          )}
+          {g.projects.map(p => (
+            <div key={p.id} {...clickable(() => openProject(p))} className="pt-row table-row-hover" style={{ gridTemplateColumns: grid }}>
+              {columns.map(c => <div key={c.id} className={`pt-cell pt-col-${c.id}`}>{cell(p, c.id)}</div>)}
+              <div>
+                <button className="btn btn-secondary" style={{ padding: "4px 10px", fontSize: 11 }} onClick={(e) => { e.stopPropagation(); openProject(p); }}>
+                  View
+                </button>
               </div>
-              <div style={{ fontSize: 10.5, color: "var(--gray-400)", marginTop: 4 }}>Step {p.step} of {p.total}</div>
             </div>
-            <div>
-              <span className={`badge ${STATUS_MAP[p.status].cls}`}>{STATUS_MAP[p.status].label}</span>
-            </div>
-            <div>
-              <button className="btn btn-secondary" style={{ padding: "4px 10px", fontSize: 11 }} onClick={(e) => { e.stopPropagation(); openProject(p); }}>
-                View
-              </button>
-            </div>
-          </div>
-        );
-      })}
-      {visible.length === 0 && !(savedDraft && (status === "all" || status === "draft")) && (
+          ))}
+        </Fragment>
+      ))}
+      {shownCount === 0 && !showDraftRow && (
         <div style={{ padding: 40, textAlign: "center", color: "var(--gray-400)", fontSize: 13 }}>
-          No projects match the current filter.
+          No projects match the current filters.
+          {activeFilters > 0 && <> <button type="button" className="link-button"
+            onClick={() => update(v => ({ ...v, filters: { product: [], partner: [], country: [], psp: [] } }))}>Clear filters</button></>}
         </div>
       )}
       </>}
@@ -142,6 +270,7 @@ export function ProjectsView() {
     </div>
     </div>
     </div>
+    <div className="pt-footer">Showing {shownCount} of {all.length} project{all.length === 1 ? "" : "s"}</div>
   </div>
   );
 }

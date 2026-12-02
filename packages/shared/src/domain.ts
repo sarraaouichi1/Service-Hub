@@ -28,6 +28,18 @@ export interface Project {
   psp: string;
   country: string;
   product: ProductId;
+  /**
+   * Sales Administration's order number. Entered or confirmed in the Delivery
+   * Check; a project cannot become Ready for deployment without one.
+   */
+  salesOrderNumber?: string;
+  /** ISO timestamps, set by the API. */
+  createdAt?: string;
+  updatedAt?: string;
+  /** When DevOps marked it onboarded; null until then. */
+  onboardedAt?: string | null;
+  /** The contract date entered in the Delivery Check, "" when none. Set by the API. */
+  contractValidUntil?: string;
   /** True when the signed-in person submitted it. Set by the API. */
   mine?: boolean;
 }
@@ -180,7 +192,7 @@ export type FormTextKey =
   | "bundleProductName" | "bundleFee" | "bundleSlotsCount" | "bundleSlotDuration" | "bundleOverstayFee"
   | "prepaidProductName" | "prepaidPrice" | "prepaidCredit" | "prepaidMinBalance"
   // Delivery & contract validation
-  | "contractDate";
+  | "contractDate" | "salesOrderNumber";
 
 /** Feature switches captured by the onboarding wizard across all products. */
 export type FormBoolKey =

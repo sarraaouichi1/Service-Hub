@@ -7,3 +7,5 @@ export * from "./schemas/onboarding.js";
 export * from "./products.js";
 export * from "./psp.js";
 export * from "./productSheets.js";
+export * from "./projectsView.js";
+export * from "./xlsx.js";

@@ -24,12 +24,18 @@ export function ProjectConfigurationView() {
             <h2>{project.name}</h2>
             <span className={`badge ${STATUS_MAP[project.status]?.cls ?? ""}`}>{STATUS_MAP[project.status]?.label ?? project.status}</span>
             <span className="text-muted">{project.partner} · {project.country || "—"}</span>
+            {project.salesOrderNumber && <span className="text-muted">· Sales order {project.salesOrderNumber}</span>}
           </div>
         )}
       </div>
       <AsyncSection query={configuration} label="the configuration">
         {(result) => result.configuration ? (
-          <ConfigurationView data={result.configuration} title={`Onboarding — ${project?.name ?? `project ${id}`}`} />
+          // The number lives on the project — Sales Administration may have
+          // entered or corrected it after submission — so it wins over the copy
+          // the configuration was submitted with.
+          <ConfigurationView
+            data={{ ...result.configuration, salesOrderNumber: project?.salesOrderNumber || result.configuration.salesOrderNumber }}
+            title={`Onboarding — ${project?.name ?? `project ${id}`}`} />
         ) : (
           <div className="empty-panel">
             This project was submitted before configurations were stored with projects, so there is no configuration to show.

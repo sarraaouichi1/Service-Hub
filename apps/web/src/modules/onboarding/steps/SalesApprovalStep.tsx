@@ -1,10 +1,11 @@
 import { useStepFields } from "./useStepFields";
+import { Field } from "../../../components/Field";
 import { Badge, Button, Callout, Card, IconTile, Icon } from "../../../design-system";
 import { useProducts, usePsps } from "../../../queries";
 
 /** Wizard step 05 — Sales confirms delivery readiness and verifies contract validity. */
 export function SalesApprovalStep() {
-  const { values, choose, message } = useStepFields();
+  const { values, choose, message, input } = useStepFields();
   const psps = usePsps();
   const productsQuery = useProducts();
 
@@ -169,6 +170,13 @@ export function SalesApprovalStep() {
           {message("contractDate") && (
             <div className="error-msg" role="alert" style={{ marginTop: 8 }}>⚠ {message("contractDate")}</div>
           )}
+        </div>
+
+        <div style={{ maxWidth: 360, marginBottom: "var(--space-5)" }}>
+          <Field label="Sales order number" error={message("salesOrderNumber")}
+            hint="If you already have it. Sales Administration enters or confirms it before the project can be deployed">
+            <input {...input("salesOrderNumber", "mono")} placeholder="e.g. 4500123456" autoComplete="off" />
+          </Field>
         </div>
 
         <div className="grid-2" style={{ gap: "var(--space-3)", marginBottom: "var(--space-5)" }}>

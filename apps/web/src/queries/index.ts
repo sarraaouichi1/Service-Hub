@@ -4,10 +4,10 @@ import {
 } from "@tanstack/react-query";
 import type {
   CountryTemplate, OnboardingForm, PlatformConfig, ProductDefinition, Project,
-  TemplateDraft, UserRole,
+  ProjectsView, TemplateDraft, UserRole,
 } from "@service-hub/shared";
-import { createOnboardingSchemas } from "@service-hub/shared";
-import type { OnboardingSchemas, RuleOverrides } from "@service-hub/shared";
+import { blockingRulesFor, createOnboardingSchemas } from "@service-hub/shared";
+import type { FormTextKey, OnboardingSchemas, RuleOverrides } from "@service-hub/shared";
 import * as api from "../api";
 import { useAuth } from "../modules/auth/useAuth";
 
@@ -26,6 +26,7 @@ export const keys = {
   projects: ["projects"] as const,
   project: (id: number) => ["projects", id] as const,
   projectConfiguration: (id: number) => ["projects", id, "configuration"] as const,
+  projectsView: ["me", "projects-view"] as const,
   draft: ["draft"] as const,
   products: ["catalog", "products"] as const,
   psps: ["catalog", "psps"] as const,
@@ -54,6 +55,9 @@ export const useProject = (id: number | undefined) =>
   });
 export const useProjectConfiguration = (id: number) =>
   useQuery({ queryKey: keys.projectConfiguration(id), queryFn: () => api.getProjectConfiguration(id), enabled: !isNaN(id) });
+/** Fetched once per visit; the table is the only writer, and it writes through the cache. */
+export const useProjectsView = () =>
+  useQuery({ queryKey: keys.projectsView, queryFn: api.getProjectsView, staleTime: Infinity });
 export const useProducts = () => useQuery({ queryKey: keys.products, queryFn: api.listProducts, ...REFERENCE });
 export const usePsps = () => useQuery({ queryKey: keys.psps, queryFn: api.listPsps, ...REFERENCE });
 /** `enabled: false` for a caller who may not read bulletins, so it doesn't fetch a 403. */
@@ -86,6 +90,13 @@ export function useOnboardingSchemas(): OnboardingSchemas {
     );
     return createOnboardingSchemas(overrides, options);
   }, [rules, secretsOnFile, requireDeliveryCheck]);
+}
+/** One field's blocking rules, as an administrator has them configured — for checks outside the wizard. */
+export function useFieldRules(key: FormTextKey) {
+  const rules = useRuleEnforcement().data;
+  return useMemo(() => blockingRulesFor(key, rules
+    ? Object.fromEntries(rules.map((r) => [r.id, { active: r.active, severity: r.severity }]))
+    : undefined), [key, rules]);
 }
 export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: api.getSettings });
 export const useAuditLog = () => useQuery({ queryKey: keys.auditLog, queryFn: api.listAuditLog });
@@ -136,6 +147,18 @@ function useInvalidating<TData, TVars>(
 
 export const useUpdateProject = (options?: UseMutationOptions<Project, Error, { id: number; patch: Partial<Project> }>) =>
   useInvalidating(({ id, patch }) => api.updateProject(id, patch), [keys.projects], options);
+
+/**
+ * Saving a view writes the cache directly rather than refetching: the table
+ * already shows the new view, and a refetch would only echo it back.
+ */
+export const useSaveProjectsView = () => {
+  const client = useQueryClient();
+  return useMutation<ProjectsView | null, Error, ProjectsView | null>({
+    mutationFn: (view) => (view ? api.saveProjectsView(view) : api.resetProjectsView().then(() => null)),
+    onSuccess: (view) => client.setQueryData(keys.projectsView, view),
+  });
+};
 
 export const useCreateTemplate = (options?: UseMutationOptions<CountryTemplate, Error, TemplateDraft>) =>
   useInvalidating(api.createTemplate, [keys.templates], options);

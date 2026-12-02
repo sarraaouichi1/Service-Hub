@@ -5,6 +5,7 @@
  * here is in Fastify hooks, cookies and Prisma queries, none of which a unit
  * test with those parts replaced would actually exercise.
  */
+import { Prisma } from "@prisma/client";
 import { buildServer } from "../server.js";
 import { syncRules } from "../data/syncRules.js";
 import { prisma } from "../db.js";
@@ -333,9 +334,30 @@ async function main() {
   const pmTry = await call(`/api/projects/${newProj.id}`, { method: "PATCH", cookie: (await login(PM)).cookie, body: JSON.stringify({ status: "approved" }) });
   check("project manager cannot confirm sales delivery", pmTry.status, 403);
 
-  const salesConfirm = await call(`/api/projects/${newProj.id}`, { method: "PATCH", cookie: (await login(SALES)).cookie, body: JSON.stringify({ status: "approved" }) });
-  check("sales team confirms delivery to approved", salesConfirm.status, 200);
+  // ── v1.2: Sales Order Number ────────────────────────────────────────────
+  const salesCookie = (await login(SALES)).cookie;
+  const patchAs = (cookie: string, body: object, id = newProj.id) =>
+    call(`/api/projects/${id}`, { method: "PATCH", cookie, body: JSON.stringify(body) });
+  check("a new project starts without a sales order number", (newProj as { salesOrderNumber?: string }).salesOrderNumber, "");
+  const noSon = await patchAs(salesCookie, { status: "approved" });
+  check("Sales can't release a project without a sales order number", noSon.status, 422);
+  check("and is told what's missing, on the field", (noSon.body?.fieldErrors as Record<string, string>)?.salesOrderNumber, "Enter the sales order number before releasing the project for deployment");
+  const badSon = await patchAs(salesCookie, { salesOrderNumber: "45 00#1", status: "approved" });
+  check("a malformed sales order number is refused", badSon.status, 422);
+  check("with the rule's message", /letters, digits/.test((badSon.body?.fieldErrors as Record<string, string>)?.salesOrderNumber ?? ""), true);
+  check("a project manager may not set the sales order number", (await patchAs((await login(PM)).cookie, { salesOrderNumber: "4500123456" })).status, 403);
+  check("nor may a customer, who can't even see this project", (await patchAs((await login(CUSTOMER)).cookie, { salesOrderNumber: "4500123456" })).status, 404);
+  check("even an administrator can't release without one", (await patchAs(admin.cookie, { status: "approved" })).status, 422);
+  check("still waiting in the Delivery Check", (await prisma.project.findUniqueOrThrow({ where: { id: newProj.id } })).status, "sales-approval");
+
+  const salesConfirm = await patchAs(salesCookie, { salesOrderNumber: " 4500123456 ", status: "approved" });
+  check("sales team enters the number and confirms delivery to approved", salesConfirm.status, 200);
   check("project status is now approved", (salesConfirm.body?.project as { status: string }).status, "approved");
+  check("and the number is stored, trimmed", (salesConfirm.body?.project as { salesOrderNumber: string }).salesOrderNumber, "4500123456");
+  check("a released project can't lose its number", (await patchAs(salesCookie, { salesOrderNumber: "" })).status, 422);
+  check("Sales may correct it", (await patchAs(salesCookie, { salesOrderNumber: "4500123457" })).status, 200);
+  check("the list shows the contract date the Delivery Check recorded", ((await call("/api/projects", { cookie: salesCookie })).body?.projects as { id: number; contractValidUntil: string }[]).find(p => p.id === newProj.id)?.contractValidUntil, "2028-12-31");
+  check("but still never the stored configuration", JSON.stringify((await call("/api/projects", { cookie: salesCookie })).body).includes("pspSecret"), false);
 
   const pmDeployTry = await call(`/api/projects/${newProj.id}`, { method: "PATCH", cookie: (await login(PM)).cookie, body: JSON.stringify({ status: "onboarded" }) });
   check("project manager cannot complete deployment", pmDeployTry.status, 403);
@@ -343,6 +365,7 @@ async function main() {
   const devops = await login("devops@scheidt-bachmann.de");
   const devopsDeploy = await call(`/api/projects/${newProj.id}`, { method: "PATCH", cookie: devops.cookie, body: JSON.stringify({ status: "onboarded" }) });
   check("devops team completes deployment to onboarded", devopsDeploy.status, 200);
+  check("and the onboarding date is recorded", Boolean((devopsDeploy.body?.project as { onboardedAt: string | null }).onboardedAt), true);
   check("project status is now onboarded", (devopsDeploy.body?.project as { status: string }).status, "onboarded");
 
   await prisma.project.delete({ where: { id: newProj.id } });
@@ -477,6 +500,22 @@ async function main() {
   const zedId = (await prisma.user.findUniqueOrThrow({ where: { email: "z@y.com" } })).id;
   check("an active account needs no new link", (await call(`/api/users/${zedId}/activation-link`, { method: "POST", cookie: admin.cookie })).status, 409);
   await prisma.user.deleteMany({ where: { email: "z@y.com" } });
+
+  // ── v1.2: saved All Projects view ──────────────────────────────────────
+  const viewer = (await login(SALES)).cookie;
+  // Start from nobody having a view, whatever earlier runs left behind.
+  await prisma.user.updateMany({ where: { email: { in: [SALES, ADMIN] } }, data: { projectsView: Prisma.DbNull } });
+  check("nobody has a saved view to begin with", (await call("/api/me/projects-view", { cookie: viewer })).body?.view, null);
+  const myView = { columns: ["psp", "salesOrderNumber"], sort: { column: "salesOrderNumber", dir: "desc" }, groupBy: "partner", filters: { product: [], partner: ["S&B UK"], country: [], psp: [] } };
+  const savedView = await call("/api/me/projects-view", { method: "PUT", cookie: viewer, body: JSON.stringify({ view: myView }) });
+  check("a view can be saved", savedView.status, 200);
+  check("the project column is always kept", ((await call("/api/me/projects-view", { cookie: viewer })).body?.view as { columns: string[] }).columns, ["name", "psp", "salesOrderNumber"]);
+  check("and it comes back with its grouping and filters", ((await call("/api/me/projects-view", { cookie: viewer })).body?.view as { groupBy: string }).groupBy, "partner");
+  check("it is each person's own", (await call("/api/me/projects-view", { cookie: admin.cookie })).body?.view, null);
+  check("a view naming an unknown column is refused", (await call("/api/me/projects-view", { method: "PUT", cookie: viewer, body: JSON.stringify({ view: { ...myView, columns: ["data"] } }) })).status, 422);
+  check("resetting it forgets it", (await call("/api/me/projects-view", { method: "DELETE", cookie: viewer })).status, 204);
+  check("so the default applies again", (await call("/api/me/projects-view", { cookie: viewer })).body?.view, null);
+  check("signed out, there is no view to read", (await call("/api/me/projects-view")).status, 401);
 
   // ── Sign out ────────────────────────────────────────────────────────────
   check("logout succeeds", (await call("/api/auth/logout", { method: "POST", cookie: admin.cookie })).status, 200);

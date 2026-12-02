@@ -335,6 +335,9 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
         }
       }),
     ),
+    // Optional here: whoever fills in the Delivery Check may already know it,
+    // but Sales Administration enters or confirms it when releasing the project.
+    salesOrderNumber: text("salesOrderNumber"),
     salesApproved: z.preprocess(
       (value) => value ?? false,
       z.boolean().refine((value) => !requireDeliveryCheck || value === true, {

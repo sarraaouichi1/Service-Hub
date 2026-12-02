@@ -221,6 +221,7 @@ export function buildConfigurationSections(
     id: "delivery", title: "Delivery check & contract", icon: "check",
     rows: [
       ["Delivery confirmed by Sales", yesNo(data.salesApproved)],
+      ["Sales order number", dash(data.salesOrderNumber)],
       ["Contract valid until", dash(data.contractDate)],
     ],
   });
