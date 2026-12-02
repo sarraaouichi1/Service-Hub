@@ -44,9 +44,17 @@ export interface OnboardingSchemaOptions {
    * it's typed rather than only when submitting.
    */
   secretsOnFile?: readonly string[];
+  /**
+   * Whether the Delivery Check step (contract date, Sales' confirmation) must
+   * be complete. True for roles that fill it in (`project:delivery-check`);
+   * false for customers and DevOps, whose requests reach Sales unconfirmed.
+   * A contract date that *is* given is still checked either way.
+   */
+  requireDeliveryCheck?: boolean;
 }
 
 export function createOnboardingSchemas(overrides?: RuleOverrides, options: OnboardingSchemaOptions = {}) {
+  const requireDeliveryCheck = options.requireDeliveryCheck ?? true;
   /**
    * A wizard text field: optional by default, checked against its registry rules.
    *
@@ -308,7 +316,7 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
       z.string().superRefine((val, ctx) => {
         const trimmed = (val as string).trim();
         if (!trimmed) {
-          ctx.addIssue({ code: "custom", message: "Contract date is required" });
+          if (requireDeliveryCheck) ctx.addIssue({ code: "custom", message: "Contract date is required" });
           return;
         }
         const d = new Date(trimmed);
@@ -329,7 +337,7 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
     ),
     salesApproved: z.preprocess(
       (value) => value ?? false,
-      z.boolean().refine((value) => value === true, {
+      z.boolean().refine((value) => !requireDeliveryCheck || value === true, {
         message: "Sales must confirm that the delivery can be done",
       }),
     ),

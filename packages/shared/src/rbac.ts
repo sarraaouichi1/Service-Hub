@@ -23,6 +23,10 @@ export const PERMISSIONS = [
   "project:create",
   "project:update",
   "project:submit",
+  // Filling in the Delivery Check step (contract date, Sales' confirmation)
+  // before submitting. Without it a request is submitted without one and
+  // Sales confirms afterwards — how customers and DevOps send requests in.
+  "project:delivery-check",
   "project:review",
   "project:approve",
   "payment:confirm",
@@ -46,15 +50,19 @@ export type Permission = (typeof PERMISSIONS)[number];
 export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   Admin: PERMISSIONS,
   "Project Manager": [
-    "project:read", "project:read-any", "project:create", "project:update", "project:submit",
+    "project:read", "project:read-any", "project:delivery-check", "project:create", "project:update", "project:submit",
     "template:read", "rule:read",
   ],
   Sales: ["project:read", "project:read-any", "payment:confirm"],
   Reviewer: ["project:read", "project:read-any", "project:review", "project:approve", "rule:read", "audit:read"],
-  DevOps: ["project:read", "project:read-any", "project:deploy", "patch:read", "patch:schedule"],
+  // DevOps also opens onboarding requests itself, on the one-page form.
+  DevOps: [
+    "project:read", "project:read-any", "project:deploy", "patch:read", "patch:schedule",
+    "project:create", "project:update", "project:submit", "template:read",
+  ],
   // Everyone who fills in the wizard reads the country templates: choosing a
   // country prefills its locale from them.
-  Partner: ["project:read", "project:create", "project:update", "project:submit", "template:read"],
+  Partner: ["project:read", "project:create", "project:update", "project:submit", "project:delivery-check", "template:read"],
   // A customer (the operator) fills in and submits their own onboarding request.
   Customer: ["project:read", "project:create", "project:update", "project:submit", "template:read"],
 };

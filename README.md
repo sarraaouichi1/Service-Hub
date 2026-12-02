@@ -54,9 +54,9 @@ All seven share the password in `SEED_PASSWORD` (`ChangeMe123!dev` by default).
 | Project Manager | `manager@scheidt-bachmann.de` | create, edit and submit projects; read templates, rules and users |
 | Sales | `sales@scheidt-bachmann.de` | read projects; confirm payment |
 | Reviewer | `reviewer@scheidt-bachmann.de` | read projects; review, approve; read rules and the audit log |
-| DevOps | `devops@scheidt-bachmann.de` | read projects; read and schedule patches |
+| DevOps | `devops@scheidt-bachmann.de` | read projects; read and schedule patches; files onboarding requests on the one-page form |
 | Partner | `partner@scheidt-bachmann.de` | create, edit and submit projects; see the configurations they submitted |
-| Customer | `customer@scheidt-bachmann.de` | create, edit and submit their own onboarding; see the configurations they submitted |
+| Customer / Operator | `customer@scheidt-bachmann.de` | files their own onboarding request on the simple one-page form (only required fields); Sales confirms the delivery check afterwards; sees the configurations they submitted |
 
 The addresses are role-based so they're easy to remember; the display names stay
 human so the demo data reads naturally. One shared domain keeps them uniform —
@@ -83,6 +83,16 @@ table above summarises it.
   (`normalizeDraft` in `packages/shared`).
 - A submitted project keeps its full configuration; `GET /api/projects/:id/configuration`
   serves it without credentials for the one-page view and its copy buttons.
+
+## One-page onboarding request
+
+`/onboarding/request` shows every wizard step on one page with a single
+Submit. "New onboarding" opens it for DevOps and Customer / Operator; other
+roles keep the step-by-step wizard (and can switch). For the Customer /
+Operator role it runs in *simple* mode: optional fields are hidden and only
+what the selected products' sheets require is asked. The Delivery Check is
+required only from roles with `project:delivery-check` (Admin, Project
+Manager, Partner); requests from others reach Sales unconfirmed.
 
 ## Inviting users
 

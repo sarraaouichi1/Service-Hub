@@ -418,6 +418,22 @@ async function main() {
   check("and is still the original value in storage", stored.cellComputers[0].uiPassword, "old-secret");
   await call("/api/draft", { method: "DELETE", cookie: admin.cookie });
 
+  // ── Customers and DevOps file requests without the Delivery Check ──────
+  const { salesApproved: _skip, contractDate: _skip2, ...noDeliveryCheck } = { ...DEMO_ONBOARDING_DRAFT, salesApproved: true };
+  void _skip; void _skip2;
+  const customerNoCheck = await call("/api/projects/submit", { method: "POST", cookie: customer.cookie, body: JSON.stringify(noDeliveryCheck) });
+  check("a customer submits without the delivery check", customerNoCheck.status, 201);
+  check("and the request waits for Sales to confirm", (customerNoCheck.body?.project as { status: string })?.status, "sales-approval");
+  const pmNoCheck = await call("/api/projects/submit", { method: "POST", cookie: (await login(PM)).cookie, body: JSON.stringify(noDeliveryCheck) });
+  check("a project manager still has to complete it", pmNoCheck.status, 422);
+  check("naming the missing confirmation", (pmNoCheck.body?.fieldErrors as Record<string, string>)?.salesApproved, "Sales must confirm that the delivery can be done");
+  const devopsUser = await login("devops@scheidt-bachmann.de");
+  const devopsSubmit = await call("/api/projects/submit", { method: "POST", cookie: devopsUser.cookie, body: JSON.stringify(noDeliveryCheck) });
+  check("DevOps can create and submit an onboarding request", devopsSubmit.status, 201);
+  const expired = await call("/api/projects/submit", { method: "POST", cookie: customer.cookie, body: JSON.stringify({ ...noDeliveryCheck, contractDate: "2001-01-01" }) });
+  check("a contract date that is given is still checked", expired.status, 422);
+  await prisma.project.deleteMany({ where: { id: { in: [customerNoCheck.body?.project, devopsSubmit.body?.project].map(p => (p as { id: number })?.id).filter(Boolean) } } });
+
   // ── Product sheets: PSP credentials ─────────────────────────────────────
   // Secrets are kept out of every read and required on submit.
   await call("/api/draft", { method: "PUT", cookie: admin.cookie, body: JSON.stringify({ ...DEMO_ONBOARDING_DRAFT, salesApproved: true }) });

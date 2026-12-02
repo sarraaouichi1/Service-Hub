@@ -36,7 +36,7 @@ export function InvitationDialog({ name, email, invitation, onClose }: {
       <div className="copy-field">
         <input className="form-input mono" readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Activation link" />
         <button type="button" className="btn btn-primary" onClick={() => void copy()}>
-          <Icon name="layers" size={14} /> {copied === "ok" ? "Copied" : "Copy link"}
+          <Icon name="copy" size={14} /> {copied === "ok" ? "Copied" : "Copy link"}
         </button>
       </div>
       {copied === "failed" && <div className="error-msg" role="alert">Your browser blocked clipboard access — select the link and copy it by hand.</div>}

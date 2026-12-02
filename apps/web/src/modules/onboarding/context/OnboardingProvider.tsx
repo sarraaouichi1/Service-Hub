@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { FormProvider, useForm } from "react-hook-form";
 import type { Resolver } from "react-hook-form";
@@ -9,6 +9,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { normalizeDraft } from "@service-hub/shared";
 import { useDiscardDraft, useMarkAllRead, useMarkRead, useNotifications, useOnboardingSchemas, useSavedDraft } from "../../../queries";
 import { NewOnboardingPrompt } from "./NewOnboardingPrompt";
+import { onboardingLayoutFor } from "../../../data/display";
 
 import { OnboardingContext } from "./onboardingContext";
 
@@ -65,9 +66,17 @@ export function OnboardingProvider(
 
   const { reset: resetForm } = form;
   const loadedDraft = savedDraft.data?.draft;
+  // Seed the form from the saved draft once, when it first arrives — not on
+  // every refetch. Every save (including the autosave on choosing a product)
+  // refetches the draft, and resetting to it then wiped whatever had been
+  // typed while the save was in flight. After seeding, the form owns its
+  // values; only "Resume draft" loads the saved copy again.
+  const seeded = useRef(false);
   useEffect(() => {
+    if (seeded.current || !savedDraft.isSuccess) return;
+    seeded.current = true;
     if (loadedDraft) resetForm(normalizeDraft(loadedDraft));
-  }, [loadedDraft, resetForm]);
+  }, [savedDraft.isSuccess, loadedDraft, resetForm]);
 
   const { reset } = form;
   const resetDraft = useCallback(() => {
@@ -89,9 +98,14 @@ export function OnboardingProvider(
     return { title: loadedDraft.opName?.trim() || "Untitled onboarding", savedAt: updatedAt };
   }, [loadedDraft, updatedAt]);
 
+  // Customers and DevOps fill the request on one page; everyone else walks
+  // the step-by-step wizard. Both forms share this provider's form state.
+  const { onePage } = onboardingLayoutFor(currentUser.roles);
   const openWizard = useCallback(
-    () => navigate({ to: "/onboarding/wizard/$step", params: { step: "0" }, search: { project: undefined } }),
-    [navigate],
+    () => onePage
+      ? navigate({ to: "/onboarding/request" })
+      : navigate({ to: "/onboarding/wizard/$step", params: { step: "0" }, search: { project: undefined } }),
+    [navigate, onePage],
   );
   const resumeDraft = useCallback(() => {
     resetForm(normalizeDraft(loadedDraft));

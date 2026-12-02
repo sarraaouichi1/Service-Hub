@@ -1,3 +1,4 @@
+import { roleLabel } from "../../../../data/display";
 import { useState } from "react";
 import { Icon } from "../../../../components/Icon";
 import { Field } from "../../../../components/Field";
@@ -647,7 +648,7 @@ export function AccountSettingsView() {
               Deactivate Account
             </h4>
             <p style={{ fontSize: 12, color: "var(--color-danger-text)", marginBottom: 14, lineHeight: 1.4 }}>
-              Temporarily disable your profile and revoke all platform permissions for your role ({currentUser.roles.join(", ")}).
+              Temporarily disable your profile and revoke all platform permissions for your role ({currentUser.roles.map(roleLabel).join(", ")}).
             </p>
 
             {deactivateSuccess ? (

@@ -17,7 +17,7 @@ import { ConnectSettings } from "./products/ConnectSettings";
  * current sheets (v4.4, v3.1, v3.0); mobility CONNECT and smart select keep
  * their earlier fields until their sheets are mapped.
  */
-export function AppPaymentStep() {
+export function AppPaymentStep({ stacked = false }: { stacked?: boolean }) {
   const productsQuery = useProducts();
   const { values, input, toggle, message } = useStepFields();
 
@@ -27,6 +27,13 @@ export function AppPaymentStep() {
 
   // Default to the first selected (starting) product.
   const [activeTab, setActiveTab] = useState<string>(selectedList[0] ?? "");
+
+  // On the one-page form every selected product's section is shown, one under
+  // another, instead of behind tabs.
+  const show = (id: string) => stacked ? selectedList.includes(id as ProductId) : activeTab === id;
+  const sectionTitle = (id: string) => stacked
+    ? <div className="product-tab-title stacked">{productName(id)}</div>
+    : null;
 
   // A tab whose required fields are still reporting errors gets a marker, so a
   // problem in a tab the user isn't looking at is not invisible.
@@ -44,7 +51,7 @@ export function AppPaymentStep() {
         </div>
       )}
 
-      {selectedList.length > 1 && (
+      {!stacked && selectedList.length > 1 && (
         <div className="product-tabs" role="tablist" aria-label="Product settings">
           {selectedList.map((prodId, idx) => (
             <button key={prodId} type="button" role="tab" aria-selected={activeTab === prodId}
@@ -57,16 +64,17 @@ export function AppPaymentStep() {
         </div>
       )}
 
-      {selectedList.length === 1 && (
+      {!stacked && selectedList.length === 1 && (
         <div className="product-tab-title">{productName(selectedList[0])}</div>
       )}
 
-      {activeTab === "smart-web-pay" && <WebPaySettings />}
-      {activeTab === "entervo-connect" && <ConnectSettings />}
-      {activeTab === "smart-validation" && <ValidationSettings />}
+      {show("smart-web-pay") && <>{sectionTitle("smart-web-pay")}<WebPaySettings /></>}
+      {show("entervo-connect") && <>{sectionTitle("entervo-connect")}<ConnectSettings /></>}
+      {show("smart-validation") && <>{sectionTitle("smart-validation")}<ValidationSettings /></>}
 
       {/* ─── TAB 4: MOBILITY CONNECT ─── */}
-      {activeTab === "mobility-connect" && (
+      {show("mobility-connect") && sectionTitle("mobility-connect")}
+      {show("mobility-connect") && (
         <div className="slide-in">
           <div style={{ fontSize: 14, fontWeight: 700, color: "var(--navy)", marginBottom: 12 }}>
             🚗 mobility CONNECT — Garage Architecture &amp; Mobility Provider
@@ -106,7 +114,8 @@ export function AppPaymentStep() {
       )}
 
       {/* ─── TAB 5: SMART SELECT (evopark smart select) ─── */}
-      {activeTab === "smart-select" && (
+      {show("smart-select") && sectionTitle("smart-select")}
+      {show("smart-select") && (
         <div className="slide-in">
           <div style={{ fontSize: 14, fontWeight: 700, color: "var(--navy)", marginBottom: 12 }}>
             🎛️ entervo smart select — Webshop Portal &amp; Product Packages

@@ -76,7 +76,7 @@ export function ConfigurationView({ data, title }: { data: OnboardingForm; title
             <Icon name="fileText" size={14} /> Copy JSON
           </button>
           <button type="button" className="btn btn-primary btn-sm" onClick={() => void copy("text")}>
-            <Icon name="layers" size={14} /> Copy configuration
+            <Icon name="copy" size={14} /> Copy configuration
           </button>
         </div>
       </div>
@@ -92,15 +92,11 @@ export function ConfigurationView({ data, title }: { data: OnboardingForm; title
             </button>
             {open && (
               <div className="config-section-body">
-                {section.rows.map(([k, v]) => (
-                  <div className="review-row" key={k}><div className="review-key">{k}</div><div className="review-val">{v}</div></div>
-                ))}
+                {section.rows.map(([k, v]) => <CopyRow key={k} label={k} value={v} />)}
                 {section.groups?.map(group => (
                   <div className="config-group" key={group.title}>
                     <div className="config-group-title">{group.title}</div>
-                    {group.rows.map(([k, v]) => (
-                      <div className="review-row" key={k}><div className="review-key">{k}</div><div className="review-val">{v}</div></div>
-                    ))}
+                    {group.rows.map(([k, v]) => <CopyRow key={k} label={k} value={v} />)}
                   </div>
                 ))}
                 {section.rows.length === 0 && !section.groups?.length && <div className="review-row"><div className="review-key">Nothing added</div><div className="review-val">—</div></div>}
@@ -109,6 +105,40 @@ export function ConfigurationView({ data, title }: { data: OnboardingForm; title
           </section>
         );
       })}
+    </div>
+  );
+}
+
+/**
+ * One label/value row with its own copy button on the right — for pasting a
+ * single value (an IP, a store ID) into the cell computer or a PSP portal.
+ * Empty values ("—") get no button: there is nothing to copy.
+ */
+function CopyRow({ label, value }: { label: string; value: string }) {
+  const [state, setState] = useState<"idle" | "done" | "failed">("idle");
+  // "—", "— / —" and the like mean nothing was entered.
+  const copyable = /[^—\s/()]/.test(value);
+
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setState("done");
+    } catch {
+      setState("failed");
+    }
+    window.setTimeout(() => setState("idle"), 1500);
+  };
+
+  return (
+    <div className="review-row copyable">
+      <div className="review-key">{label}</div>
+      <div className="review-val">{value}</div>
+      {copyable ? (
+        <button type="button" className={`copy-cell${state === "done" ? " done" : ""}`} onClick={() => void copy()}
+          aria-label={`Copy ${label}`} title={state === "failed" ? "Your browser blocked clipboard access" : state === "done" ? "Copied" : `Copy ${label}`}>
+          <Icon name={state === "done" ? "check" : "copy"} size={13} />
+        </button>
+      ) : <span />}
     </div>
   );
 }

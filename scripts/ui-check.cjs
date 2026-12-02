@@ -34,13 +34,14 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
     await page.waitForURL(`${BASE}/`);
   };
 
-  // ── Customer: saved draft is discoverable ────────────────────────────
-  await login("customer@scheidt-bachmann.de");
+  // ── Partner (step-by-step wizard): saved draft is discoverable ───────
+  // Customers and DevOps get the one-page form instead; see ui-check-onepage.cjs.
+  await login("partner@scheidt-bachmann.de");
   await page.goto(`${BASE}/onboarding/dashboard`);
   await page.waitForSelector(".resume-banner", { timeout: 8000 }).catch(() => {});
   check("dashboard shows the saved-draft banner", await page.isVisible(".resume-banner"));
   check("banner names the draft", (await page.textContent(".resume-banner"))?.includes("Medway Hospital"));
-  check("customer sees the New onboarding button", await page.isVisible('text=New onboarding'));
+  check("partner sees the New onboarding button", await page.isVisible('text=New onboarding'));
   await shot(page, "01-dashboard-resume-banner");
 
   await page.goto(`${BASE}/onboarding/projects`);
@@ -192,7 +193,7 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
   await page.click('.declaration input[type="checkbox"]');
   await page.click('button:has-text("Submit for Review")');
   await page.waitForSelector("text=Submitted for Review");
-  check("a customer can submit the onboarding", true);
+  check("a partner can submit the onboarding", true);
 
   // ── Configuration page from All projects ─────────────────────────────
   await page.goto(`${BASE}/onboarding/projects`);

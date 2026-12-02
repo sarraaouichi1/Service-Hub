@@ -9,6 +9,7 @@ import type {
 import { createOnboardingSchemas } from "@service-hub/shared";
 import type { OnboardingSchemas, RuleOverrides } from "@service-hub/shared";
 import * as api from "../api";
+import { useAuth } from "../modules/auth/useAuth";
 
 /**
  * Server state, cached.
@@ -75,14 +76,16 @@ export function useOnboardingSchemas(): OnboardingSchemas {
   // Required credentials are checked in the wizard too; ones the server
   // already holds count as given, since the browser is never sent them.
   const secretsOnFile = useSavedDraft().data?.secretsOnFile;
+  const { can } = useAuth();
+  const requireDeliveryCheck = can("project:delivery-check");
   return useMemo(() => {
-    const options = { requireSecrets: true, secretsOnFile: secretsOnFile ?? [] };
+    const options = { requireSecrets: true, secretsOnFile: secretsOnFile ?? [], requireDeliveryCheck };
     if (!rules) return createOnboardingSchemas(undefined, options);
     const overrides: RuleOverrides = Object.fromEntries(
       rules.map((r) => [r.id, { active: r.active, severity: r.severity }]),
     );
     return createOnboardingSchemas(overrides, options);
-  }, [rules, secretsOnFile]);
+  }, [rules, secretsOnFile, requireDeliveryCheck]);
 }
 export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: api.getSettings });
 export const useAuditLog = () => useQuery({ queryKey: keys.auditLog, queryFn: api.listAuditLog });

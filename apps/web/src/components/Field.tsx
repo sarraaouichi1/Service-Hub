@@ -1,4 +1,5 @@
 import type { FieldProps } from "../types";
+import { useSimpleForm } from "./formMode";
 
 /**
  * A labelled form control.
@@ -11,8 +12,14 @@ import type { FieldProps } from "../types";
  * holds the hint by default and is replaced by `error` when there is one, so
  * client-side validation and server-side messages (a 422 field error, say)
  * render in exactly the same place and never stack up.
+ *
+ * In simple form mode (see `formMode.ts`) only required fields are drawn.
  */
 export function Field({ label, hint, required, children, span2, error }: FieldProps) {
+  // In simple mode an optional field steps aside — unless it has something to
+  // say, so a server-side message is never swallowed.
+  const simple = useSimpleForm();
+  if (simple && !required && !error) return null;
   return (
     <label className={`form-group${span2 ? " span2" : ""}`}>
       <span className="form-label">

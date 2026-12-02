@@ -1,3 +1,4 @@
+import { roleLabel } from "../../data/display";
 import { useCallback, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { signOut } from "../../api";
@@ -39,7 +40,7 @@ export function AccountMenu() {
             <div className="avatar avatar-lg" aria-hidden="true">{user.initials}</div>
             <div style={{ minWidth: 0 }}>
               <div className="account-name">{user.name}</div>
-              <div className="account-role">{user.roles.join(" · ")}</div>
+              <div className="account-role">{user.roles.map(roleLabel).join(" · ")}</div>
               <div className="account-email">{user.email}</div>
             </div>
           </div>

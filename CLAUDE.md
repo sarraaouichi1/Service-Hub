@@ -118,6 +118,13 @@ These are load-bearing. Don't "simplify" them without reading why.
   products, facility → cell computer links, facility services ⊆ selected
   products), registered with `when: () => true` so they report alongside other
   errors instead of only once everything else passes.
+- **The form is seeded from the saved draft once**, when it first loads.
+  Every save refetches the draft; resetting the form to it then wiped what
+  had been typed while the save was in flight. Only "Resume draft" reloads it.
+- **The one-page request reuses the step components.** Simple mode
+  (`components/formMode.ts`) makes `Field` skip optional fields, so no step
+  needs a slimmer copy of itself. Which roles get one page / simple mode is
+  `onboardingLayoutFor` in `data/display.ts` — layout, not permission.
 - **Continue validates; Back and the step nav don't.** Gating navigation both
   ways would trap a user in a half-filled step.
 - **`mode: "onTouched"`** keeps a field quiet while first filled in, speaks up on
@@ -157,6 +164,9 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   edits details; it does not move a project past Sales or DevOps.
 - **`project:read-any` separates S&B staff from partners and customers**, who
   see only the configurations they submitted.
+- **`project:delivery-check` decides whether the Delivery Check step is
+  required** (`requireDeliveryCheck` in the schema options, set on both sides
+  from the same permission).
 - **The last active administrator cannot be demoted, deactivated or deleted**, and
   nobody can delete their own account.
 - **The web app always calls same-origin `/api`.** nginx proxies it in the

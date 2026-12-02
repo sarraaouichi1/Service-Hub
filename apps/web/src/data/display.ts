@@ -56,6 +56,16 @@ export const USER_ROLES: UserRole[] = [
   "Admin", "Project Manager", "Sales", "Reviewer", "DevOps", "Partner", "Customer",
 ];
 
+/**
+ * How a role reads on screen. The stored role names stay as they are (they
+ * key permissions and existing accounts); only the wording people see changes.
+ */
+export const ROLE_LABELS: Record<UserRole, string> = {
+  Admin: "Admin", "Project Manager": "Project Manager", Sales: "Sales", Reviewer: "Reviewer",
+  DevOps: "DevOps", Partner: "Partner", Customer: "Customer / Operator",
+};
+export const roleLabel = (role: UserRole | string) => ROLE_LABELS[role as UserRole] ?? role;
+
 export const ROLE_COLORS: Record<UserRole, Tone> = {
   Admin: TONE.ink,
   "Project Manager": TONE.info,
@@ -95,3 +105,21 @@ export const PATCH_SEVERITY_TONE: Record<PatchSeverity, BadgeTone> = {
   Medium: "neutral",
   Low: "neutral",
 };
+
+/**
+ * How "New onboarding" opens for a role. A layout choice, not a permission:
+ * what a role may do is still decided by `rbac.ts`. DevOps and customers fill
+ * the whole request on one page; customers also get the simple form, which
+ * asks only what the selected products require.
+ */
+const ONE_PAGE_ROLES: readonly UserRole[] = ["DevOps", "Customer"];
+const SIMPLE_FORM_ROLES: readonly UserRole[] = ["Customer"];
+const STAFF_ROLES: readonly UserRole[] = ["Admin", "Project Manager", "Sales", "Reviewer", "Partner"];
+
+export function onboardingLayoutFor(roles: readonly UserRole[] = []) {
+  const prefersStepByStep = roles.some((r) => STAFF_ROLES.includes(r));
+  return {
+    onePage: !prefersStepByStep && roles.some((r) => ONE_PAGE_ROLES.includes(r)),
+    simple: !prefersStepByStep && roles.some((r) => SIMPLE_FORM_ROLES.includes(r)),
+  };
+}

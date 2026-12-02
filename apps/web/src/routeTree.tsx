@@ -32,6 +32,7 @@ import { PatchScheduleView } from "./modules/patch/views/PatchScheduleView";
 import { PatchProcessView } from "./modules/patch/views/PatchProcessView";
 import { PatchSystemsView } from "./modules/patch/views/PatchSystemsView";
 import { ActivateView } from "./modules/auth/ActivateView";
+import { OnePageOnboardingView } from "./modules/onboarding/views/OnePageOnboardingView";
 import { ProjectConfigurationView } from "./modules/onboarding/views/ProjectConfigurationView";
 import { PatchAutomoxView } from "./modules/patch/views/PatchAutomoxView";
 import { PatchServiceTiersView } from "./modules/patch/views/PatchServiceTiersView";
@@ -137,6 +138,14 @@ const projectsRoute = createRoute({
       q: typeof search.q === "string" && search.q !== "" ? search.q : undefined,
     };
   },
+});
+
+/** The whole onboarding request on one page — how customers and DevOps file one. */
+const onePageRoute = createRoute({
+  getParentRoute: () => onboardingRoute,
+  path: "request",
+  component: OnePageOnboardingView,
+  staticData: { title: "New onboarding request" } satisfies RouteStaticData,
 });
 
 /** Everything a project was submitted with, on one page, ready to copy. */
@@ -336,6 +345,7 @@ export const routeTree = rootRoute.addChildren([
     dashboardRoute,
     projectsRoute,
     projectConfigurationRoute,
+    onePageRoute,
     wizardIndexRoute,
     wizardRoute,
     reviewQueueRoute,

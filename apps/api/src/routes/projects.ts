@@ -290,7 +290,10 @@ export async function projectRoutes(app: FastifyInstance) {
     }
     // Here, unlike in the browser, the stored credentials are at hand, so the
     // ones the sheets require are checked too.
-    const schemas = createOnboardingSchemas(overrides, { requireSecrets: true });
+    const schemas = createOnboardingSchemas(overrides, {
+      requireSecrets: true,
+      requireDeliveryCheck: can(request.authUser!.permissions, "project:delivery-check"),
+    });
     // Credentials typed in an earlier session live only in the saved draft, so
     // fold them back in before checking — the form never had them to resend.
     const savedDraft = await prisma.onboardingDraft.findUnique({ where: { userId: request.authUser!.id } });

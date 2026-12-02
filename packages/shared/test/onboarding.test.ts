@@ -137,3 +137,21 @@ test("customers can submit onboarding but not approve, deploy or read every proj
   assert.ok(!ROLE_PERMISSIONS.Partner.includes("project:read-any"));
   assert.ok(ROLE_PERMISSIONS.Sales.includes("project:read-any"));
 });
+
+test("the delivery check is required only of roles that do it", () => {
+  const noCheck = complete({ salesApproved: false, contractDate: "" });
+  assert.ok(errorsOf(noCheck).salesApproved, "required by default");
+  const relaxed = createOnboardingSchemas(undefined, { requireDeliveryCheck: false });
+  const result = relaxed.onboardingDraftSchema.safeParse(noCheck);
+  assert.equal(result.success, true);
+  const expired = relaxed.onboardingDraftSchema.safeParse(complete({ salesApproved: false, contractDate: "2001-01-01" }));
+  assert.equal(expired.success, false, "a given contract date is still checked");
+});
+
+test("DevOps can file a request; only staff who do the delivery check have it", () => {
+  const devops = permissionsFor(["DevOps"]);
+  for (const p of ["project:create", "project:update", "project:submit", "project:deploy"] as const) assert.ok(devops.includes(p), p);
+  assert.ok(!devops.includes("project:delivery-check"));
+  assert.ok(!permissionsFor(["Customer"]).includes("project:delivery-check"));
+  assert.ok(permissionsFor(["Project Manager"]).includes("project:delivery-check"));
+});

@@ -1,3 +1,4 @@
+import { roleLabel } from "../../../../data/display";
 import { Link, useMatches } from "@tanstack/react-router";
 import { Icon } from "../../../../components/Icon";
 import { useOnboarding } from "../../context/onboardingContext";
@@ -78,7 +79,7 @@ export function UserSettingsTabs() {
                   border: "1px solid var(--blue-mid)",
                 }}
               >
-                {currentUser.roles.join(" · ")}
+                {currentUser.roles.map(roleLabel).join(" · ")}
               </span>
             </div>
             <div style={{ fontSize: 13, color: "var(--gray-600)", marginTop: 2 }}>

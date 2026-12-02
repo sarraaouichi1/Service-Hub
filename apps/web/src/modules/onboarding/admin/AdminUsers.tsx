@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { InviteDraft, InviteDraftTextKey, UserRole } from "../../../types";
-import { ROLE_COLORS, USER_ROLES } from "../../../data/display";
+import { ROLE_COLORS, USER_ROLES, roleLabel } from "../../../data/display";
 import { Icon } from "../../../components/Icon";
 import { AsyncSection } from "../../../components/AsyncSection";
 import { ApiError, type Invitation } from "../../../api";
@@ -103,7 +103,7 @@ export function AdminUsers() {
                 value={invite.role}
                 onChange={e => setInvite({ ...invite, role: e.target.value as UserRole })}
               >
-                {USER_ROLES.map(r => <option key={r}>{r}</option>)}
+                {USER_ROLES.map(r => <option key={r} value={r}>{roleLabel(r)}</option>)}
               </select>
             </div>
           </div>
@@ -119,7 +119,7 @@ export function AdminUsers() {
         {[
           { label: "Total Users", value: users.length, color: "var(--navy)" },
           { label: "Active", value: users.filter(u => u.status === "active").length, color: "var(--green)" },
-          { label: "Customers", value: users.filter(u => u.roles.includes("Customer")).length, color: "var(--blue)" },
+          { label: "Customers / Operators", value: users.filter(u => u.roles.includes("Customer")).length, color: "var(--blue)" },
           { label: "Pending", value: users.filter(u => u.status === "pending").length, color: "var(--amber)" },
         ].map((s, i) => (
           <div key={i} style={{ background: "var(--color-surface)", border: "1px solid var(--gray-200)", borderRadius: 8, padding: "14px 18px" }}>
@@ -137,7 +137,7 @@ export function AdminUsers() {
               background: filter === r ? "var(--navy)" : "var(--color-surface)",
               color: filter === r ? "white" : "var(--gray-600)",
               borderColor: filter === r ? "var(--navy)" : "var(--gray-200)" }}>
-            {r === "all" ? "All Users" : r}
+            {r === "all" ? "All Users" : roleLabel(r)}
           </button>
         ))}
       </div>
@@ -169,7 +169,7 @@ export function AdminUsers() {
             <div style={{ fontSize: 12.5, color: "var(--gray-600)" }}>{u.email}</div>
             <div>
               <span className="badge plain" style={{ background: ROLE_COLORS[u.roles[0]]?.bg, color: ROLE_COLORS[u.roles[0]]?.color }}>
-                {u.roles[0]}
+                {roleLabel(u.roles[0])}
               </span>
             </div>
             <div style={{ fontSize: 12.5, color: "var(--gray-600)" }}>{u.partner}</div>
