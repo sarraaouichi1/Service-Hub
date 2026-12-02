@@ -28,6 +28,32 @@ REM set "SMTP_PASS=your-password"
 REM set "MAIL_FROM=entervo Service Hub <aouichi.sarra@scheidt-bachmann.de>"
 REM set "TEAMS_WEBHOOK_URL=https://...logic.azure.com/workflows/..."
 
+REM ---- Company network ----
+REM Node.js ignores the Windows proxy and certificate store unless told to.
+REM These let the server reach Microsoft (Teams, email) the way the browser does.
+set "NODE_USE_SYSTEM_CA=1"
+set "NODE_USE_ENV_PROXY=1"
+REM Local traffic (the database, the web app talking to the API) never goes through a proxy.
+set "NO_PROXY=localhost,127.0.0.1,::1"
+REM Take the proxy from Windows' internet settings, unless one is set already.
+if not defined HTTPS_PROXY (
+  for /f "tokens=1,2,*" %%a in ('reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings" /v ProxyEnable 2^>nul ^| find "ProxyEnable"') do set "WIN_PROXY_ON=%%c"
+  for /f "tokens=1,2,*" %%a in ('reg query "HKCU\Software\Microsoft\Windows\CurrentVersion\Internet Settings" /v ProxyServer 2^>nul ^| find "ProxyServer"') do set "WIN_PROXY=%%c"
+)
+if not defined HTTPS_PROXY if "%WIN_PROXY_ON%"=="0x1" if defined WIN_PROXY (
+  echo %WIN_PROXY% | find "=" >nul && (
+    echo Windows proxy has per-protocol settings - set HTTPS_PROXY by hand below if Teams or email fail.
+  ) || (
+    set "HTTPS_PROXY=http://%WIN_PROXY%"
+    set "HTTP_PROXY=http://%WIN_PROXY%"
+  )
+)
+REM If your company uses a proxy script instead, ask IT for the proxy address and set it here:
+REM set "HTTPS_PROXY=http://proxy.scheidt-bachmann.de:8080"
+REM set "HTTP_PROXY=http://proxy.scheidt-bachmann.de:8080"
+if defined HTTPS_PROXY (echo Using proxy %HTTPS_PROXY% for Teams and email.) else (echo No proxy configured - the server connects to the internet directly.)
+for /f "delims=" %%v in ('node -v 2^>nul') do echo Node.js %%v ^(proxy support needs v22.21 or v24 and later^)
+
 echo [1/6] Checking Node.js and pnpm...
 where node >nul 2>nul || (echo [ERROR] Node.js not found. Install it from https://nodejs.org/ and re-run. & goto :fail)
 where pnpm >nul 2>nul

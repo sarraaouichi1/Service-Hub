@@ -2,6 +2,7 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { env } from "../env.js";
 import { addressOf, sendSmtp, type SmtpSettings } from "./smtp.js";
+import { describe } from "./errors.js";
 
 /**
  * Where messages go. Read from the environment once; the API tests point it at
@@ -37,7 +38,6 @@ export async function settle(): Promise<void> {
   while (inFlight.size) await Promise.all([...inFlight]);
 }
 
-const describe = (error: unknown) => (error instanceof Error ? error.message : String(error)).slice(0, 500);
 
 export interface EmailInput {
   event: string;
