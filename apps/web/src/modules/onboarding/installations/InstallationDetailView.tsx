@@ -1,5 +1,6 @@
 import { Fragment, useState, type FormEvent } from "react";
 import { Link, getRouteApi } from "@tanstack/react-router";
+import { OPEN_STATUSES } from "@service-hub/shared";
 import { Icon } from "../../../components/Icon";
 import { AsyncSection } from "../../../components/AsyncSection";
 import { Field } from "../../../components/Field";
@@ -11,7 +12,7 @@ import type { ProjectStatus } from "../../../types";
 
 const route = getRouteApi("/onboarding/installations/$id");
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—");
-const OPEN = ["draft", "progress", "review", "sales-approval", "approved"];
+const OPEN: readonly string[] = OPEN_STATUSES;
 
 /** Shortcuts into the change form, each opening at the section it is about. */
 const QUICK_CHANGES = [
@@ -71,7 +72,7 @@ function Detail({ inst }: { inst: InstallationDetail }) {
         <div className="inst-banner" role="status">
           <Icon name="clock" size={16} />
           <div>
-            <strong>Change in progress</strong> — request #{open.id}, {STATUS_MAP[open.status as ProjectStatus]?.label ?? open.status}.
+            <strong>Change in progress</strong> — <Link to="/onboarding/projects/$id" params={{ id: String(open.id) }}>request #{open.id}</Link>, {STATUS_MAP[open.status as ProjectStatus]?.label ?? open.status}.
             <ul>{open.changeSummary.map((line) => <li key={line}>{line}</li>)}</ul>
             The installation below changes when DevOps applies it.
           </div>
@@ -175,12 +176,14 @@ function Detail({ inst }: { inst: InstallationDetail }) {
       <section className="inst-section" aria-labelledby="inst-history">
         <h2 id="inst-history" className="admin-section-title"><Icon name="activity" size={16} /> Requests and history</h2>
         <ol className="inst-timeline">
-          {inst.requests.filter((r) => r.status !== "onboarded").map((r) => (
+          {inst.requests.filter((r) => OPEN.includes(r.status)).map((r) => (
             <li key={`r${r.id}`} className="pending">
               <div className="inst-timeline-head">
                 <span className={`badge ${STATUS_MAP[r.status as ProjectStatus]?.cls ?? ""}`}>{STATUS_MAP[r.status as ProjectStatus]?.label ?? r.status}</span>
                 <strong>{r.kind === "change" ? "Change requested" : "Onboarding requested"}</strong>
-                <span className="text-muted small">#{r.id} · {r.pm} · {date(r.createdAt)}</span>
+                <span className="text-muted small">
+                  <Link to="/onboarding/projects/$id" params={{ id: String(r.id) }}>#{r.id}</Link> · {r.pm} · {date(r.createdAt)}
+                </span>
               </div>
               {r.changeSummary.length > 0 && <ul>{r.changeSummary.map((l) => <li key={l}>{l}</li>)}</ul>}
             </li>

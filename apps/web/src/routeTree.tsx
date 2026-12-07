@@ -38,6 +38,8 @@ import { PatchSystemsView } from "./modules/patch/views/PatchSystemsView";
 import { ActivateView } from "./modules/auth/ActivateView";
 import { OnePageOnboardingView } from "./modules/onboarding/views/OnePageOnboardingView";
 import { ProjectConfigurationView } from "./modules/onboarding/views/ProjectConfigurationView";
+import { ProjectDetailView } from "./modules/onboarding/requests/ProjectDetailView";
+import { ResubmitView } from "./modules/onboarding/requests/ResubmitView";
 import { PatchAutomoxView } from "./modules/patch/views/PatchAutomoxView";
 import { PatchServiceTiersView } from "./modules/patch/views/PatchServiceTiersView";
 import { PatchTicketCreateView } from "./modules/patch/views/PatchTicketCreateView";
@@ -47,6 +49,7 @@ const LAST_WIZARD_STEP = WIZARD_STEPS.length - 1;
 
 const PROJECT_STATUSES: (ProjectStatus | "all")[] = [
   "all", "draft", "progress", "review", "sales-approval", "approved", "onboarded",
+  "changes-requested", "rejected", "withdrawn",
 ];
 
 const rootRoute = createRootRoute({ component: RootLayout });
@@ -150,6 +153,22 @@ const onePageRoute = createRoute({
   path: "request",
   component: OnePageOnboardingView,
   staticData: { title: "New onboarding request" } satisfies RouteStaticData,
+});
+
+/** One request: where it stands, what happens next, its history and comments. */
+const projectDetailRoute = createRoute({
+  getParentRoute: () => onboardingRoute,
+  path: "projects/$id",
+  component: ProjectDetailView,
+  staticData: { title: "Projects — Request" } satisfies RouteStaticData,
+});
+
+/** A request sent back for changes, corrected and sent on again. */
+const projectResubmitRoute = createRoute({
+  getParentRoute: () => onboardingRoute,
+  path: "projects/$id/resubmit",
+  component: ResubmitView,
+  staticData: { title: "Projects — Make changes" } satisfies RouteStaticData,
 });
 
 /** Everything a project was submitted with, on one page, ready to copy. */
@@ -381,6 +400,8 @@ export const routeTree = rootRoute.addChildren([
     dashboardRoute,
     projectsRoute,
     projectConfigurationRoute,
+    projectDetailRoute,
+    projectResubmitRoute,
     onePageRoute,
     wizardIndexRoute,
     wizardRoute,

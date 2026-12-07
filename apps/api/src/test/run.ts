@@ -812,6 +812,104 @@ async function main() {
   check("an onboarded request from before becomes an installation", [firstSync.created >= 1, Boolean((await prisma.project.findUniqueOrThrow({ where: { id: legacyLive.id } })).installationId)], [true, true]);
   check("and running it again changes nothing", (await syncInstallations()).created, 0);
 
+  // ── v1.4: request lifecycle ─────────────────────────────────────────────
+  {
+    const cust = (await login(CUSTOMER)).cookie;
+    const salesL = (await login(SALES)).cookie;
+    const devopsL = (await login("devops@scheidt-bachmann.de")).cookie;
+    const partnerL = (await login("partner@scheidt-bachmann.de")).cookie;
+    const post = (path: string, cookie: string, body: unknown, headers?: Record<string, string>) =>
+      call(path, { method: "POST", cookie, body: JSON.stringify(body), headers });
+    type P = { id: number; status: string; version: number; sentBackFrom: string; mine: boolean };
+
+    // Submitting twice with one key makes one request.
+    const key = `test-${Date.now()}-abcdef`;
+    const first = await post("/api/projects/submit", cust, DEMO_ONBOARDING_DRAFT, { "idempotency-key": key });
+    const again = await post("/api/projects/submit", cust, DEMO_ONBOARDING_DRAFT, { "idempotency-key": key });
+    const a = first.body?.project as P;
+    check("a submission with a key creates the request", first.status, 201);
+    check("the same key again returns that request instead of a second one", [again.status, (again.body?.project as P)?.id], [200, a.id]);
+    check("so there is exactly one", await prisma.project.count({ where: { submissionKey: key } }), 1);
+    check("the key never leaves the server", JSON.stringify(first.body).includes(key), false);
+    check("another account can't reuse someone's key", (await post("/api/projects/submit", (await login(PM)).cookie, DEMO_ONBOARDING_DRAFT, { "idempotency-key": key })).status, 409);
+
+    const events = async (id: number, cookie = cust) =>
+      ((await call(`/api/projects/${id}/events`, { cookie })).body?.events as { kind: string; message: string; sections: string[]; mine: boolean; toStatus: string | null }[]);
+    check("the history starts with the submission", (await events(a.id)).map(e => [e.kind, e.toStatus]), [["submitted", "sales-approval"]]);
+    check("someone who can't see the request can't read its history", (await call(`/api/projects/${a.id}/events`, { cookie: partnerL })).status, 404);
+    check("nor the request itself", (await call(`/api/projects/${a.id}`, { cookie: partnerL })).status, 404);
+
+    // Sales sends it back.
+    check("the submitter can't send their own request back", (await post(`/api/projects/${a.id}/actions/send-back`, cust, { message: "x" })).status, 403);
+    check("sending back needs a reason", (await post(`/api/projects/${a.id}/actions/send-back`, salesL, { sections: ["cells"] })).status, 422);
+    check("an unknown section is refused", (await post(`/api/projects/${a.id}/actions/send-back`, salesL, { message: "x", sections: ["kitchen"] })).status, 422);
+    const back = await post(`/api/projects/${a.id}/actions/send-back`, salesL, { message: "CC-South IP is temporary", sections: ["cells"], version: a.version });
+    const backP = back.body?.project as P;
+    check("Sales sends it back for changes", [back.status, backP?.status, backP?.sentBackFrom], [200, "changes-requested", "sales-approval"]);
+    check("every write bumps the version", backP?.version, a.version + 1);
+    check("Sales can't send it back twice", (await post(`/api/projects/${a.id}/actions/send-back`, salesL, { message: "again" })).status, 403);
+    const sentBack = (await events(a.id)).at(-1)!;
+    check("the history keeps the reason and the marked part", [sentBack.kind, sentBack.message, sentBack.sections], ["sent-back", "CC-South IP is temporary", ["cells"]]);
+    await settle();
+    const custNotes = (await call("/api/notifications", { cookie: cust })).body?.notifications as { title: string; desc: string; link: string }[];
+    const note = custNotes.find(n => n.title === `Changes requested: ${DEMO_ONBOARDING_DRAFT.opName}` && n.link === `/onboarding/projects/${a.id}`);
+    check("the submitter is told, with Sales' words and a link to the request", Boolean(note?.desc.includes("CC-South IP is temporary")), true);
+
+    // A conversation on it.
+    check("an empty comment is refused", (await post(`/api/projects/${a.id}/comments`, cust, { message: "  " })).status, 422);
+    const comment = await post(`/api/projects/${a.id}/comments`, cust, { message: "Final IP comes on Monday" });
+    check("the submitter comments", [comment.status, (comment.body?.event as { mine: boolean })?.mine], [201, true]);
+    check("someone who can't see the request can't comment on it", (await post(`/api/projects/${a.id}/comments`, partnerL, { message: "hi" })).status, 404);
+    await settle();
+    const salesNotes = (await call("/api/notifications", { cookie: salesL })).body?.notifications as { title: string }[];
+    check("whoever holds the step hears about the submitter's comment", salesNotes.some(n => n.title === `New comment: ${DEMO_ONBOARDING_DRAFT.opName}`), true);
+
+    // The submitter fixes it and resubmits.
+    const cfgA = (await call(`/api/projects/${a.id}/configuration`, { cookie: cust })).body as { configuration: typeof DEMO_ONBOARDING_DRAFT };
+    const fixed = structuredClone(cfgA.configuration);
+    fixed.cellComputers[1]!.ip = "83.161.20.31";
+    check("only the submitter resubmits", (await post(`/api/projects/${a.id}/resubmit`, salesL, { configuration: fixed })).status, 403);
+    check("a write naming an old version is refused", (await post(`/api/projects/${a.id}/resubmit`, cust, { configuration: fixed, version: a.version })).status, 409);
+    const badFix = structuredClone(fixed);
+    badFix.cellComputers[1]!.ip = "999.0.0.1";
+    const badRes = await post(`/api/projects/${a.id}/resubmit`, cust, { configuration: badFix, version: backP.version });
+    check("a resubmission is checked like a submission", [badRes.status, Boolean(badRes.body?.fieldErrors)], [422, true]);
+    const resub = await post(`/api/projects/${a.id}/resubmit`, cust, { configuration: fixed, message: "Fixed", version: backP.version });
+    const resubP = resub.body?.project as P;
+    check("the corrected request goes back to Sales", [resub.status, resubP?.status, resubP?.sentBackFrom], [200, "sales-approval", ""]);
+    const storedA = (await prisma.project.findUniqueOrThrow({ where: { id: a.id } })).data as typeof DEMO_ONBOARDING_DRAFT;
+    check("with the correction stored", storedA.cellComputers[1]!.ip, "83.161.20.31");
+    check("and the passwords on file kept, though the browser never had them", storedA.cellComputers.map(c => c.uiPassword), ["pw123", "pw123"]);
+
+    // On to DevOps, who sends it back too; the fix returns to DevOps.
+    check("Sales confirms it", (await call(`/api/projects/${a.id}`, { method: "PATCH", cookie: salesL, body: JSON.stringify({ status: "approved", salesOrderNumber: "4500999001", version: resubP.version }) })).status, 200);
+    check("Sales can no longer reject it once released", (await post(`/api/projects/${a.id}/actions/reject`, salesL, { message: "no" })).status, 403);
+    check("DevOps can't reject either", (await post(`/api/projects/${a.id}/actions/reject`, devopsL, { message: "no" })).status, 403);
+    const devBack = await post(`/api/projects/${a.id}/actions/send-back`, devopsL, { message: "Port 8443 is blocked on site", sections: ["cells"] });
+    check("DevOps sends it back", [devBack.status, (devBack.body?.project as P)?.sentBackFrom], [200, "approved"]);
+    const resub2 = await post(`/api/projects/${a.id}/resubmit`, cust, { configuration: fixed });
+    check("and the fix returns to DevOps, not to Sales", (resub2.body?.project as P)?.status, "approved");
+    check("the history reads in order", (await events(a.id, salesL)).map(e => e.kind),
+      ["submitted", "sent-back", "comment", "resubmitted", "confirmed", "sent-back", "resubmitted"]);
+    check("statuses outside the workflow can't be set by a PATCH", (await call(`/api/projects/${a.id}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ status: "withdrawn" }) })).status, 422);
+
+    // Reject, reopen, withdraw.
+    const b = (await post("/api/projects/submit", cust, DEMO_ONBOARDING_DRAFT)).body?.project as P;
+    check("rejecting needs a reason", (await post(`/api/projects/${b.id}/actions/reject`, salesL, {})).status, 422);
+    check("Sales rejects", ((await post(`/api/projects/${b.id}/actions/reject`, salesL, { message: "No contract" })).body?.project as P)?.status, "rejected");
+    check("the submitter can't reopen it", (await post(`/api/projects/${b.id}/actions/reopen`, cust, {})).status, 403);
+    check("Sales reopens it, back in the Delivery Check", ((await post(`/api/projects/${b.id}/actions/reopen`, salesL, {})).body?.project as P)?.status, "sales-approval");
+    check("Sales can't withdraw someone's request", (await post(`/api/projects/${b.id}/actions/withdraw`, salesL, {})).status, 403);
+    check("the submitter withdraws it", ((await post(`/api/projects/${b.id}/actions/withdraw`, cust, { message: "Site postponed" })).body?.project as P)?.status, "withdrawn");
+    check("a withdrawn request is closed", [
+      (await post(`/api/projects/${b.id}/actions/withdraw`, cust, {})).status,
+      (await post(`/api/projects/${b.id}/actions/reject`, salesL, { message: "x" })).status,
+      (await call(`/api/projects/${b.id}`, { method: "PATCH", cookie: salesL, body: JSON.stringify({ status: "approved", salesOrderNumber: "4500999002" }) })).status,
+    ], [403, 403, 403]);
+    check("an unknown action is 404", (await post(`/api/projects/${b.id}/actions/delete`, salesL, {})).status, 404);
+    check("its history", (await events(b.id)).map(e => e.kind), ["submitted", "rejected", "reopened", "withdrawn"]);
+  }
+
   // ── Sign out ────────────────────────────────────────────────────────────
   check("logout succeeds", (await call("/api/auth/logout", { method: "POST", cookie: admin.cookie })).status, 200);
   check("the session is dead afterwards", (await call("/api/auth/me", { cookie: admin.cookie })).status, 401);

@@ -20,10 +20,14 @@ export function useSimpleForm(): boolean {
  * onboarding draft: steps autosave it, and the credentials it holds count as
  * given. For a change to a live installation the steps are the same but the
  * form isn't a draft — nothing autosaves, and the credentials on file are the
- * installation's, as the server reported them.
+ * installation's, as the server reported them. A request sent back for changes
+ * is corrected the same way, with the request's own credentials on file.
  */
 export interface ChangeFormSession {
-  installationId: number;
+  /** A change to this live installation… */
+  installationId?: number;
+  /** …or a correction to this submitted request, after it was sent back. */
+  projectId?: number;
   secretsOnFile: readonly string[];
 }
 

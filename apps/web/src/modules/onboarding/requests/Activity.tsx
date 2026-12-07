@@ -1,0 +1,71 @@
+import { useState } from "react";
+import { REQUEST_SECTIONS, type ProjectEvent } from "@service-hub/shared";
+import { STATUS_MAP } from "../../../data/display";
+import { useAddProjectComment } from "../../../queries";
+import { formatWhen } from "./formatWhen";
+import type { ProjectStatus } from "../../../types";
+
+/** What each step reads as in the history. */
+const SAYS: Record<ProjectEvent["kind"], (e: ProjectEvent) => string> = {
+  submitted: (e) => `submitted the request${e.toStatus === "approved" ? " — a technical change, straight to DevOps" : ""}`,
+  confirmed: () => "confirmed delivery and released it for deployment",
+  deployed: () => "completed the deployment — it is live",
+  "sent-back": (e) => `sent it back for changes${e.fromStatus ? ` from ${STATUS_MAP[e.fromStatus as ProjectStatus]?.label ?? e.fromStatus}` : ""}`,
+  resubmitted: (e) => `made the changes and resubmitted it${e.toStatus ? ` to ${STATUS_MAP[e.toStatus as ProjectStatus]?.label ?? e.toStatus}` : ""}`,
+  rejected: () => "rejected the request",
+  reopened: () => "reopened the request",
+  withdrawn: () => "withdrew the request",
+  comment: () => "commented",
+  updated: () => "updated the request",
+};
+
+/** The request's history and conversation, oldest first, with a box to add to it. */
+export function Activity({ projectId, events }: { projectId: number; events: ProjectEvent[] }) {
+  const [text, setText] = useState("");
+  const [failure, setFailure] = useState<string | null>(null);
+  const add = useAddProjectComment({ onSuccess: () => { setText(""); setFailure(null); }, onError: (e) => setFailure(e.message) });
+  const send = () => {
+    if (text.trim()) add.mutate({ id: projectId, message: text.trim() });
+  };
+
+  return (
+    <section className="activity" aria-labelledby="activity-title">
+      <h2 id="activity-title" className="admin-section-title">Activity</h2>
+      <ol className="activity-list">
+        {events.map((e) => (
+          <li key={e.id} className={`activity-item ${e.kind}`}>
+            {e.kind === "comment" ? (
+              <div className={`activity-comment${e.mine ? " mine" : ""}`}>
+                <div className="activity-meta"><strong>{e.actorName}</strong> · {formatWhen(e.createdAt)}</div>
+                <p>{e.message}</p>
+              </div>
+            ) : (
+              <>
+                <div className="activity-meta"><strong>{e.actorName}</strong> {SAYS[e.kind]?.(e) ?? e.kind}</div>
+                <div className="activity-time">{formatWhen(e.createdAt)}</div>
+                {e.message && <p className="activity-note">{e.kind === "updated" || e.kind === "confirmed" ? e.message : `“${e.message}”`}</p>}
+                {e.sections.length > 0 && (
+                  <div className="activity-sections">
+                    {e.sections.map((id) => <span key={id} className="badge badge-changes">{REQUEST_SECTIONS.find((s) => s.id === id)?.label ?? id}</span>)}
+                  </div>
+                )}
+              </>
+            )}
+          </li>
+        ))}
+      </ol>
+
+      <div className="activity-compose">
+        <label htmlFor="comment" className="form-label">Comment</label>
+        <textarea id="comment" className="form-input" rows={3} maxLength={2000} value={text}
+          placeholder="Ask a question or answer one — everyone on this request sees it."
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send(); }} />
+        {failure && <span className="error-msg" role="alert">⚠ {failure}</span>}
+        <button type="button" className="btn btn-secondary btn-sm" disabled={!text.trim() || add.isPending} onClick={send}>
+          {add.isPending ? "Sending…" : "Comment"}
+        </button>
+      </div>
+    </section>
+  );
+}

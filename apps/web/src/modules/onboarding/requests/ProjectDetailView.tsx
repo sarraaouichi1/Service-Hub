@@ -1,0 +1,263 @@
+import { useMemo, useState } from "react";
+import { Link, getRouteApi } from "@tanstack/react-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { REQUEST_SECTIONS, availableActions, type Project, type ProjectEvent, type ProjectStatus } from "@service-hub/shared";
+import { Icon } from "../../../components/Icon";
+import { AsyncSection } from "../../../components/AsyncSection";
+import { STATUS_MAP } from "../../../data/display";
+import { keys, useProductLookup, useProject, useProjectEvents, usePsps, useUpdateProject } from "../../../queries";
+import { useAuth } from "../../auth/useAuth";
+import { ApiError } from "../../../api";
+import { ConfirmDelivery } from "./ConfirmDelivery";
+import { ActionDialog, type DialogAction } from "./ActionDialog";
+import { Activity } from "./Activity";
+import { formatWhen } from "./formatWhen";
+
+const route = getRouteApi("/onboarding/projects/$id");
+
+/**
+ * One request on one page: where it stands, what happens next and who does
+ * it, what it contains, and everything that happened to it. Every lifecycle
+ * step — confirming, deploying, sending back, rejecting, withdrawing — starts
+ * here; the buttons drawn come from the same `availableActions` the server
+ * enforces.
+ */
+export function ProjectDetailView() {
+  const id = Number(route.useParams().id);
+  const project = useProject(id);
+  return (
+    <div className="fade-in request-page">
+      <Link to="/onboarding/projects" search={{ status: "all", q: undefined }} className="btn btn-ghost btn-sm request-back">
+        <Icon name="chevronLeft" size={14} /> All projects
+      </Link>
+      <AsyncSection query={project} label="the request">
+        {(p) => <RequestDetail project={p} />}
+      </AsyncSection>
+    </div>
+  );
+}
+
+function RequestDetail({ project: p }: { project: Project }) {
+  const { user, can } = useAuth();
+  const events = useProjectEvents(p.id);
+  const actions = availableActions(p, user?.permissions);
+  const [dialog, setDialog] = useState<DialogAction | null>(null);
+  const status = STATUS_MAP[p.status];
+  const lastSendBack = useMemo(() => [...(events.data ?? [])].reverse().find((e) => e.kind === "sent-back"), [events.data]);
+  const closing = useMemo(() => [...(events.data ?? [])].reverse().find((e) => e.kind === p.status), [events.data, p.status]);
+
+  return (
+    <>
+      <header className="request-head">
+        <div className="request-title-row">
+          <h1 className="page-title">{p.name}</h1>
+          <span className={`badge ${status?.cls ?? ""}`}>{status?.label ?? p.status}</span>
+          {p.kind === "change" && <span className="badge badge-outline">Change request</span>}
+        </div>
+        <div className="page-desc">
+          Request #{p.id} · {p.partner}{p.country ? ` · ${p.country}` : ""} · submitted by {p.pm}
+          {p.createdAt ? `, ${formatWhen(p.createdAt)}` : ""}
+        </div>
+        {actions.includes("withdraw") && (
+          <button type="button" className="btn btn-ghost btn-sm request-withdraw" onClick={() => setDialog("withdraw")}>
+            Withdraw request
+          </button>
+        )}
+      </header>
+
+      <RequestStepper project={p} closedFrom={closing?.fromStatus ?? undefined} />
+
+      {p.status === "changes-requested" && lastSendBack && (
+        <SentBackBanner project={p} event={lastSendBack} canResubmit={actions.includes("resubmit")} />
+      )}
+      {(p.status === "rejected" || p.status === "withdrawn") && closing && (
+        <div className={`request-banner ${p.status}`} role="status">
+          <Icon name={p.status === "rejected" ? "alert" : "info"} size={18} />
+          <div>
+            <strong>{p.status === "rejected" ? `Rejected by ${closing.actorName}` : `Withdrawn by ${closing.actorName}`}</strong>
+            <span className="text-muted"> · {formatWhen(closing.createdAt)}</span>
+            {closing.message && <p className="request-quote">“{closing.message}”</p>}
+          </div>
+        </div>
+      )}
+
+      <div className="request-grid">
+        <div className="request-main">
+          <NextStep project={p} actions={actions} onAction={setDialog} canDeploy={can("project:deploy")} canConfirm={can("payment:confirm")} />
+          <Summary project={p} />
+        </div>
+        <aside className="request-side" aria-label="Activity">
+          <AsyncSection query={events} label="the history">
+            {(list) => <Activity projectId={p.id} events={list} />}
+          </AsyncSection>
+        </aside>
+      </div>
+
+      {dialog && <ActionDialog project={p} action={dialog} onClose={() => setDialog(null)} />}
+    </>
+  );
+}
+
+/**
+ * Where the request is on its way: the steps of the main path, with a detour
+ * marked at the step it left from — sent back, rejected or withdrawn there.
+ */
+function RequestStepper({ project: p, closedFrom }: { project: Project; closedFrom?: string }) {
+  const technical = p.kind === "change" && p.requiresSalesOrder === false && !p.salesOrderNumber;
+  const steps: { id: ProjectStatus | "submitted"; label: string }[] = [
+    { id: "submitted", label: "Submitted" },
+    ...(technical ? [] : [{ id: "sales-approval" as const, label: "Delivery Check" }]),
+    { id: "approved", label: "Ready for deployment" },
+    { id: "onboarded", label: "Onboarded" },
+  ];
+  const at = p.status === "changes-requested" ? (p.sentBackFrom || "sales-approval")
+    : p.status === "rejected" || p.status === "withdrawn" ? (closedFrom === "changes-requested" ? p.sentBackFrom || "sales-approval" : closedFrom || "sales-approval")
+    : p.status;
+  const index = Math.max(0, steps.findIndex((s) => s.id === at));
+  const off = p.status === "changes-requested" || p.status === "rejected" || p.status === "withdrawn";
+  return (
+    <ol className="request-stepper" aria-label="Progress">
+      {steps.map((s, i) => {
+        const state = p.status === "onboarded" || i < index ? "done" : i === index ? (off ? `off ${p.status}` : "current") : "todo";
+        return (
+          <li key={s.id} className={state} aria-current={i === index ? "step" : undefined}>
+            <span className="request-step-dot">{state === "done" ? <Icon name="check" size={11} /> : i + 1}</span>
+            <span className="request-step-label">
+              {s.label}
+              {i === index && off && <em>{STATUS_MAP[p.status].label}</em>}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function SentBackBanner({ project: p, event, canResubmit }: { project: Project; event: ProjectEvent; canResubmit: boolean }) {
+  const labels = event.sections.map((id) => REQUEST_SECTIONS.find((s) => s.id === id)?.label ?? id);
+  return (
+    <section className="request-banner changes" aria-labelledby="sent-back-title">
+      <Icon name="refresh" size={18} />
+      <div className="request-banner-body">
+        <h2 id="sent-back-title">{event.actorName} sent this back for changes</h2>
+        <div className="text-muted small">{formatWhen(event.createdAt)}{labels.length ? ` · look at: ${labels.join(", ")}` : ""}</div>
+        <p className="request-quote">“{event.message}”</p>
+        {!canResubmit && <p className="small text-muted">It is with {p.pm} now. It comes back here once they resubmit it.</p>}
+      </div>
+      {canResubmit && (
+        <Link to="/onboarding/projects/$id/resubmit" params={{ id: String(p.id) }} className="btn btn-primary">
+          Fix and resubmit <Icon name="arrowRight" size={14} />
+        </Link>
+      )}
+    </section>
+  );
+}
+
+/** What happens next, and the controls for it if it is this person's to do. */
+function NextStep({ project: p, actions, onAction, canDeploy, canConfirm }: {
+  project: Project; actions: string[]; onAction: (a: DialogAction) => void; canDeploy: boolean; canConfirm: boolean;
+}) {
+  const client = useQueryClient();
+  const [failure, setFailure] = useState<{ message: string; stale: boolean } | null>(null);
+  const deploy = useUpdateProject({
+    onSuccess: () => setFailure(null),
+    onError: (e) => setFailure({ message: e.message, stale: e instanceof ApiError && e.status === 409 }),
+  });
+  const reload = () => { setFailure(null); void client.invalidateQueries({ queryKey: keys.projects }); };
+
+  const mine = p.status === "sales-approval" ? canConfirm : p.status === "approved" ? canDeploy : false;
+  const secondary = (
+    <div className="next-step-secondary">
+      {actions.includes("send-back") && (
+        <button type="button" className="btn btn-secondary" onClick={() => onAction("send-back")}>
+          <Icon name="arrowLeft" size={13} /> Send back for changes
+        </button>
+      )}
+      {actions.includes("reject") && (
+        <button type="button" className="btn btn-ghost btn-danger-text" onClick={() => onAction("reject")}>Reject…</button>
+      )}
+    </div>
+  );
+
+  let body: React.ReactNode;
+  if (p.status === "sales-approval" && mine) {
+    body = <><p>Check that the customer has a valid contract and confirmed payment, then release the request to DevOps.</p>{/* Keyed by version: when someone else changes the request, the field starts from what they saved. */}
+      <ConfirmDelivery key={p.version} project={p} />{secondary}</>;
+  } else if (p.status === "approved" && mine) {
+    body = (
+      <>
+        <p>Provision the installation from the configuration below, then mark it live. {p.kind === "change" ? "The installation is updated in the same step." : "The installation is created in the same step."}</p>
+        <div className="next-step-actions">
+          <button type="button" className="btn btn-primary btn-deploy" disabled={deploy.isPending}
+            onClick={() => deploy.mutate({ id: p.id, patch: { status: "onboarded", version: p.version } })}>
+            <Icon name="check" size={13} /> {deploy.isPending ? "Completing…" : "Complete deployment"}
+          </button>
+          {secondary}
+        </div>
+      </>
+    );
+  } else if (p.status === "rejected" && actions.includes("reopen")) {
+    body = <><p>Rejected requests can be taken up again if the reason no longer holds.</p>
+      <button type="button" className="btn btn-secondary" onClick={() => onAction("reopen")}>Reopen request</button></>;
+  } else if (p.status === "changes-requested" && actions.includes("resubmit")) {
+    body = <p>Make the changes asked for, then resubmit. Everything else you entered is kept.</p>;
+  } else if (p.status === "changes-requested" && actions.includes("reject")) {
+    body = <><p>Waiting for {p.pm} to make the changes.</p>{secondary}</>;
+  } else if (p.status === "onboarded") {
+    body = p.installationId
+      ? <p>Live. <Link to="/onboarding/installations/$id" params={{ id: String(p.installationId) }}>Open the installation</Link> to see what the customer has and to request changes.</p>
+      : <p>Live on entervo smart.</p>;
+  } else {
+    body = <p>{WAITING[p.status] ?? "Nothing to do here right now."}</p>;
+  }
+
+  return (
+    <section className="next-step" aria-labelledby="next-step-title">
+      <h2 id="next-step-title" className="next-step-title">{mine || actions.length ? "Your next step" : "Next step"}</h2>
+      {body}
+      {failure && (
+        <div className="error-msg" role="alert">
+          ⚠ {failure.message} {failure.stale && <button type="button" className="btn btn-ghost btn-sm" onClick={reload}>Reload</button>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+const WAITING: Partial<Record<ProjectStatus, string>> = {
+  "sales-approval": "Waiting for Sales to confirm delivery and enter the sales order number.",
+  approved: "Waiting for DevOps to deploy it.",
+  review: "Waiting for review.",
+  "changes-requested": "Back with the submitter for changes.",
+  rejected: "Rejected. Only Sales can reopen it.",
+  withdrawn: "Withdrawn. Nothing more happens to this request.",
+};
+
+function Summary({ project: p }: { project: Project }) {
+  const productById = useProductLookup();
+  const psps = usePsps();
+  const products = p.product.split(",").filter(Boolean).map((id) => productById[id]?.name ?? id);
+  const psp = p.psp ? psps.data?.find((x) => x.id === p.psp || x.name.toLowerCase() === p.psp.toLowerCase())?.name ?? p.psp : "";
+  return (
+    <section className="request-summary" aria-labelledby="summary-title">
+      <div className="request-summary-head">
+        <h2 id="summary-title" className="admin-section-title"><Icon name="fileText" size={16} /> Request</h2>
+        <Link to="/onboarding/projects/$id/configuration" params={{ id: String(p.id) }} className="btn btn-ghost btn-sm">
+          Full configuration <Icon name="arrowRight" size={13} />
+        </Link>
+      </div>
+      <dl className="channel-facts inst-facts">
+        <dt>Products</dt><dd>{products.join(", ") || "—"}</dd>
+        <dt>Payment provider</dt><dd>{psp || "—"}</dd>
+        <dt>Partner</dt><dd>{p.partner}</dd>
+        <dt>Country</dt><dd>{p.country || "—"}</dd>
+        <dt>Sales order</dt><dd className="mono">{p.salesOrderNumber || "—"}</dd>
+        <dt>Contract valid until</dt><dd>{p.contractValidUntil || "—"}</dd>
+        <dt>Account manager</dt><dd>{p.accountManager || "Not assigned"}</dd>
+        {p.kind === "change" && (p.changeSummary ?? []).length > 0 && (
+          <><dt>Changes</dt><dd><ul className="change-list compact">{p.changeSummary!.map((l) => <li key={l}>{l}</li>)}</ul></dd></>
+        )}
+      </dl>
+    </section>
+  );
+}

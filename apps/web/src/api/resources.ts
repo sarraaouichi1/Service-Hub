@@ -2,7 +2,7 @@ import type {
   AppNotification, AuditLogEntry, CountryTemplate, OnboardingForm, PatchBulletin,
   PatchServiceTier, PatchStage, PlatformConfig, ProductDefinition, Project, Psp,
   TemplateDraft, ValidationRule, AuthUser, UserRole, ProjectsView,
-  AccountManager, AccountManagerInput, OutboundMessage,
+  AccountManager, AccountManagerInput, OutboundMessage, ProjectEvent, LifecycleAction,
 } from "@service-hub/shared";
 import { request } from "./http";
 
@@ -46,10 +46,34 @@ export const saveProjectsView = (view: ProjectsView) =>
 
 export const resetProjectsView = () => request<void>("/me/projects-view", { method: "DELETE" });
 
-export const submitDraft = (draft: OnboardingForm) =>
+/**
+ * `key` names this one submission: sent again with the same key — a double
+ * click, a retry — the server returns the request it already made.
+ */
+export const submitDraft = (draft: OnboardingForm, key?: string) =>
   request<{ project: Project }>("/projects/submit", {
-    method: "POST", body: JSON.stringify(draft),
+    method: "POST", body: JSON.stringify(draft), headers: key ? { "idempotency-key": key } : undefined,
   }).then((r) => r.project);
+
+// ─── A request's life after submission ──────────────────────────────────────
+export const listProjectEvents = (id: number) =>
+  request<{ events: ProjectEvent[] }>(`/projects/${id}/events`).then((r) => r.events);
+
+export const addProjectComment = ({ id, message }: { id: number; message: string }) =>
+  request<{ event: ProjectEvent }>(`/projects/${id}/comments`, { method: "POST", body: JSON.stringify({ message }) }).then((r) => r.event);
+
+export interface ProjectActionInput {
+  id: number;
+  action: Exclude<LifecycleAction, "resubmit">;
+  message?: string;
+  sections?: string[];
+  version?: number;
+}
+export const projectAction = ({ id, action, ...body }: ProjectActionInput) =>
+  request<{ project: Project }>(`/projects/${id}/actions/${action}`, { method: "POST", body: JSON.stringify(body) }).then((r) => r.project);
+
+export const resubmitProject = ({ id, ...body }: { id: number; configuration: OnboardingForm; message?: string; version?: number }) =>
+  request<{ project: Project }>(`/projects/${id}/resubmit`, { method: "POST", body: JSON.stringify(body) }).then((r) => r.project);
 
 // ─── The signed-in person's working draft ───────────────────────────────────
 /**

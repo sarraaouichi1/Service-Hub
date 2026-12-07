@@ -16,8 +16,8 @@ export function ProjectConfigurationView() {
   return (
     <div className="fade-in">
       <div className="config-page-head">
-        <Link to="/onboarding/projects" search={{ status: "all", q: undefined }} className="btn btn-ghost btn-sm">
-          <Icon name="chevronLeft" size={14} /> All projects
+        <Link to="/onboarding/projects/$id" params={{ id: String(id) }} className="btn btn-ghost btn-sm">
+          <Icon name="chevronLeft" size={14} /> Back to the request
         </Link>
         {project && (
           <div className="config-page-meta">

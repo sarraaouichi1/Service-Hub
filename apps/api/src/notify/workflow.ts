@@ -1,5 +1,5 @@
 import type { Project } from "@prisma/client";
-import { ROLE_PERMISSIONS, parseProducts, type Permission, type UserRole } from "@service-hub/shared";
+import { ROLE_PERMISSIONS, STAGE_OWNER, parseProducts, type Permission, type ProjectStatus, type UserRole } from "@service-hub/shared";
 import { prisma } from "../db.js";
 import { PRODUCTS, PSP_LIST } from "../data/reference.js";
 import { deliveryConfig, sendEmail, sendTeams, track } from "./delivery.js";
@@ -11,24 +11,49 @@ import { deliveryConfig, sendEmail, sendTeams, track } from "./delivery.js";
  *                           have an account), Sales (in the hub), Teams
  *   Ready for deployment  → Account Manager, DevOps (in the hub), Teams
  *   Onboarded             → Account Manager, whoever submitted it, Teams
+ *   Sent back / rejected  → whoever submitted it, Account Manager (email)
+ *   Withdrawn / reopened  → whoever holds the step, Account Manager (email)
+ *   Resubmitted           → whoever sent it back (by the step's permission)
+ *   Comment               → the other side: the submitter, or the step's holders
  *
  * Everything is sent after the request has answered and recorded in the
  * message log, sent or not — see ./delivery.
  */
-export type WorkflowEvent = "delivery-check" | "ready-for-deployment" | "onboarded";
+export type WorkflowEvent =
+  | "delivery-check" | "ready-for-deployment" | "onboarded"
+  | "sent-back" | "rejected" | "reopened" | "withdrawn" | "resubmitted" | "comment";
+
+/** What a step says beyond the project itself: who did it, and their words. */
+export interface EventContext {
+  actorName?: string;
+  note?: string;
+  /** The step the request was in before, for whoever held it then. */
+  fromStatus?: string;
+  /** For a comment: whether the submitter wrote it. */
+  bySubmitter?: boolean;
+}
 
 interface EventCopy {
   /** Who in the hub gets an in-app notification, by permission. */
-  inApp: Permission | "submitter";
+  inApp: Permission | "submitter" | ((p: Project, ctx: EventContext) => Permission | "submitter" | null);
   title: (p: Project) => string;
-  lead: (p: Project) => string;
-  amLead: (p: Project, am: string) => string;
+  lead: (p: Project, ctx: EventContext) => string;
+  amLead: (p: Project, am: string, ctx: EventContext) => string;
   link: (p: Project) => string;
-  type: "submit" | "approve" | "info";
+  type: "submit" | "approve" | "info" | "reject";
   color: string;
   iconColor: string;
   accent: string;
+  /** Email the Account Manager. Defaults to yes. */
+  email?: boolean;
+  /** Post to the Teams channel. Defaults to yes; the channel hears the main steps, not every exchange. */
+  teams?: boolean;
 }
+
+const detailLink = (p: Project) => `/onboarding/projects/${p.id}`;
+const quoted = (note?: string) => (note ? ` “${note}”` : "");
+/** Whoever may act on a request at a given step. */
+const ownerOf = (status?: string): Permission | null => (status ? STAGE_OWNER[status as ProjectStatus] ?? null : null);
 
 const EVENTS: Record<WorkflowEvent, EventCopy> = {
   "delivery-check": {
@@ -56,7 +81,56 @@ const EVENTS: Record<WorkflowEvent, EventCopy> = {
     amLead: (p, am) => p.kind === "change"
       ? `Hello ${am}, DevOps applied the change to ${p.name.replace(/ — change$/, "")}. The installation is up to date.`
       : `Hello ${am}, DevOps completed the deployment for ${p.name}. The customer is now live on entervo smart.`,
-    link: (p) => p.installationId ? `/onboarding/installations/${p.installationId}` : `/onboarding/projects/${p.id}/configuration`,
+    link: (p) => p.installationId ? `/onboarding/installations/${p.installationId}` : detailLink(p),
+    type: "info", color: "#E8F0FB", iconColor: "#1A6FD4", accent: "#1A6FD4",
+  },
+  "sent-back": {
+    inApp: "submitter",
+    title: (p) => `Changes requested: ${p.name}`,
+    lead: (_p, c) => `${c.actorName ?? "S&B"} sent the request back for changes.${quoted(c.note)} Update it and resubmit.`,
+    amLead: (p, am, c) => `Hello ${am}, ${c.actorName ?? "S&B"} sent ${p.name} back to ${p.partner} for changes.${quoted(c.note)}`,
+    link: detailLink, teams: false,
+    type: "reject", color: "#FFF6E5", iconColor: "#9A5B00", accent: "#9A5B00",
+  },
+  rejected: {
+    inApp: "submitter",
+    title: (p) => `Rejected: ${p.name}`,
+    lead: (_p, c) => `${c.actorName ?? "Sales"} rejected the request.${quoted(c.note)}`,
+    amLead: (p, am, c) => `Hello ${am}, ${c.actorName ?? "Sales"} rejected ${p.name} from ${p.partner}.${quoted(c.note)}`,
+    link: detailLink, teams: false,
+    type: "reject", color: "#FDECEC", iconColor: "#A82424", accent: "#A82424",
+  },
+  reopened: {
+    inApp: (p) => ownerOf(p.status),
+    title: (p) => `Reopened: ${p.name}`,
+    lead: (p, c) => `${c.actorName ?? "Sales"} reopened the request. It is back in the ${STATUS_LABEL[p.status] ?? p.status}.`,
+    amLead: (p, am, c) => `Hello ${am}, ${c.actorName ?? "Sales"} reopened ${p.name} from ${p.partner}.`,
+    link: detailLink, teams: false,
+    type: "submit", color: "#FFF0F6", iconColor: "#C0185A", accent: "#C0185A",
+  },
+  withdrawn: {
+    inApp: (_p, c) => ownerOf(c.fromStatus),
+    title: (p) => `Withdrawn: ${p.name}`,
+    lead: (_p, c) => `${c.actorName ?? "The submitter"} withdrew the request. Nothing more needs doing on it.${quoted(c.note)}`,
+    amLead: (p, am, c) => `Hello ${am}, ${c.actorName ?? "the submitter"} withdrew ${p.name} from ${p.partner}.${quoted(c.note)}`,
+    link: detailLink, teams: false,
+    type: "info", color: "#F3F4F6", iconColor: "#5E6268", accent: "#5E6268",
+  },
+  resubmitted: {
+    inApp: (p) => ownerOf(p.status),
+    title: (p) => `Resubmitted: ${p.name}`,
+    lead: (_p, c) => `${c.actorName ?? "The submitter"} made the requested changes and resubmitted it.${quoted(c.note)}`,
+    amLead: (p, am, c) => `Hello ${am}, ${c.actorName ?? "the submitter"} resubmitted ${p.name} after changes.`,
+    link: detailLink, email: false, teams: false,
+    type: "submit", color: "#FFF0F6", iconColor: "#C0185A", accent: "#C0185A",
+  },
+  comment: {
+    // While a request is back with its submitter, their comments go to whoever sent it back.
+    inApp: (p, c) => (c.bySubmitter ? ownerOf(p.status === "changes-requested" ? p.sentBackFrom : p.status) : "submitter"),
+    title: (p) => `New comment: ${p.name}`,
+    lead: (_p, c) => `${c.actorName ?? "Someone"}:${quoted(c.note)}`,
+    amLead: () => "",
+    link: detailLink, email: false, teams: false,
     type: "info", color: "#E8F0FB", iconColor: "#1A6FD4", accent: "#1A6FD4",
   },
 };
@@ -75,6 +149,7 @@ const pspName = (psp: string) =>
 
 const STATUS_LABEL: Record<string, string> = {
   "sales-approval": "Delivery Check", approved: "Ready for deployment", onboarded: "Onboarded",
+  "changes-requested": "Changes requested", rejected: "Rejected", withdrawn: "Withdrawn", review: "Review",
 };
 
 function facts(p: Project, accountManager: string | null): [string, string][] {
@@ -137,8 +212,9 @@ async function holdersOf(permission: Permission) {
   return prisma.user.findMany({ where: { status: "active", roles: { hasSome: roles } }, select: { id: true } });
 }
 
-async function deliver(event: WorkflowEvent, project: Project, actorId: string | null) {
+async function deliver(event: WorkflowEvent, project: Project, actorId: string | null, ctx: EventContext) {
   const copy = EVENTS[event];
+  const audience = typeof copy.inApp === "function" ? copy.inApp(project, ctx) : copy.inApp;
   const am = await prisma.accountManager.findUnique({ where: { partner: project.partner } });
   const url = `${deliveryConfig.appUrl}${copy.link(project)}`;
   const heading = copy.title(project);
@@ -147,12 +223,12 @@ async function deliver(event: WorkflowEvent, project: Project, actorId: string |
   // In the hub: the people who act next, the Account Manager if they have an
   // account, never the person who caused it.
   const recipients = new Set<string>();
-  if (copy.inApp === "submitter") {
+  if (audience === "submitter") {
     if (project.createdById) recipients.add(project.createdById);
-  } else {
-    for (const u of await holdersOf(copy.inApp)) recipients.add(u.id);
+  } else if (audience) {
+    for (const u of await holdersOf(audience)) recipients.add(u.id);
   }
-  if (am) {
+  if (am && copy.email !== false) {
     const amUser = await prisma.user.findFirst({ where: { email: { equals: am.email, mode: "insensitive" }, status: "active" } });
     if (amUser) recipients.add(amUser.id);
   }
@@ -161,19 +237,19 @@ async function deliver(event: WorkflowEvent, project: Project, actorId: string |
     await prisma.notification.createMany({
       data: [...recipients].map((userId) => ({
         userId, projectId: project.id, link: copy.link(project), type: copy.type,
-        title: heading, desc: copy.lead(project), time: "", color: copy.color, iconColor: copy.iconColor,
+        title: heading, desc: copy.lead(project, ctx), time: "", color: copy.color, iconColor: copy.iconColor,
       })),
     });
   }
 
   const sends: Promise<unknown>[] = [];
-  if (am) {
-    const lead = copy.amLead(project, am.name);
+  if (am && copy.email !== false) {
+    const lead = copy.amLead(project, am.name, ctx);
     const { html, text } = renderEmail(heading, lead, rows, url, copy.accent);
     sends.push(sendEmail({ event, to: `${am.name} <${am.email}>`, subject: `[Service Hub] ${heading}`, text, html, projectId: project.id }));
   }
-  const lead = copy.lead(project);
-  sends.push(sendTeams({
+  const lead = copy.lead(project, ctx);
+  if (copy.teams !== false) sends.push(sendTeams({
     event, title: heading, projectId: project.id,
     text: `${lead}\n${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}`,
     card: renderCard(heading, lead, rows, url),
@@ -182,6 +258,6 @@ async function deliver(event: WorkflowEvent, project: Project, actorId: string |
 }
 
 /** Announces a workflow step. Returns at once; delivery happens in the background. */
-export function announce(event: WorkflowEvent, project: Project, actorId: string | null) {
-  track(deliver(event, project, actorId));
+export function announce(event: WorkflowEvent, project: Project, actorId: string | null, ctx: EventContext = {}) {
+  track(deliver(event, project, actorId, ctx));
 }

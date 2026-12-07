@@ -184,6 +184,32 @@ that add a product or a car park go to Sales first; technical ones go straight
 to DevOps. The installation changes when DevOps completes the request, and the
 history records what changed and who applied it.
 
+## A request's life after submission (v1.4)
+
+Every request has its own page (**All Projects → a row**): where it stands on
+the way from submission to live, what happens next and whose turn it is, a
+summary with a link to the full configuration, and its **activity** — every
+step it took and a comment thread everyone on the request can use. An
+onboarded request opens as its installation instead.
+
+Besides moving forward, a request can be:
+
+| Step | Who | Leaves it |
+|---|---|---|
+| **Sent back for changes** — with a note, optionally marking the parts to fix | whoever holds the step: Sales at the Delivery Check, DevOps when Ready for deployment | *Changes requested* |
+| **Resubmitted** after the changes | the submitter | back at the step that sent it back |
+| **Rejected** — with a reason | Sales (Delivery Check or Changes requested) | *Rejected* |
+| **Reopened** | Sales | where it started |
+| **Withdrawn** | the submitter, while it is still open | *Withdrawn* (closed) |
+
+Administrators can do any of these on any request. The submitter, the
+Account Manager and whoever acts next are notified; the dashboard tells a
+submitter when one of their requests has come back.
+
+Two people working on one request can't overwrite each other: a page that is
+out of date is refused with "Someone else changed this request" and a Reload
+button. Clicking Submit twice creates one request, not two.
+
 ## Inviting users
 
 Creating a user without a password returns a one-time activation link (valid
@@ -211,7 +237,11 @@ node scripts/ui-check-onepage.cjs   # one-page request, demo accounts, per-field
 node scripts/ui-check-projects.cjs  # sales order number, All Projects filters/groups/columns/export
 node scripts/ui-check-notifications.cjs  # account managers, workflow notifications, message log
 node scripts/ui-check-installations.cjs  # installations, change requests, customer accounts
+node scripts/ui-check-lifecycle.cjs      # request page, send back / resubmit / reject / withdraw, stale pages
 ```
+
+`ui-check.cjs` uses the partner's seeded draft and invites `ola.operator@example.com`:
+re-seed and delete that user before running it again.
 
 The API tests drive the real SMTP client and Teams post against local stand-ins
 (`apps/api/src/test/fakes.ts`).

@@ -238,6 +238,33 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
 - **Router devtools are lazy-loaded behind `import.meta.env.PROD`** so the
   package is dropped from production builds.
 
+### Request lifecycle (v1.4)
+
+- **`packages/shared/src/lifecycle.ts` decides who may send back, reject,
+  reopen, withdraw and resubmit** (`availableActions`). The API enforces it;
+  the request page draws its buttons from it. Sending back belongs to whoever
+  may move the step forward (`STAGE_OWNER`), so the two can't drift.
+- **Changes requested, Rejected and Withdrawn are set only by
+  `routes/lifecycle.ts`**, which records why. `PATCH /projects/:id` doesn't
+  accept them — not even from an administrator.
+- **Every step writes a `ProjectEvent` in the same transaction as the change**
+  (`recordEvent`). The request page's history is those rows; don't derive it
+  from status fields.
+- **Writes to a project go through `writeProject` with the version the caller
+  saw** and bump it; a stale version is a 409 the page answers with Reload.
+  Clients send `version` with every PATCH and action.
+- **Submit is idempotent**: `useSubmitDraft` sends an `Idempotency-Key` that
+  stays the same across retries of one form; the server returns the request
+  that key already made.
+- **A resubmission goes back to `sentBackFrom`**, through Sales instead if it
+  would otherwise reach DevOps without a required sales order. Reopening goes
+  to where the request started — the `submitted` event's `toStatus`, since a
+  car-park-only change starts at Sales without needing a sales order.
+- **`GET /projects/:id` checks `canSeeProject`** like the configuration
+  endpoint (it used to return any project to anyone signed in).
+- **An onboarded row opens its installation**; every other row opens
+  `/onboarding/projects/$id`.
+
 ## Writing code here
 
 - **Match the surrounding code.** This codebase comments the *why* — the
@@ -263,6 +290,9 @@ anything user-facing, drive the running app.
   with "Browser extension is not connected". Use Playwright
   (`/opt/homebrew/bin/playwright`, Python, Chromium already downloaded).
   `chromium-cli` is not installed.
+- `scripts/ui-check*.cjs` are the browser checks (six suites, see README).
+  `ui-check.cjs` consumes the partner's seeded draft and invites
+  `ola.operator@example.com`: re-seed and delete that user between runs.
 - Write browser checks as labelled PASS/FAIL assertions and re-run them after
   refactors. That harness caught a Zod bug (absent optional keys skipping
   required checks) and proved the React Hook Form rewrite preserved behaviour
@@ -310,6 +340,10 @@ Don't re-report these as new findings.
   but the warning-with-confirmation flow the admin screen describes doesn't
   exist.
 - **`AUDIT_LOG` is still static seed data**, not written by anything.
+- **Comments are visible to everyone on the request**, partners and customers
+  included. There are no S&B-internal notes yet.
+- **One draft per person, no duplicate operator-ID check, no Excel import, no
+  attachments** — the next phases after the lifecycle.
 - **Item 2 — organising data by role rather than by account or country** is
   next and not started. The project list still scopes partners and customers
   by a country guess from their organisation's name (plus their own and their

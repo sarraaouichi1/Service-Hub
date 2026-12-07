@@ -205,6 +205,9 @@
 .badge-sales { background: var(--status-sales-soft); color: var(--status-sales); }
 .badge-approved { background: var(--status-approved-soft); color: var(--status-approved-text); }
 .badge-onboarded { background: var(--status-onboarded-soft); color: var(--status-onboarded); }
+.badge-changes { background: var(--status-changes-soft); color: var(--status-changes-text); }
+.badge-rejected { background: var(--status-rejected-soft); color: var(--status-rejected-text); }
+.badge-withdrawn { background: var(--status-withdrawn-soft); color: var(--sb-grey-600); text-decoration: line-through; text-decoration-color: var(--sb-grey-400); }
 .badge-error { background: var(--color-danger-soft); color: var(--color-danger-text); }
 
 .count-badge {

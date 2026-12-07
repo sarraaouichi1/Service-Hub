@@ -33,8 +33,11 @@ export function DashboardView() {
   const projects = useProjects();
   const { can } = useAuth();
 
+  // As in All Projects: live ones open as their installation, the rest on their own page.
   const openProject = (p: Project) =>
-    navigate({ to: "/onboarding/wizard/$step", params: { step: String(p.step) }, search: { project: p.id } });
+    p.status === "onboarded" && p.installationId
+      ? navigate({ to: "/onboarding/installations/$id", params: { id: String(p.installationId) } })
+      : navigate({ to: "/onboarding/projects/$id", params: { id: String(p.id) } });
 
   const startNewOnboarding = requestNewOnboarding;
 
@@ -114,9 +117,29 @@ export function DashboardView() {
       <AsyncSection query={projects} label="projects">
         {(list) => {
           const displayProjects = filterAndSortProjects(list);
+          // The submitter's to-do: requests sent back to them.
+          const toFix = list.filter((p) => p.mine && p.status === "changes-requested");
 
           return (
             <>
+              {toFix.length > 0 && (
+                <div className="resume-banner to-fix" role="status">
+                  <div className="icon-tile sm"><Icon name="refresh" size={18} /></div>
+                  <div className="resume-banner-text">
+                    <div className="resume-banner-title">
+                      {toFix.length === 1 ? "A request of yours needs changes" : `${toFix.length} of your requests need changes`}
+                    </div>
+                    <div>{toFix.map((p) => p.name).join(", ")} — S&amp;B sent {toFix.length === 1 ? "it" : "them"} back with a note.</div>
+                  </div>
+                  <div className="resume-banner-actions">
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => toFix.length === 1
+                      ? openProject(toFix[0]!)
+                      : navigate({ to: "/onboarding/projects", search: { status: "changes-requested", q: undefined } })}>
+                      {toFix.length === 1 ? "Open it" : "See them"} <Icon name="arrowRight" size={14} />
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="stat-grid">
                 <div
                   {...clickable(() => navigate({ to: "/onboarding/projects", search: { status: "all", q: undefined } }))}

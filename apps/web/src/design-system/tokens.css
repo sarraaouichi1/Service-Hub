@@ -147,6 +147,15 @@
   --status-approved-soft: var(--sb-green-50);
   --status-onboarded: var(--sb-plum-500);
   --status-onboarded-soft: var(--sb-plum-50);
+  /* Off the main path: back with the submitter, turned down, taken back */
+  --status-changes: var(--sb-amber-500);
+  --status-changes-text: var(--sb-amber-700);
+  --status-changes-soft: var(--sb-amber-50);
+  --status-rejected: var(--sb-red-500);
+  --status-rejected-text: var(--sb-red-700);
+  --status-rejected-soft: var(--sb-red-50);
+  --status-withdrawn: var(--sb-grey-500);
+  --status-withdrawn-soft: var(--sb-grey-100);
 
   /* Typography — Open Sans, as on scheidt-bachmann.de */
   --font-sans: 'Open Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;

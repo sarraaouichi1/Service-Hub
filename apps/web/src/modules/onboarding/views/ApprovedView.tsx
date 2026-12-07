@@ -23,8 +23,12 @@ export function ApprovedView() {
     onError: (error) => setFailure(error.message),
   });
 
+  // Onboarded ones open as their installation; the rest on the request's page,
+  // where DevOps can also send one back.
   const openProject = (p: Project) =>
-    navigate({ to: "/onboarding/wizard/$step", params: { step: String(p.step) }, search: { project: p.id } });
+    p.status === "onboarded" && p.installationId
+      ? navigate({ to: "/onboarding/installations/$id", params: { id: String(p.installationId) } })
+      : navigate({ to: "/onboarding/projects/$id", params: { id: String(p.id) } });
 
   if (!canDeploy && !user?.roles?.includes("Admin")) {
     return (
@@ -93,14 +97,14 @@ export function ApprovedView() {
                 </div>
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                   <button className="btn btn-secondary" style={{ fontSize: 12 }} onClick={() => openProject(p)}>
-                    <Icon name="eye" size={13} /> View Specs
+                    <Icon name="eye" size={13} /> {isApproved ? "Open request" : "Open installation"}
                   </button>
                   {isApproved && (
                     <button
                       className="btn btn-primary"
                       style={{ fontSize: 12, background: "var(--green)", borderColor: "var(--green)" }}
                       disabled={advance.isPending}
-                      onClick={() => advance.mutate({ id: p.id, patch: { status: "onboarded" } })}>
+                      onClick={() => advance.mutate({ id: p.id, patch: { status: "onboarded", version: p.version } })}>
                       <Icon name="check" size={13} /> {advance.isPending ? "Deploying…" : "Complete Deployment"}
                     </button>
                   )}

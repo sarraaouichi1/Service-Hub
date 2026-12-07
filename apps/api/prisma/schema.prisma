@@ -117,6 +117,13 @@ model Project {
   /// Set for a change request at creation, for an onboarding once it is applied.
   installationId Int?
   installation   Installation? @relation(fields: [installationId], references: [id], onDelete: SetNull)
+  /// Bumped by every write; a write naming an older version is refused (409).
+  version   Int      @default(1)
+  /// The client's key for one submission, so a double click creates one request.
+  submissionKey String? @unique
+  /// While changes are requested: the step it goes back to on resubmit.
+  sentBackFrom String @default("")
+  events    ProjectEvent[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -124,6 +131,26 @@ model Project {
   @@index([createdById])
   @@index([customerId])
   @@index([installationId])
+}
+
+/// A request's history: each step it took, and the comments on it.
+model ProjectEvent {
+  id         Int      @id @default(autoincrement())
+  projectId  Int
+  project    Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// submitted, confirmed, deployed, sent-back, resubmitted, rejected, reopened, withdrawn, comment, updated
+  kind       String
+  actorId    String?
+  /// Kept as written: the history still reads right after an account is renamed or removed.
+  actorName  String
+  fromStatus String?
+  toStatus   String?
+  message    String   @default("")
+  /// For a send-back: the parts of the request to look at again.
+  sections   String[] @default([])
+  createdAt  DateTime @default(now())
+
+  @@index([projectId, createdAt])
 }
 
 /// An operator company — the customer S&B onboards. Several sites

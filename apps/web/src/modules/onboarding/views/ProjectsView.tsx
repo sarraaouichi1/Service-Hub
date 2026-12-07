@@ -24,8 +24,11 @@ const PROJECT_FILTERS: { value: ProjectStatus | "all"; label: string }[] = [
   { value: "progress", label: "In Progress" },
   { value: "review", label: "Pending Review" },
   { value: "sales-approval", label: "Delivery Check" },
+  { value: "changes-requested", label: "Changes requested" },
   { value: "approved", label: "Ready for deployment" },
   { value: "onboarded", label: "Onboarded" },
+  { value: "rejected", label: "Rejected" },
+  { value: "withdrawn", label: "Withdrawn" },
 ];
 
 const FILTERS: { key: ProjectFilterKey; label: string }[] = [
@@ -71,10 +74,13 @@ export function ProjectsView() {
     statusLabel: (s) => STATUS_MAP[s as ProjectStatus]?.label ?? s,
   }), [productById, psps.data]);
 
-  // A submitted project opens on its configuration: everything it was
-  // submitted with, on one page, ready to copy.
+  // An onboarded request lives on as its installation, so that is where it
+  // opens: what the customer has now, and where to ask for a change. Every
+  // other request opens on its own page — where it stands and what's next.
   const openProject = (p: Project) =>
-    navigate({ to: "/onboarding/projects/$id/configuration", params: { id: String(p.id) } });
+    p.status === "onboarded" && p.installationId
+      ? navigate({ to: "/onboarding/installations/$id", params: { id: String(p.installationId) } })
+      : navigate({ to: "/onboarding/projects/$id", params: { id: String(p.id) } });
 
   const all = useMemo(() => projects.data ?? [], [projects.data]);
   const needle = (q ?? "").trim().toLowerCase();

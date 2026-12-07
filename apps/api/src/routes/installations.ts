@@ -1,19 +1,20 @@
 import type { FastifyInstance } from "fastify";
 import type { Prisma } from "@prisma/client";
 import {
-  createOnboardingSchemas, describeChanges, needsPaymentProvider, normalizeDraft, parseProducts, splitConfiguration,
+  OPEN_STATUSES, createOnboardingSchemas, describeChanges, normalizeDraft, splitConfiguration,
   type AuthUser, type OnboardingForm,
 } from "@service-hub/shared";
 import { prisma } from "../db.js";
 import { requirePermission } from "../rbac/guard.js";
 import { PRODUCTS } from "../data/reference.js";
 import { installationForm, installationScope, loadInstallation, type InstallationGraph } from "../data/installations.js";
-import { mergeSecrets } from "../data/secrets.js";
+import { dropUnusedPsp, mergeSecrets } from "../data/secrets.js";
 import { loadRuleOverrides } from "../data/ruleOverrides.js";
 import { announce } from "../notify/workflow.js";
+import { recordEvent } from "../data/projectEvents.js";
 
 /** Statuses a change request is still open in: a second one would race it. */
-const OPEN = ["draft", "progress", "review", "sales-approval", "approved"];
+const OPEN = [...OPEN_STATUSES];
 
 const productName = (id: string) => PRODUCTS.find((p) => p.id === id)?.name ?? id;
 
@@ -150,37 +151,37 @@ export async function installationRoutes(app: FastifyInstance) {
     if (!result.success) {
       return reply.code(422).send({ message: "Check the form — some entries need attention", fieldErrors: schemas.toFormErrors(result.error) });
     }
-    if (!needsPaymentProvider(parseProducts(proposed.product))) {
-      for (const key of Object.keys(proposed) as (keyof OnboardingForm)[]) {
-        if (["psp", "pspMid", "pspTid", "pspKey", "pspSecret", "pspConfig"].includes(key) || String(key).startsWith("pm_")) delete proposed[key];
-      }
-    }
+    dropUnusedPsp(proposed);
 
     const change = describeChanges(current, proposed, productName);
     if (change.lines.length === 0) {
       return reply.code(422).send({ message: "Nothing has changed yet — edit what should be different, then submit" });
     }
 
-    const project = await prisma.project.create({
-      data: {
-        kind: "change",
-        name: `${inst.name} — change`,
-        partner: inst.customer.partner || user.partner || inst.customer.name,
-        pm: user.name,
-        step: 6,
-        total: 6,
-        status: change.commercial ? "sales-approval" : "approved",
-        requiresSalesOrder: change.addsProducts.length > 0,
-        psp: proposed.psp ?? "",
-        country: splitConfiguration(proposed).installation.country,
-        product: proposed.product ?? inst.products.map((p) => p.product).join(","),
-        salesOrderNumber: (proposed.salesOrderNumber ?? "").trim(),
-        data: proposed as unknown as Prisma.InputJsonObject,
-        changeSummary: change.lines,
-        createdById: user.id,
-        customerId: inst.customerId,
-        installationId: inst.id,
-      },
+    const project = await prisma.$transaction(async (tx) => {
+      const created = await tx.project.create({
+        data: {
+          kind: "change",
+          name: `${inst.name} — change`,
+          partner: inst.customer.partner || user.partner || inst.customer.name,
+          pm: user.name,
+          step: 6,
+          total: 6,
+          status: change.commercial ? "sales-approval" : "approved",
+          requiresSalesOrder: change.addsProducts.length > 0,
+          psp: proposed.psp ?? "",
+          country: splitConfiguration(proposed).installation.country,
+          product: proposed.product ?? inst.products.map((p) => p.product).join(","),
+          salesOrderNumber: (proposed.salesOrderNumber ?? "").trim(),
+          data: proposed as unknown as Prisma.InputJsonObject,
+          changeSummary: change.lines,
+          createdById: user.id,
+          customerId: inst.customerId,
+          installationId: inst.id,
+        },
+      });
+      await recordEvent(tx, { projectId: created.id, kind: "submitted", actor: { id: user.id, name: user.name }, toStatus: created.status });
+      return created;
     });
     announce(change.commercial ? "delivery-check" : "ready-for-deployment", project, user.id);
     return reply.code(201).send({

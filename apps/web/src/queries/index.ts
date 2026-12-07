@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import {
   useMutation, useQuery, useQueryClient, type UseMutationOptions,
 } from "@tanstack/react-query";
@@ -27,6 +27,7 @@ export const keys = {
   projects: ["projects"] as const,
   project: (id: number) => ["projects", id] as const,
   projectConfiguration: (id: number) => ["projects", id, "configuration"] as const,
+  projectEvents: (id: number) => ["projects", id, "events"] as const,
   projectsView: ["me", "projects-view"] as const,
   accountManagers: ["account-managers"] as const,
   messagingStatus: ["messaging", "status"] as const,
@@ -61,6 +62,9 @@ export const useProject = (id: number | undefined) =>
     queryFn: () => api.getProject(id!),
     enabled: typeof id === "number" && !isNaN(id),
   });
+/** The request's history and comments; polled so a reply shows up without a reload. */
+export const useProjectEvents = (id: number) =>
+  useQuery({ queryKey: keys.projectEvents(id), queryFn: () => api.listProjectEvents(id), enabled: !isNaN(id), refetchInterval: 20_000 });
 export const useProjectConfiguration = (id: number) =>
   useQuery({ queryKey: keys.projectConfiguration(id), queryFn: () => api.getProjectConfiguration(id), enabled: !isNaN(id) });
 /** Fetched once per visit; the table is the only writer, and it writes through the cache. */
@@ -163,7 +167,7 @@ function useInvalidating<TData, TVars>(
 
 // Completing deployment writes the installation, so its pages refresh too.
 export const useUpdateProject = (options?: UseMutationOptions<Project, Error, { id: number; patch: Partial<Project> }>) =>
-  useInvalidating(({ id, patch }) => api.updateProject(id, patch), [keys.projects, ["installations"]], options);
+  useInvalidating(({ id, patch }) => api.updateProject(id, patch), [keys.projects, keys.notifications, ["installations"]], options);
 
 /**
  * Saving a view writes the cache directly rather than refetching: the table
@@ -252,5 +256,33 @@ export const useSaveDraft = (options?: UseMutationOptions<unknown, Error, Onboar
 export const useDiscardDraft = (options?: UseMutationOptions<void, Error, void>) =>
   useInvalidating(() => api.discardDraft(), [keys.draft], options);
 
-export const useSubmitDraft = (options?: UseMutationOptions<Project, Error, OnboardingForm>) =>
-  useInvalidating(api.submitDraft, [keys.projects, keys.draft], options);
+/** A fresh name for one submission attempt. */
+const submissionKey = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+
+/**
+ * Every attempt to submit the same form carries the same key, so a double
+ * click or a retry after a lost answer gets back the one request the server
+ * made. A successful submission starts a new key for the next form.
+ */
+export const useSubmitDraft = (options?: UseMutationOptions<Project, Error, OnboardingForm>) => {
+  const key = useRef(submissionKey());
+  return useInvalidating((draft: OnboardingForm) => api.submitDraft(draft, key.current), [keys.projects, keys.draft], {
+    ...options,
+    onSuccess: (...args) => {
+      key.current = submissionKey();
+      options?.onSuccess?.(...args);
+    },
+  });
+};
+
+// Every lifecycle step changes the request, its history and someone's notifications.
+const LIFECYCLE_KEYS = [keys.projects, keys.notifications, ["installations"]] as const;
+export const useProjectAction = (options?: UseMutationOptions<Project, Error, api.ProjectActionInput>) =>
+  useInvalidating(api.projectAction, LIFECYCLE_KEYS, options);
+export const useResubmitProject = (options?: UseMutationOptions<Project, Error, { id: number; configuration: OnboardingForm; message?: string; version?: number }>) =>
+  useInvalidating(api.resubmitProject, LIFECYCLE_KEYS, options);
+export const useAddProjectComment = (options?: UseMutationOptions<unknown, Error, { id: number; message: string }>) =>
+  useInvalidating(api.addProjectComment, [keys.projects], options);

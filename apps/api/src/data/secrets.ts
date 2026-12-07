@@ -1,4 +1,4 @@
-import { PSP_DEFINITIONS } from "@service-hub/shared";
+import { PSP_DEFINITIONS, needsPaymentProvider, parseProducts } from "@service-hub/shared";
 import type { OnboardingForm } from "@service-hub/shared";
 
 /**
@@ -90,4 +90,16 @@ export function mergeSecrets(incoming: OnboardingForm, stored: OnboardingForm): 
     merged.pspConfig = { methods: incoming.pspConfig.methods ?? stored.pspConfig?.methods ?? [], fields };
   }
   return merged;
+}
+
+/**
+ * A product without payments has no business carrying a PSP: values left over
+ * from an earlier product choice would otherwise ride along unseen. Changes
+ * the form in place.
+ */
+export function dropUnusedPsp(form: OnboardingForm): void {
+  if (needsPaymentProvider(parseProducts(form.product))) return;
+  for (const key of Object.keys(form) as (keyof OnboardingForm)[]) {
+    if (["psp", "pspMid", "pspTid", "pspKey", "pspSecret", "pspConfig"].includes(key) || String(key).startsWith("pm_")) delete form[key];
+  }
 }

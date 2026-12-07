@@ -118,6 +118,9 @@ const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok 
   // ── Per-field copy buttons on the configuration page ─────────────────
   await page.goto(`${BASE}/onboarding/projects`);
   await page.click("text=Quick Operator Ltd");
+  // A row opens the request's page; its full configuration is one link away.
+  await page.waitForSelector(".request-page .request-summary");
+  await page.click('a:has-text("Full configuration")');
   await page.waitForSelector(".config-view");
   check("Copy JSON and Copy configuration are still at the top", await page.isVisible('.config-toolbar button:has-text("Copy JSON")') && await page.isVisible('.config-toolbar button:has-text("Copy configuration")'));
   const buttons = await page.locator(".copy-cell").count();

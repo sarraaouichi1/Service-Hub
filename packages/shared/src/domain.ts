@@ -5,7 +5,8 @@
 // component props — stays in the web app.
 
 export type ProjectStatus =
-  | "draft" | "progress" | "review" | "approved" | "sales-approval" | "onboarded";
+  | "draft" | "progress" | "review" | "approved" | "sales-approval" | "onboarded"
+  | "changes-requested" | "rejected" | "withdrawn";
 
 export type ProductId =
   | "smart-web-pay"
@@ -44,7 +45,41 @@ export interface Project {
   accountManager?: string;
   /** True when the signed-in person submitted it. Set by the API. */
   mine?: boolean;
+  /** "onboarding" for a new installation, "change" for a change to a live one. */
+  kind?: "onboarding" | "change";
+  /** The installation it created or changes, once there is one. */
+  installationId?: number | null;
+  /** For a change request: what it changes, one line each. */
+  changeSummary?: string[];
+  /** False for a change that adds no product: it is released without a sales order. */
+  requiresSalesOrder?: boolean;
+  /**
+   * Bumped by every write. A write that names an older version is refused, so
+   * two people working on one request can't silently overwrite each other.
+   */
+  version?: number;
+  /** While changes are requested: the step it returns to when resubmitted. */
+  sentBackFrom?: string;
 }
+
+/** One entry in a request's history: a step it took, or a comment on it. */
+export interface ProjectEvent {
+  id: number;
+  kind: ProjectEventKind;
+  actorName: string;
+  fromStatus: string | null;
+  toStatus: string | null;
+  message: string;
+  /** For a send-back: which parts of the request to look at again. */
+  sections: string[];
+  createdAt: string;
+  /** True when the signed-in person wrote it. Set by the API. */
+  mine?: boolean;
+}
+
+export type ProjectEventKind =
+  | "submitted" | "confirmed" | "deployed" | "sent-back" | "resubmitted"
+  | "rejected" | "reopened" | "withdrawn" | "comment" | "updated";
 
 export interface Psp { id: string; name: string; tag: string }
 

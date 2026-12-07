@@ -31,6 +31,11 @@ export const PERMISSIONS = [
   "project:approve",
   "payment:confirm",
   "project:deploy",
+  // Turning a request down, and taking it back up again. A commercial decision.
+  "project:reject",
+  // Acting on any request whatever its step or whoever submitted it: sending
+  // it back from any step, withdrawing or resubmitting it on someone's behalf.
+  "project:override",
   "patch:read",
   "patch:schedule",
   "template:read",
@@ -65,7 +70,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
     "template:read", "rule:read", "account-manager:read", "installation:read", "installation:change",
   ],
   // Sales sees installations to confirm what a change request adds, but doesn't request changes.
-  Sales: ["project:read", "project:read-any", "payment:confirm", "account-manager:read", "installation:read"],
+  Sales: ["project:read", "project:read-any", "payment:confirm", "project:reject", "account-manager:read", "installation:read"],
   Reviewer: ["project:read", "project:read-any", "project:review", "project:approve", "rule:read", "audit:read"],
   // DevOps also opens onboarding requests itself, on the one-page form.
   DevOps: [

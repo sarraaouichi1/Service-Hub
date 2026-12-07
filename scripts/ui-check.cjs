@@ -200,6 +200,11 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
   await page.waitForSelector("text=Central Garage Ltd");
   check("the draft row is gone after submitting", (await page.locator(".draft-row").count()) === 0);
   await page.click("text=Central Garage Ltd");
+  // A row opens the request's page; its full configuration is one link away.
+  await page.waitForURL(/\/onboarding\/projects\/\d+$/);
+  await page.waitForSelector(".request-page .request-summary");
+  check("a submitted project opens on its own page", (await page.locator(".request-title-row .badge").first().innerText()) === "Delivery Check");
+  await page.click('a:has-text("Full configuration")');
   await page.waitForURL(/configuration/);
   await page.waitForSelector(".config-view");
   await page.click('button:has-text("Copy configuration")');

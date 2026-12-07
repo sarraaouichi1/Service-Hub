@@ -15,6 +15,9 @@ export const STATUS_MAP: Record<ProjectStatus, StatusMeta> = {
   approved: { label: "Ready for deployment", cls: "badge-approved" },
   "sales-approval": { label: "Delivery Check", cls: "badge-sales" },
   onboarded: { label: "Onboarded", cls: "badge-onboarded" },
+  "changes-requested": { label: "Changes requested", cls: "badge-changes" },
+  rejected: { label: "Rejected", cls: "badge-rejected" },
+  withdrawn: { label: "Withdrawn", cls: "badge-withdrawn" },
 };
 
 /** Progress-bar and stat colour for a project status, shared by every view that draws one. */
@@ -25,6 +28,9 @@ export const STATUS_COLOR: Record<ProjectStatus, string> = {
   approved: "var(--status-approved)",
   "sales-approval": "var(--status-sales)",
   onboarded: "var(--status-onboarded)",
+  "changes-requested": "var(--status-changes)",
+  rejected: "var(--status-rejected)",
+  withdrawn: "var(--status-withdrawn)",
 };
 
 /** Completion percentage for a project's onboarding. */

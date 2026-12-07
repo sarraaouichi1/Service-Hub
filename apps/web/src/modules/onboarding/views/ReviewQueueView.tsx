@@ -1,12 +1,11 @@
-import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { STATUS_MAP } from "../../../data/display";
 import { Icon } from "../../../components/Icon";
 import { Can } from "../../auth/Can";
 import { AsyncSection } from "../../../components/AsyncSection";
-import { useFieldRules, useProjects, useUpdateProject } from "../../../queries";
+import { useProjects } from "../../../queries";
 import { useAuth } from "../../auth/useAuth";
-import { ApiError } from "../../../api";
+import { ConfirmDelivery } from "../requests/ConfirmDelivery";
 import type { Project } from "@service-hub/shared";
 
 export function ReviewQueueView() {
@@ -22,8 +21,7 @@ export function ReviewQueueView() {
     ...inStatus("review"),
   ];
 
-  const openProject = (id: number, step: number) =>
-    navigate({ to: "/onboarding/wizard/$step", params: { step: String(step) }, search: { project: id } });
+  const openProject = (id: number) => navigate({ to: "/onboarding/projects/$id", params: { id: String(id) } });
 
   if (!canConfirm && !user?.roles?.includes("Admin")) {
     return (
@@ -69,7 +67,7 @@ export function ReviewQueueView() {
       </div>
 
       {awaitingProjects.map(p => (
-        <PendingDeliveryCard key={p.id} project={p} onOpen={() => openProject(p.id, p.step)} />
+        <PendingDeliveryCard key={p.id} project={p} onOpen={() => openProject(p.id)} />
       ))}
 
       <AsyncSection query={projects} label="sales confirmation queue">
@@ -91,28 +89,10 @@ export function ReviewQueueView() {
 }
 
 /**
- * One request waiting for Sales. The sales order number is entered (or the one
- * given in the Delivery Check confirmed) here, and releasing the request needs
- * it: the server refuses without one, so the button waits for it too.
+ * One request waiting for Sales: release it here, or open it to send it back,
+ * reject it or ask a question first.
  */
 function PendingDeliveryCard({ project: p, onOpen }: { project: Project; onOpen: () => void }) {
-  const rules = useFieldRules("salesOrderNumber");
-  const [son, setSon] = useState(p.salesOrderNumber ?? "");
-  const [touched, setTouched] = useState(false);
-  const [serverError, setServerError] = useState<{ field?: string; general?: string } | null>(null);
-  const advance = useUpdateProject({
-    onError: (error) => {
-      const field = error instanceof ApiError ? error.fieldErrors?.salesOrderNumber : undefined;
-      setServerError(field ? { field } : { general: error.message });
-    },
-  });
-
-  const trimmed = son.trim();
-  const ruleError = trimmed ? rules.find((rule) => !rule.check!(trimmed))?.message : undefined;
-  const fieldError = serverError?.field ?? (touched ? ruleError ?? (trimmed ? undefined : "Enter the sales order number to release this request") : undefined);
-  const ready = trimmed !== "" && !ruleError;
-  const inputId = `son-${p.id}`;
-
   return (
     <div className="project-card delivery-card" style={{ marginBottom: 12, cursor: "default", borderLeft: "4px solid var(--status-sales)" }}>
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -121,6 +101,7 @@ function PendingDeliveryCard({ project: p, onOpen }: { project: Project; onOpen:
           <span className={`badge ${STATUS_MAP[p.status]?.cls || "badge-sales"}`}>
             {p.status === "sales-approval" ? "Awaiting Sales Confirmation" : STATUS_MAP[p.status]?.label}
           </span>
+          {p.kind === "change" && <span className="badge badge-outline">Change request</span>}
           <span style={{ fontSize: 11, color: "var(--gray-500)", background: "var(--gray-100)", padding: "2px 8px", borderRadius: 4 }}>
             Product: {p.product}
           </span>
@@ -133,36 +114,12 @@ function PendingDeliveryCard({ project: p, onOpen }: { project: Project; onOpen:
         </div>
       </div>
       <div className="delivery-card-actions">
-        <Can permission="payment:confirm" fallback={null}>
-          <div className="son-field">
-            <label htmlFor={inputId} className="son-label">Sales order number <span className="required">*</span></label>
-            <input id={inputId} className={`form-input mono${fieldError ? " error" : ""}`} value={son}
-              placeholder="e.g. 4500123456" autoComplete="off" aria-invalid={Boolean(fieldError)}
-              onChange={(e) => { setSon(e.target.value); setServerError(null); }}
-              onBlur={() => setTouched(true)} />
-            {fieldError
-              ? <span className="error-msg" role="alert">⚠ {fieldError}</span>
-              : <span className="form-hint">{p.salesOrderNumber ? "Given in the Delivery Check — confirm or correct it" : "Required before deployment"}</span>}
-          </div>
+        <Can permission="payment:confirm" fallback={<span style={{ fontSize: 11, color: "var(--gray-400)" }}>Sales role required</span>}>
+          <ConfirmDelivery key={p.version} project={p} />
         </Can>
-        <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-          <button className="btn btn-secondary" style={{ fontSize: 12 }} onClick={onOpen}>
-            <Icon name="eye" size={13} /> View Details
-          </button>
-          <Can
-            permission="payment:confirm"
-            fallback={<span style={{ fontSize: 11, color: "var(--gray-400)" }}>Sales role required</span>}>
-            <button
-              className="btn btn-primary"
-              style={{ fontSize: 12, background: "var(--sb-plum-500, #C0185A)", borderColor: "var(--sb-plum-500, #C0185A)" }}
-              disabled={advance.isPending || !ready}
-              title={ready ? undefined : "Enter the sales order number first"}
-              onClick={() => advance.mutate({ id: p.id, patch: { salesOrderNumber: trimmed, status: "approved" } })}>
-              <Icon name="check" size={13} /> {advance.isPending ? "Confirming…" : "Confirm Delivery & Pass to DevOps"}
-            </button>
-          </Can>
-        </div>
-        {serverError?.general && <div className="error-msg" role="alert">⚠ {serverError.general}</div>}
+        <button className="btn btn-secondary" style={{ fontSize: 12 }} onClick={onOpen}>
+          <Icon name="eye" size={13} /> Open request — send back or reject
+        </button>
       </div>
     </div>
   );

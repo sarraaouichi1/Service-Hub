@@ -1,57 +1,24 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { blockingRulesFor, can, createOnboardingSchemas, needsPaymentProvider, normalizeDraft, parseProducts } from "@service-hub/shared";
-import type { AuthUser, OnboardingForm } from "@service-hub/shared";
+import { blockingRulesFor, can, createOnboardingSchemas, normalizeDraft } from "@service-hub/shared";
+import type { OnboardingForm } from "@service-hub/shared";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { requireAnyPermission, requirePermission, requireSignedIn } from "../rbac/guard.js";
 import { announce } from "../notify/workflow.js";
-import { mergeSecrets, withoutSecrets } from "../data/secrets.js";
+import { dropUnusedPsp, mergeSecrets, withoutSecrets } from "../data/secrets.js";
 import { loadRuleOverrides } from "../data/ruleOverrides.js";
 import { applyProject, findOrCreateCustomer } from "../data/installations.js";
+import { StaleVersionError, recordEvent, writeProject } from "../data/projectEvents.js";
+import { accountManagerNames, canSeeProject, toPublicProject } from "../data/projectAccess.js";
 
+/**
+ * Statuses a PATCH may name. Sending back, rejecting, withdrawing and the rest
+ * go through their own endpoints (routes/lifecycle.ts), which record why.
+ */
 const STATUSES = ["draft", "progress", "review", "approved", "sales-approval", "onboarded"] as const;
 
-
-/**
- * A project as list and detail endpoints return it. The stored configuration
- * carries credentials, so it never leaves through these — only through the
- * configuration endpoint, which strips them. `mine` says whether the caller
- * submitted it.
- */
-/** Partner → Account Manager name, for the projects table. */
-async function accountManagerNames(): Promise<Map<string, string>> {
-  return new Map((await prisma.accountManager.findMany()).map((am) => [am.partner, am.name]));
-}
-
-function toPublicProject<T extends { data?: unknown; createdById: string | null; partner: string }>(
-  project: T, user: AuthUser, managers?: Map<string, string>,
-) {
-  const { data: configuration, createdById, ...rest } = project;
-  // The contract date is the one configuration value the projects table shows.
-  // It is no credential, and it is read here rather than copied into a column
-  // so it can't drift from what was submitted.
-  const contractDate = (configuration as { contractDate?: unknown } | null | undefined)?.contractDate;
-  return {
-    ...rest,
-    contractValidUntil: typeof contractDate === "string" ? contractDate : "",
-    accountManager: managers?.get(project.partner) ?? "",
-    mine: createdById === user.id,
-  };
-}
-
-
 const SALES_ORDER_REQUIRED = "Enter the sales order number before releasing the project for deployment";
-
-/**
- * Whether this person may see a given project's details. S&B roles hold
- * project:read-any; partners and customers see the projects they submitted.
- */
-function canSeeProject(user: AuthUser, project: { createdById: string | null; customerId?: number | null }) {
-  return can(user.permissions, "project:read-any") || project.createdById === user.id ||
-    // A colleague's request for the same customer company.
-    (user.customerId != null && project.customerId === user.customerId);
-}
 
 /**
  * Status moves and the one permission each needs. A status change not listed
@@ -71,6 +38,8 @@ const updateProjectSchema = z.object({
   step: z.number().int().min(0).optional(),
   status: z.enum(STATUSES).optional(),
   salesOrderNumber: z.string().max(60).optional(),
+  /** The version the caller was looking at; see writeProject. */
+  version: z.number().int().positive().optional(),
 });
 
 function fieldErrorsFrom(issues: z.ZodError["issues"]) {
@@ -139,7 +108,8 @@ export async function projectRoutes(app: FastifyInstance) {
     { preHandler: requirePermission("project:read") },
     async (request, reply) => {
       const project = await prisma.project.findUnique({ where: { id: Number(request.params.id) } });
-      if (!project) return reply.code(404).send({ message: "No such project" });
+      // 404 rather than 403 for someone else's request, so ids can't be probed.
+      if (!project || !canSeeProject(request.authUser!, project)) return reply.code(404).send({ message: "No such project" });
       return { project: toPublicProject(project, request.authUser!, await accountManagerNames()) };
     },
   );
@@ -182,7 +152,7 @@ export async function projectRoutes(app: FastifyInstance) {
 
       const user = request.authUser!;
       const isAdmin = user.roles?.includes("Admin");
-      const { status, salesOrderNumber, ...details } = parsed.data;
+      const { status, salesOrderNumber, version, ...details } = parsed.data;
 
       if (!isAdmin) {
         if (!canSeeProject(user, existing)) {
@@ -226,19 +196,40 @@ export async function projectRoutes(app: FastifyInstance) {
         return reply.code(422).send({ message: SALES_ORDER_REQUIRED, fieldErrors: { salesOrderNumber: SALES_ORDER_REQUIRED } });
       }
 
-      const data: Prisma.ProjectUpdateInput = { ...details };
+      const data: Prisma.ProjectUpdateManyMutationInput = { ...details };
       if (status !== undefined) data.status = status;
       if (son !== existing.salesOrderNumber) data.salesOrderNumber = son;
       if (status === "onboarded" && existing.status !== "onboarded") data.onboardedAt = new Date();
 
+      const moved = status !== undefined && status !== existing.status;
+      const sonNote = son !== existing.salesOrderNumber ? (son ? `Sales order number ${son}` : "Sales order number cleared") : "";
+
       // Completing deployment writes the request to its installation in the
       // same transaction: the project never says onboarded while the
-      // installation doesn't show it, or the other way round.
-      const updated = await prisma.$transaction(async (tx) => {
-        const row = await tx.project.update({ where: { id }, data });
-        if (row.status === "onboarded" && existing.status !== "onboarded") await applyProject(tx, row, user.id);
-        return tx.project.findUniqueOrThrow({ where: { id } });
-      });
+      // installation doesn't show it, or the other way round. The history
+      // entry is written with it, for the same reason.
+      let updated;
+      try {
+        updated = await prisma.$transaction(async (tx) => {
+          await writeProject(tx, id, version, data);
+          const row = await tx.project.findUniqueOrThrow({ where: { id } });
+          if (row.status === "onboarded" && existing.status !== "onboarded") await applyProject(tx, row, user.id);
+          if (moved || sonNote) {
+            await recordEvent(tx, {
+              projectId: id,
+              kind: !moved ? "updated" : status === "onboarded" ? "deployed" : status === "approved" ? "confirmed" : "updated",
+              actor: { id: user.id, name: user.name },
+              fromStatus: moved ? existing.status : null,
+              toStatus: moved ? status : null,
+              message: sonNote,
+            });
+          }
+          return tx.project.findUniqueOrThrow({ where: { id } });
+        });
+      } catch (error) {
+        if (error instanceof StaleVersionError) return reply.code(409).send({ message: error.message });
+        throw error;
+      }
       if (updated.status !== existing.status) {
         if (updated.status === "approved") announce("ready-for-deployment", updated, user.id);
         if (updated.status === "onboarded") announce("onboarded", updated, user.id);
@@ -257,6 +248,19 @@ export async function projectRoutes(app: FastifyInstance) {
    * renders — so a server rejection and a client-side error share one slot.
    */
   app.post("/projects/submit", { preHandler: requirePermission("project:submit") }, async (request, reply) => {
+    // The browser names each submission. A second request with the same key —
+    // a double click, a retry after a dropped connection — gets the request
+    // the first one created instead of a duplicate.
+    const rawKey = request.headers["idempotency-key"];
+    const submissionKey = typeof rawKey === "string" && /^[A-Za-z0-9-]{8,80}$/.test(rawKey) ? rawKey : null;
+    if (submissionKey) {
+      const earlier = await prisma.project.findUnique({ where: { submissionKey } });
+      if (earlier) {
+        if (earlier.createdById !== request.authUser!.id) return reply.code(409).send({ message: "That submission key is already in use" });
+        return reply.code(200).send({ project: toPublicProject(earlier, request.authUser!, await accountManagerNames()) });
+      }
+    }
+
     // Validated against the rules as an administrator has them configured, so
     // switching a rule off on the admin screen actually stops the server
     // enforcing it.
@@ -282,37 +286,49 @@ export async function projectRoutes(app: FastifyInstance) {
       });
     }
 
-    // A product without payments has no business carrying a PSP — values left
-    // over from an earlier product choice would otherwise ride along unseen.
-    if (!needsPaymentProvider(parseProducts(draft.product))) {
-      for (const key of Object.keys(draft) as (keyof OnboardingForm)[]) {
-        if (["psp", "pspMid", "pspTid", "pspKey", "pspSecret", "pspConfig"].includes(key) || String(key).startsWith("pm_")) delete draft[key];
-      }
-    }
+    dropUnusedPsp(draft);
 
     const partner = request.authUser!.partner || (draft.opName ?? "—");
     const customerId = await findOrCreateCustomer(prisma, draft, partner, {
       id: request.authUser!.id, roles: request.authUser!.roles, customerId: request.authUser!.customerId ?? null,
     });
-    const project = await prisma.project.create({
-      data: {
-        name: draft.opName ?? "Untitled onboarding",
-        partner,
-        customerId,
-        pm: request.authUser!.name,
-        step: 6,
-        total: 6,
-        status: "sales-approval",
-        psp: draft.psp ?? "",
-        country: draft.country ?? "",
-        product: draft.product ?? "smart-web-pay",
-        // Known at submission if whoever filled in the Delivery Check had it;
-        // Sales Administration confirms or enters it when releasing the project.
-        salesOrderNumber: (draft.salesOrderNumber ?? "").trim(),
-        data: draft as unknown as Prisma.InputJsonObject,
-        createdById: request.authUser!.id,
-      },
-    });
+    const data: Prisma.ProjectCreateInput = {
+      submissionKey,
+      name: draft.opName ?? "Untitled onboarding",
+      partner,
+      customer: customerId ? { connect: { id: customerId } } : undefined,
+      pm: request.authUser!.name,
+      step: 6,
+      total: 6,
+      status: "sales-approval",
+      psp: draft.psp ?? "",
+      country: draft.country ?? "",
+      product: draft.product ?? "smart-web-pay",
+      // Known at submission if whoever filled in the Delivery Check had it;
+      // Sales Administration confirms or enters it when releasing the project.
+      salesOrderNumber: (draft.salesOrderNumber ?? "").trim(),
+      data: draft as unknown as Prisma.InputJsonObject,
+      createdById: request.authUser!.id,
+    };
+    let project;
+    try {
+      project = await prisma.$transaction(async (tx) => {
+        const created = await tx.project.create({ data });
+        await recordEvent(tx, {
+          projectId: created.id, kind: "submitted", actor: { id: request.authUser!.id, name: request.authUser!.name },
+          toStatus: created.status,
+        });
+        return created;
+      });
+    } catch (error) {
+      // Two clicks that both got past the lookup above: the key is unique, so
+      // the second insert fails and gets the first one's request.
+      if (submissionKey && (error as { code?: string }).code === "P2002") {
+        const earlier = await prisma.project.findUnique({ where: { submissionKey } });
+        if (earlier) return reply.code(200).send({ project: toPublicProject(earlier, request.authUser!, await accountManagerNames()) });
+      }
+      throw error;
+    }
 
     // Clear working draft after submission
     await prisma.onboardingDraft.deleteMany({ where: { userId: request.authUser!.id } });
