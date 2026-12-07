@@ -38,6 +38,8 @@ export const keys = {
   message: (id: number) => ["messaging", "messages", id] as const,
   drafts: ["drafts"] as const,
   draftById: (id: number) => ["drafts", id] as const,
+  attachments: (owner: api.AttachmentOwner) =>
+    ("draftId" in owner ? ["drafts", owner.draftId, "attachments"] : ["projects", owner.projectId, "attachments"]) as readonly unknown[],
   products: ["catalog", "products"] as const,
   psps: ["catalog", "psps"] as const,
   bulletins: ["patch", "bulletins"] as const,
@@ -121,6 +123,8 @@ export const useAuditLog = () => useQuery({ queryKey: keys.auditLog, queryFn: ap
 // Polled, so a workflow notification arrives without a reload.
 export const useNotifications = () => useQuery({ queryKey: keys.notifications, queryFn: api.listNotifications, refetchInterval: 15_000 });
 export const useUsers = () => useQuery({ queryKey: keys.users, queryFn: api.listUsers });
+export const useAttachments = (owner: api.AttachmentOwner | null) =>
+  useQuery({ queryKey: owner ? keys.attachments(owner) : ["attachments", "none"], queryFn: () => api.listAttachments(owner!), enabled: !!owner });
 export const useDrafts = () => useQuery({ queryKey: keys.drafts, queryFn: api.listDrafts });
 export const useDeleteDraft = (options?: UseMutationOptions<void, Error, number>) =>
   useInvalidating(api.deleteDraftById, [keys.drafts], options);
@@ -193,8 +197,8 @@ export const useInstallation = (id: number) => useQuery({ queryKey: keys.install
 export const useInstallationConfiguration = (id: number) =>
   useQuery({ queryKey: keys.installationConfiguration(id), queryFn: () => api.getInstallationConfiguration(id), staleTime: 0, gcTime: 0 });
 // A change request is a project too, so the lists and the installation's own page refresh.
-export const useRequestInstallationChange = (options?: UseMutationOptions<api.ChangeRequestResult, Error, { id: number; configuration: OnboardingForm }>) =>
-  useInvalidating(api.requestInstallationChange, [keys.installations, keys.projects, ["installations"]], options);
+export const useRequestInstallationChange = (options?: UseMutationOptions<api.ChangeRequestResult, Error, { id: number; configuration: OnboardingForm; draftId?: number }>) =>
+  useInvalidating(api.requestInstallationChange, [keys.installations, keys.projects, keys.drafts, ["installations"]], options);
 export const useLinkCustomerUser = (options?: UseMutationOptions<unknown, Error, { customerId: number; email: string }>) =>
   useInvalidating(api.linkCustomerUser, [["installations"]], options);
 export const useUnlinkCustomerUser = (options?: UseMutationOptions<void, Error, { customerId: number; userId: string }>) =>

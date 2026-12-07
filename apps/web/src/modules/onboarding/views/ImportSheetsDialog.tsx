@@ -6,17 +6,11 @@ import { ApiError } from "../../../api";
 import * as api from "../../../api/resources";
 import { keys, useProductLookup } from "../../../queries";
 import { useOnboarding } from "../context/onboardingContext";
+import { base64 } from "../../../lib/fileData";
 
 const MAX_FILES = 3;
 const MAX_BYTES = 5 * 1024 * 1024;
 
-/** A file's bytes as base64, for the JSON request. */
-const base64 = (file: File) => new Promise<string>((resolve, reject) => {
-  const reader = new FileReader();
-  reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ""));
-  reader.onerror = () => reject(new Error(`Couldn't read ${file.name}`));
-  reader.readAsDataURL(file);
-});
 
 /**
  * Filled-in S&B onboarding sheets → a new draft. The sheets are read first and

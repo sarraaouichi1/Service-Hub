@@ -456,12 +456,19 @@ export function blockingRulesFor(
   key: FormTextKey,
   overrides?: RuleOverrides,
 ): RuleDefinition[] {
+  return enforcedRules(overrides, "error").filter((rule) => rule.key === key);
+}
+
+/**
+ * Active rules of one severity, as an administrator has them configured. Rules
+ * without a check (cross-field ones not yet enforceable) are left out: there is
+ * nothing to run.
+ */
+export function enforcedRules(overrides: RuleOverrides | undefined, severity: RuleSeverity): RuleDefinition[] {
   return VALIDATION_RULES.filter((rule) => {
-    if (rule.key !== key || !rule.check) return false;
+    if (!rule.key || !rule.check) return false;
     const override = overrides?.[rule.id];
-    const active = override?.active ?? rule.active;
-    const severity = override?.severity ?? rule.severity;
-    return active && severity === "error";
+    return (override?.active ?? rule.active) && (override?.severity ?? rule.severity) === severity;
   });
 }
 

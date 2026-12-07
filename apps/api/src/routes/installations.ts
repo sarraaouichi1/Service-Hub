@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { Prisma } from "@prisma/client";
 import {
-  OPEN_STATUSES, can, createOnboardingSchemas, describeChanges, normalizeDraft, splitConfiguration,
+  OPEN_STATUSES, can, createOnboardingSchemas, describeChanges, describeWarnings, normalizeDraft, splitConfiguration,
   type AuthUser, type OnboardingForm,
 } from "@service-hub/shared";
 import { prisma } from "../db.js";
@@ -12,6 +12,7 @@ import { dropUnusedPsp, mergeSecrets } from "../data/secrets.js";
 import { loadRuleOverrides } from "../data/ruleOverrides.js";
 import { announce } from "../notify/workflow.js";
 import { recordEvent } from "../data/projectEvents.js";
+import { moveDraftAttachments } from "./attachments.js";
 
 /** Statuses a change request is still open in: a second one would race it. */
 const OPEN = [...OPEN_STATUSES];
@@ -198,6 +199,12 @@ export async function installationRoutes(app: FastifyInstance) {
 
     const current = installationForm(inst, { withSecrets: true }).form;
     const body = (request.body as { configuration?: OnboardingForm } | undefined)?.configuration;
+    // A change made from one of the person's drafts (the duplicate check):
+    // its files come along, and the draft is done with.
+    const rawDraft = (request.body as { draftId?: unknown } | undefined)?.draftId;
+    const fromDraft = typeof rawDraft === "number"
+      ? await prisma.draft.findFirst({ where: { id: rawDraft, userId: user.id }, select: { id: true } })
+      : null;
     if (!body || typeof body !== "object") return reply.code(400).send({ message: "Send the configuration as it should be" });
     const proposed = mergeSecrets(normalizeDraft(body), current);
 
@@ -235,7 +242,14 @@ export async function installationRoutes(app: FastifyInstance) {
           installationId: inst.id,
         },
       });
-      await recordEvent(tx, { projectId: created.id, kind: "submitted", actor: { id: user.id, name: user.name }, toStatus: created.status });
+      await recordEvent(tx, {
+        projectId: created.id, kind: "submitted", actor: { id: user.id, name: user.name }, toStatus: created.status,
+        message: describeWarnings(schemas.draftWarnings(proposed)),
+      });
+      if (fromDraft) {
+        await moveDraftAttachments(tx, fromDraft.id, created.id);
+        await tx.draft.delete({ where: { id: fromDraft.id } });
+      }
       return created;
     });
     announce(change.commercial ? "delivery-check" : "ready-for-deployment", project, user.id);

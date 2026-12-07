@@ -6,6 +6,7 @@ import { REQUEST_SECTIONS, availableActions, describeChanges, normalizeDraft, ty
 import type { OnboardingForm } from "../../../types";
 import { WIZARD_STEPS } from "../../../data/wizardSteps";
 import { Icon } from "../../../components/Icon";
+import { useWarningGate } from "../components/useWarningGate";
 import { AsyncSection } from "../../../components/AsyncSection";
 import { ChangeFormProvider, SimpleFormProvider } from "../../../components/formMode";
 import { ApiError } from "../../../api";
@@ -55,6 +56,7 @@ function ResubmitForm({ project: p, initial, sentBack }: { project: Project; ini
   const navigate = useNavigate();
   const { user, can } = useAuth();
   const schemas = useOnboardingSchemas();
+  const warnings = useWarningGate(schemas);
   const productById = useProductLookup();
   const resolver = useMemo(() => zodResolver(schemas.onboardingDraftSchema) as unknown as Resolver<OnboardingForm>, [schemas]);
   const form = useForm<OnboardingForm>({ resolver, defaultValues: initial, mode: "onTouched" });
@@ -94,6 +96,7 @@ function ResubmitForm({ project: p, initial, sentBack }: { project: Project; ini
       scrollToFirstError();
       return;
     }
+    if (!(await warnings.guard(form.getValues()))) return;
     resubmit.mutate({ id: p.id, configuration: form.getValues(), message: note.trim() || undefined, version: p.version });
   };
 
@@ -109,6 +112,7 @@ function ResubmitForm({ project: p, initial, sentBack }: { project: Project; ini
   return (
     <FormProvider {...form}>
       <div className="fade-in onepage change-form resubmit-form">
+        {warnings.dialog}
         <div className="onepage-intro">
           <div>
             <h2>Correct {p.name}</h2>

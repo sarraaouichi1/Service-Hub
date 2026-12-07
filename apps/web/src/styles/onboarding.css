@@ -840,3 +840,27 @@
 .import-notes { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.55; }
 .import-info { margin-top: var(--space-3); font-size: 13px; }
 .import-info summary { cursor: pointer; font-weight: 600; }
+
+/* ─── Attachments ──────────────────────────────────────────────────────────── */
+.attachments { border: 1px solid var(--color-border); border-radius: 10px; padding: var(--space-4); margin-top: var(--space-5); background: var(--color-surface); }
+.attachments-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-2); }
+.attachments-head .admin-section-title { margin: 0; }
+.attachments-count, .attachments-hint, .attachments-empty { font-size: 12.5px; color: var(--color-text-subtle); }
+.attachments-empty { margin: 0 0 var(--space-2); }
+.attachments-list { list-style: none; margin: 0 0 var(--space-3); padding: 0; }
+.attachment-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--color-border); }
+.attachment-row:first-child { border-top: 0; }
+.attachment-main { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.attachment-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.attachment-meta { font-size: 12px; color: var(--color-text-subtle); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.attachment-badge { font-size: 11px; font-weight: 600; padding: 1px 6px; border-radius: 999px; background: var(--color-danger-soft); color: var(--color-danger-text); }
+.attachments-add { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.attachments-kind-label { font-size: 12.5px; font-weight: 500; }
+.attachments .attachments-add .attachments-kind { width: auto; min-width: 200px; flex: 0 0 auto; }
+.attachments-add .btn { cursor: pointer; }
+.attachments-add .btn.disabled { opacity: .6; pointer-events: none; }
+.activity-note.warning { color: var(--color-warning-text); background: var(--color-warning-soft); border-radius: 6px; padding: 6px 8px; }
+.warnings-list { list-style: none; padding: 0; margin: var(--space-3) 0 var(--space-4); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.warnings-list li { background: var(--color-warning-soft); border-radius: 6px; padding: 8px 10px; }
+.review-warnings { background: var(--color-warning-soft); border: 1px solid var(--color-warning); border-radius: 8px; padding: 12px 16px; margin-bottom: 20px; font-size: 13px; color: var(--color-warning-text); }
+.review-warnings ul { margin: 8px 0 0; padding-left: 32px; line-height: 1.7; }

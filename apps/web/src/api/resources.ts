@@ -2,7 +2,7 @@ import type {
   AppNotification, AuditLogEntry, CountryTemplate, OnboardingForm, PatchBulletin,
   PatchServiceTier, PatchStage, PlatformConfig, ProductDefinition, Project, Psp,
   TemplateDraft, ValidationRule, AuthUser, UserRole, ProjectsView,
-  AccountManager, AccountManagerInput, OutboundMessage, ProjectEvent, LifecycleAction, DraftSummary, ImportNote,
+  AccountManager, AccountManagerInput, OutboundMessage, ProjectEvent, LifecycleAction, DraftSummary, ImportNote, AttachmentInfo,
 } from "@service-hub/shared";
 import { request } from "./http";
 
@@ -65,6 +65,17 @@ export interface DuplicateReport {
 }
 export const checkDuplicates = (opId: string) =>
   request<DuplicateReport>(`/onboarding/duplicates?opId=${encodeURIComponent(opId)}`);
+
+// ─── Files that go with a request ──────────────────────────────────────────
+export type AttachmentOwner = { draftId: number } | { projectId: number };
+const ownerPath = (o: AttachmentOwner) => ("draftId" in o ? `/drafts/${o.draftId}` : `/projects/${o.projectId}`);
+export const listAttachments = (owner: AttachmentOwner) =>
+  request<{ attachments: AttachmentInfo[]; canUpload?: boolean }>(`${ownerPath(owner)}/attachments`);
+export const uploadAttachment = ({ owner, ...body }: { owner: AttachmentOwner; kind: string; name: string; data: string }) =>
+  request<{ attachment: AttachmentInfo }>(`${ownerPath(owner)}/attachments`, { method: "POST", body: JSON.stringify(body) }).then((r) => r.attachment);
+export const deleteAttachment = (id: number) => request<void>(`/attachments/${id}`, { method: "DELETE" });
+/** Same-origin, so the session cookie goes with a plain link. */
+export const attachmentUrl = (id: number) => `/api/attachments/${id}`;
 
 // ─── A request's life after submission ──────────────────────────────────────
 export const listProjectEvents = (id: number) =>
@@ -348,8 +359,9 @@ export const getInstallationConfiguration = (id: number) =>
   request<{ configuration: OnboardingForm; secretsOnFile: string[] }>(`/installations/${id}/configuration`);
 
 export interface ChangeRequestResult { id: number; status: string; changeSummary: string[]; commercial: boolean }
-export const requestInstallationChange = ({ id, configuration }: { id: number; configuration: OnboardingForm }) =>
-  request<{ request: ChangeRequestResult }>(`/installations/${id}/changes`, { method: "POST", body: JSON.stringify({ configuration }) })
+/** `draftId`: the draft this change was made from; its files move to the request and the draft is removed. */
+export const requestInstallationChange = ({ id, configuration, draftId }: { id: number; configuration: OnboardingForm; draftId?: number }) =>
+  request<{ request: ChangeRequestResult }>(`/installations/${id}/changes`, { method: "POST", body: JSON.stringify({ configuration, draftId }) })
     .then((r) => r.request);
 
 export const linkCustomerUser = ({ customerId, email }: { customerId: number; email: string }) =>

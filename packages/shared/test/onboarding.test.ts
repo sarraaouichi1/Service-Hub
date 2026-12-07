@@ -163,3 +163,22 @@ test("a PSP field registered but never filled in doesn't block submission", () =
   const fields = { storeId: "S1", privateKeyApiPassword: undefined, keyFile: undefined } as unknown as Record<string, string>;
   assert.deepEqual(errorsOf({ ...webPay, psp: "fiserv", pspConfig: { fields, methods: ["visa"] } }), {});
 });
+
+test("warning rules never block, and are reported per cell computer", () => {
+  const schemas = createOnboardingSchemas();
+  const draft = complete({ cellComputers: [cell({ name: "North", port: "9443" }), cell({ key: "k2", name: "South", cellId: "101", port: "8410" })] } as Partial<OnboardingForm>);
+  assert.equal(schemas.isDraftComplete(draft), true, "a port outside the preferred range still submits");
+  assert.deepEqual(schemas.draftWarnings(draft).map((w) => [w.ruleId, w.field]), [[7, "North — Smart Validation Port"]]);
+});
+
+test("an administrator's toggles decide what warns and what blocks", () => {
+  const draft = complete({ cellComputers: [cell({ port: "9443" })] } as Partial<OnboardingForm>);
+  assert.deepEqual(createOnboardingSchemas({ 7: { active: false } }).draftWarnings(draft), [], "switched off: silent");
+  const strict = createOnboardingSchemas({ 7: { severity: "error" } });
+  assert.deepEqual(strict.draftWarnings(draft), [], "raised to an error: no longer a warning…");
+  assert.equal(strict.isDraftComplete(draft), false, "…but blocking");
+  const lenient = createOnboardingSchemas({ 1: { severity: "warning" } });
+  const badIp = complete({ cellComputers: [cell({ ip: "999.1.1.1", port: "8410" })] } as Partial<OnboardingForm>);
+  assert.equal(lenient.isDraftComplete(badIp), true, "an error lowered to a warning stops blocking…");
+  assert.equal(lenient.draftWarnings(badIp).some((w) => w.ruleId === 1), true, "…and is reported instead");
+});

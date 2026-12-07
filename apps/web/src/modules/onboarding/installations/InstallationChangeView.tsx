@@ -7,10 +7,11 @@ import { useQuery } from "@tanstack/react-query";
 import type { OnboardingForm } from "../../../types";
 import { WIZARD_STEPS } from "../../../data/wizardSteps";
 import { Icon } from "../../../components/Icon";
+import { useWarningGate } from "../components/useWarningGate";
 import { AsyncSection } from "../../../components/AsyncSection";
 import { ChangeFormProvider, SimpleFormProvider } from "../../../components/formMode";
 import { ApiError, type ChangeRequestResult } from "../../../api";
-import { keys, useDeleteDraft, useInstallation, useInstallationConfiguration, useOnboardingSchemas, useProductLookup, useRequestInstallationChange } from "../../../queries";
+import { keys, useInstallation, useInstallationConfiguration, useOnboardingSchemas, useProductLookup, useRequestInstallationChange } from "../../../queries";
 import * as api from "../../../api/resources";
 import { useOnboarding } from "../context/onboardingContext";
 import { ProductSelectionStep } from "../steps/ProductSelectionStep";
@@ -75,12 +76,11 @@ interface Carried {
 function ChangeForm({ installationId, name, initial, carried }: { installationId: number; name: string; initial: OnboardingForm; carried: Carried | null }) {
   const { focus } = route.useSearch();
   const schemas = useOnboardingSchemas();
+  const warnings = useWarningGate(schemas);
   const productById = useProductLookup();
   const resolver = useMemo(() => zodResolver(schemas.onboardingDraftSchema) as unknown as Resolver<OnboardingForm>, [schemas]);
   const form = useForm<OnboardingForm>({ resolver, defaultValues: carried?.configuration ?? initial, mode: "onTouched" });
   const { forgetDraft } = useOnboarding();
-  // The draft became this change request.
-  const removeDraft = useDeleteDraft({ onSuccess: (_r, id) => forgetDraft(id) });
   const values = useWatch({ control: form.control }) as OnboardingForm;
   const changes = useMemo(() => describeChanges(initial, values, (p) => productById[p]?.name ?? p), [initial, values, productById]);
   const [failure, setFailure] = useState<string | null>(null);
@@ -89,7 +89,8 @@ function ChangeForm({ installationId, name, initial, carried }: { installationId
   const submit = useRequestInstallationChange({
     onSuccess: (result) => {
       setDone(result);
-      if (carried) removeDraft.mutate(carried.draftId);
+      // The server moved the draft's files to the request and removed the draft.
+      if (carried) forgetDraft(carried.draftId);
       window.scrollTo({ top: 0 });
     },
     onError: (error) => {
@@ -123,7 +124,8 @@ function ChangeForm({ installationId, name, initial, carried }: { installationId
       scrollToFirstError();
       return;
     }
-    submit.mutate({ id: installationId, configuration: form.getValues() });
+    if (!(await warnings.guard(form.getValues()))) return;
+    submit.mutate({ id: installationId, configuration: form.getValues(), draftId: carried?.draftId });
   };
 
   if (done) {
@@ -148,6 +150,7 @@ function ChangeForm({ installationId, name, initial, carried }: { installationId
   return (
     <FormProvider {...form}>
       <div className="fade-in onepage change-form">
+        {warnings.dialog}
         <div className="onepage-intro">
           <div>
             <h2>Change {name}</h2>

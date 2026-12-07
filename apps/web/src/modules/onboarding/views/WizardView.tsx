@@ -10,6 +10,7 @@ import { FacilitiesStep } from "../steps/FacilitiesStep";
 import { AppPaymentStep } from "../steps/AppPaymentStep";
 import { SalesApprovalStep } from "../steps/SalesApprovalStep";
 import { ReviewStep } from "../steps/ReviewStep";
+import { useWarningGate } from "../components/useWarningGate";
 import { useFormContext } from "react-hook-form";
 import type { FieldPath } from "react-hook-form";
 import type { OnboardingForm } from "../../../types";
@@ -70,9 +71,10 @@ export function WizardView() {
       }, 300);
     },
   });
+  const warnings = useWarningGate(schemas);
   const submitChecked = async () => {
     const values = getValues();
-    if (await duplicates.guard(values)) submitDraft.mutate(values);
+    if ((await warnings.guard(values)) && (await duplicates.guard(values))) submitDraft.mutate(values);
   };
 
   // The step lives in the URL, so a refresh or a shared link lands on the
@@ -157,6 +159,7 @@ export function WizardView() {
   return (
     <div className="fade-in">
       {duplicates.dialog}
+      {warnings.dialog}
       <div className="wizard-container">
         {/* Step nav */}
         <div className="wizard-nav">

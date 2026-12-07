@@ -3,7 +3,7 @@ import type { FormErrors, FormTextKey, OnboardingForm } from "../domain.js";
 import { needsPaymentProvider, parseProducts } from "../products.js";
 import { CELL_REQUIREMENTS, PRODUCT_REQUIRED_FIELDS } from "../productSheets.js";
 import { pspDefinition } from "../psp.js";
-import { blockingRulesFor, type RuleOverrides } from "./rules.js";
+import { blockingRulesFor, enforcedRules, type RuleOverrides } from "./rules.js";
 
 /**
  * Per-step schemas for the onboarding wizard.
@@ -525,7 +525,36 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
     return Object.values(draftFieldErrors(data));
   }
 
+  /**
+   * What the warning-severity rules say about the draft. Nothing here blocks:
+   * the person is shown these before submitting and confirms, and the server
+   * writes them into the submission's history. Cell computer rows are checked
+   * like their errors are — by the registry rule for the field.
+   */
+  function draftWarnings(data: OnboardingForm): DraftWarning[] {
+    const rules = enforcedRules(overrides, "warning");
+    if (rules.length === 0) return [];
+    const found: DraftWarning[] = [];
+    const value = (v: unknown) => (typeof v === "string" ? v.trim() : typeof v === "number" ? String(v) : "");
+    const record = data as Record<string, unknown>;
+    for (const rule of rules) {
+      const top = value(record[rule.key!]);
+      if (top && !rule.check!(top)) found.push({ ruleId: rule.id, field: rule.field, message: rule.message });
+    }
+    const cells = Array.isArray(record.cellComputers) ? (record.cellComputers as Record<string, unknown>[]) : [];
+    for (const [i, row] of cells.entries()) {
+      const label = value(row.name) || `Cell computer ${i + 1}`;
+      for (const rule of rules) {
+        if (!CELL_ROW_KEYS.includes(rule.key!)) continue;
+        const v = value(row[rule.key!]);
+        if (v && !rule.check!(v)) found.push({ ruleId: rule.id, field: `${label} — ${rule.field}`, message: rule.message });
+      }
+    }
+    return found;
+  }
+
   return {
+    draftWarnings,
     STEP_SCHEMAS,
     onboardingDraftSchema,
     fieldsForStep,
@@ -535,6 +564,22 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
     isDraftComplete,
     toFormErrors,
   };
+}
+
+/** Which registry keys a cell computer row carries; kept in step with `cellComputers` above. */
+const CELL_ROW_KEYS: readonly string[] = ["cellId", "ip", "port", "uiUserId", "sshPort"];
+
+/** A warning-severity rule the draft doesn't meet. */
+export interface DraftWarning { ruleId: number; field: string; message: string }
+
+/**
+ * How a submission's warnings read in its history, so whoever reviews it sees
+ * what the submitter confirmed. Empty when there were none.
+ */
+export function describeWarnings(warnings: readonly DraftWarning[]): string {
+  if (warnings.length === 0) return "";
+  const head = warnings.length === 1 ? "Submitted despite 1 warning" : `Submitted despite ${warnings.length} warnings`;
+  return `${head}: ${warnings.map((w) => `${w.field} — ${w.message}`).join("; ")}`;
 }
 
 /** The default schemas, enforcing the registry exactly as written. */
@@ -548,5 +593,6 @@ export const draftFieldErrors = defaults.draftFieldErrors;
 export const draftIssues = defaults.draftIssues;
 export const isDraftComplete = defaults.isDraftComplete;
 export const toFormErrors = defaults.toFormErrors;
+export const draftWarnings = defaults.draftWarnings;
 
 export type OnboardingSchemas = ReturnType<typeof createOnboardingSchemas>;

@@ -3,6 +3,7 @@ import type { DeclarationReviewStepProps, OnboardingForm } from "../../../types"
 import { Icon } from "../../../components/Icon";
 import { useOnboardingSchemas } from "../../../queries";
 import { ConfigurationView } from "../configuration/ConfigurationView";
+import { DraftAttachments } from "../components/DraftAttachments";
 
 export function ReviewStep({ declared, onDeclaredChange }: DeclarationReviewStepProps) {
   const data = useWatch<OnboardingForm>() as OnboardingForm;
@@ -10,6 +11,7 @@ export function ReviewStep({ declared, onDeclaredChange }: DeclarationReviewStep
   // Named against the schema, so this can't claim the draft is ready when the
   // submit button disagrees — both ask the same question.
   const issues = schemas.draftIssues(data);
+  const warnings = schemas.draftWarnings(data);
 
   return (
     <div className="slide-in">
@@ -25,7 +27,19 @@ export function ReviewStep({ declared, onDeclaredChange }: DeclarationReviewStep
         </div>
       )}
 
+      {warnings.length > 0 && (
+        <div className="review-warnings" role="note">
+          <div style={{ display: "flex", gap: 10, alignItems: "center", fontWeight: 600 }}>
+            <Icon name="zap" size={14} color="var(--color-warning-text)" />
+            {warnings.length === 1 ? "1 value is" : `${warnings.length} values are`} outside what S&B usually expects — you can still submit
+          </div>
+          <ul>{warnings.map((w, i) => <li key={i}>{w.field} — {w.message}</li>)}</ul>
+        </div>
+      )}
+
       <ConfigurationView data={data} title={`Onboarding — ${data.opName || "untitled"}`} />
+
+      <DraftAttachments />
 
       <div className="declaration">
         <label style={{ display: "flex", alignItems: "flex-start", gap: 8, cursor: "pointer" }}>

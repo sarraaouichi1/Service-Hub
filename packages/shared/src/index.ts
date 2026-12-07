@@ -13,3 +13,4 @@ export * from "./schemas/messaging.js";
 export * from "./installations.js";
 export * from "./lifecycle.js";
 export * from "./sheetImport.js";
+export * from "./attachments.js";

@@ -20,6 +20,9 @@ const SAYS: Record<ProjectEvent["kind"], (e: ProjectEvent) => string> = {
 };
 
 /** The request's history and conversation, oldest first, with a box to add to it. */
+/** Written by the server (`describeWarnings`), not by a person. */
+const WARNING_NOTE = /^(Re)?[Ss]ubmitted despite \d+ warnings?:/;
+
 export function Activity({ projectId, events }: { projectId: number; events: ProjectEvent[] }) {
   const [text, setText] = useState("");
   const [failure, setFailure] = useState<string | null>(null);
@@ -43,7 +46,12 @@ export function Activity({ projectId, events }: { projectId: number; events: Pro
               <>
                 <div className="activity-meta"><strong>{e.actorName}</strong> {SAYS[e.kind]?.(e) ?? e.kind}</div>
                 <div className="activity-time">{formatWhen(e.createdAt)}</div>
-                {e.message && <p className="activity-note">{e.kind === "updated" || e.kind === "confirmed" ? e.message : `“${e.message}”`}</p>}
+                {/* A person's words are quoted; what the hub wrote (warnings the submitter confirmed, file notes) isn't. */}
+                {e.message && e.message.split("\n\n").map((part, i) => (
+                  <p key={i} className={`activity-note${WARNING_NOTE.test(part) ? " warning" : ""}`}>
+                    {e.kind === "updated" || e.kind === "confirmed" || WARNING_NOTE.test(part) ? part : `“${part}”`}
+                  </p>
+                ))}
                 {e.sections.length > 0 && (
                   <div className="activity-sections">
                     {e.sections.map((id) => <span key={id} className="badge badge-changes">{REQUEST_SECTIONS.find((s) => s.id === id)?.label ?? id}</span>)}

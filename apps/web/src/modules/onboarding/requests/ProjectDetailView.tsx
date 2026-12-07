@@ -11,6 +11,7 @@ import { ApiError } from "../../../api";
 import { ConfirmDelivery } from "./ConfirmDelivery";
 import { ActionDialog, type DialogAction } from "./ActionDialog";
 import { Activity } from "./Activity";
+import { AttachmentsPanel } from "../components/AttachmentsPanel";
 import { formatWhen } from "./formatWhen";
 import { ConfigurationView } from "../configuration/ConfigurationView";
 
@@ -107,7 +108,10 @@ function RequestDetail({ project: p }: { project: Project }) {
 
       {tab === "overview" ? (
         <div className="request-grid" role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
-          <Summary project={p} onShowConfiguration={() => setTab("configuration")} />
+          <div>
+            <Summary project={p} onShowConfiguration={() => setTab("configuration")} />
+            <AttachmentsPanel owner={{ projectId: p.id }} />
+          </div>
           <aside className="request-side" aria-label="Activity">
             <AsyncSection query={events} label="the history">
               {(list) => <Activity projectId={p.id} events={list} />}
@@ -117,6 +121,8 @@ function RequestDetail({ project: p }: { project: Project }) {
       ) : (
         <div role="tabpanel" id="panel-configuration" aria-labelledby="tab-configuration">
           <RequestConfiguration project={p} />
+          {/* DevOps provisions from this tab and needs the logo and key file with it. */}
+          <AttachmentsPanel owner={{ projectId: p.id }} />
         </div>
       )}
 

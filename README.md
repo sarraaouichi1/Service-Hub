@@ -234,6 +234,26 @@ Passwords and PSP secrets are never taken from a sheet — type them in the form
 Macros in the file are never run. Another version of a sheet, or an edited
 template, is refused with the reason rather than read wrongly.
 
+## Files and soft warnings (v1.5)
+
+**Files.** The request form, the wizard's review step and the request page
+have a **Files** panel: a logo, a PSP key file, a contract or order, or another
+document — up to 15 files of 10 MB each. Files added while filling in a draft
+move to the request when it is submitted (or turned into a change request).
+While a request is open, its submitter and S&B staff can add more; whoever
+added a file can remove it. DevOps finds the files on the Configuration tab.
+
+A **PSP key file is a credential**: only whoever uploaded it, DevOps and
+administrators can download it, and every download is written into the
+request's history. Each file is checked against its type (a "PNG" that isn't
+one is refused) and is always downloaded, never opened in the browser.
+Files are kept in the database until hosting brings an object store.
+
+**Soft warnings.** Validation rules an administrator sets to *Warning* (for
+example a smart validation port outside 8400–8450) no longer block and are no
+longer silent: they are listed on the review step, put to the person in a
+"Submit anyway?" dialog, and recorded in the request's history as confirmed.
+
 ## Inviting users
 
 Creating a user without a password returns a one-time activation link (valid
@@ -264,6 +284,7 @@ node scripts/ui-check-installations.cjs  # installations, change requests, custo
 node scripts/ui-check-lifecycle.cjs      # request page, send back / resubmit / reject / withdraw, stale pages
 node scripts/ui-check-drafts.cjs         # several drafts, the duplicate operator check, carrying a draft into a change
 node scripts/ui-check-import.cjs         # Excel import (SHEETS_DIR=… to also import real filled-in sheets)
+node scripts/ui-check-attachments.cjs    # files on drafts and requests, key-file access, soft warnings
 ```
 
 `ui-check.cjs` uses the partner's seeded draft and invites `ola.operator@example.com`:

@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { Prisma, Project } from "@prisma/client";
 import { z } from "zod";
 import {
-  ACTION_NEEDS_MESSAGE, REQUEST_SECTION_IDS, actionTarget, availableActions, createOnboardingSchemas,
+  ACTION_NEEDS_MESSAGE, REQUEST_SECTION_IDS, actionTarget, availableActions, createOnboardingSchemas, describeWarnings,
   describeChanges, normalizeDraft, splitConfiguration,
   type AuthUser, type LifecycleAction, type OnboardingForm, type ProjectStatus,
 } from "@service-hub/shared";
@@ -206,7 +206,8 @@ export async function lifecycleRoutes(app: FastifyInstance) {
         await writeProject(tx, project.id, parsed.data.version, data);
         await recordEvent(tx, {
           projectId: project.id, kind: "resubmitted", actor: { id: user.id, name: user.name },
-          fromStatus: project.status, toStatus: target, message: parsed.data.message,
+          fromStatus: project.status, toStatus: target,
+          message: [parsed.data.message, describeWarnings(schemas.draftWarnings(proposed)).replace(/^Submitted/, "Resubmitted")].filter(Boolean).join("\n\n"),
         });
         return tx.project.findUniqueOrThrow({ where: { id: project.id } });
       });

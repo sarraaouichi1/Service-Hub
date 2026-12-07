@@ -124,6 +124,7 @@ model Project {
   /// While changes are requested: the step it goes back to on resubmit.
   sentBackFrom String @default("")
   events    ProjectEvent[]
+  attachments Attachment[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -131,6 +132,42 @@ model Project {
   @@index([createdById])
   @@index([customerId])
   @@index([installationId])
+}
+
+/// A file that goes with a request: the logo, the PSP's key file, a contract.
+/// Belongs to a draft while it is being filled in, then to the request it
+/// became. The bytes live in AttachmentBlob — or, later, an object store —
+/// so listing attachments never loads them.
+model Attachment {
+  id          Int      @id @default(autoincrement())
+  draftId     Int?
+  draft       Draft?   @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  projectId   Int?
+  project     Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  /// logo, key-file, contract, other
+  kind        String
+  name        String
+  contentType String
+  size        Int
+  sha256      String
+  /// A credential (a PSP key file): downloaded only by the uploader and by
+  /// whoever deploys, and every download goes into the request's history.
+  restricted  Boolean  @default(false)
+  /// Where the bytes are: "db" (AttachmentBlob) for now.
+  storage     String   @default("db")
+  uploadedById String?
+  uploadedByName String
+  createdAt   DateTime @default(now())
+  blob        AttachmentBlob?
+
+  @@index([draftId])
+  @@index([projectId])
+}
+
+model AttachmentBlob {
+  attachmentId Int        @id
+  attachment   Attachment @relation(fields: [attachmentId], references: [id], onDelete: Cascade)
+  data         Bytes
 }
 
 /// A request's history: each step it took, and the comments on it.
@@ -408,6 +445,7 @@ model Draft {
   data      Json
   /// Where it came from, when not typed in: the Excel sheet it was imported from.
   origin    String   @default("")
+  attachments Attachment[]
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

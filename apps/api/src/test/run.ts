@@ -783,8 +783,15 @@ async function main() {
   const mine = (await call(`/api/installations/${medway.id}/configuration`, { cookie: customer3 })).body as typeof cfg;
   const myChange = structuredClone(mine.configuration);
   myChange.cellComputers[0]!.ip = `195.171.142.${100 + (Date.now() % 100)}`;
-  const custReq = await call(`/api/installations/${medway.id}/changes`, { method: "POST", cookie: customer3, body: JSON.stringify({ configuration: myChange }) });
+  // Made from a draft (the duplicate check's "turn it into a change"): the draft's files go with it.
+  const changeDraft = (await call("/api/drafts", { method: "POST", cookie: customer3, body: JSON.stringify({}) })).body as unknown as { id: number };
+  const PNG_BYTES = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(32)]).toString("base64");
+  await call(`/api/drafts/${changeDraft.id}/attachments`, { method: "POST", cookie: customer3, body: JSON.stringify({ kind: "logo", name: "medway.png", data: PNG_BYTES }) });
+  const custReq = await call(`/api/installations/${medway.id}/changes`, { method: "POST", cookie: customer3, body: JSON.stringify({ configuration: myChange, draftId: changeDraft.id }) });
   check("the customer can request a change to its own installation", custReq.status, 201);
+  const changeFiles = (await call(`/api/projects/${(custReq.body?.request as { id: number }).id}/attachments`, { cookie: customer3 })).body?.attachments as { name: string }[];
+  check("a change made from a draft takes the draft's files, and the draft is gone",
+    [changeFiles.map(f => f.name), await prisma.draft.count({ where: { id: changeDraft.id } })], [["medway.png"], 0]);
   check("and sees the request among its projects", ((await call("/api/projects", { cookie: customer3 })).body?.projects as { id: number }[]).some(p => p.id === (custReq.body?.request as { id: number })?.id), true);
   // Never deleteMany with an undefined id: Prisma reads that as "no filter" and empties the table.
   const custReqId = (custReq.body?.request as { id: number } | undefined)?.id;
@@ -952,6 +959,102 @@ async function main() {
     check("a workbook with macros is read for its values; the macros are ignored", macro.status, 200);
     check("only someone who keeps drafts can import", (await imp(sales, { files: [file("v.xlsm", VALIDATION)] })).status, 403);
     check("at most three files at once", (await imp(cust, { files: [1, 2, 3, 4].map(n => file(`${n}.xlsm`, VALIDATION)) })).status, 400);
+  }
+
+  // ── v1.5: attachments ───────────────────────────────────────────────────
+  {
+    const cust = (await login(CUSTOMER)).cookie;
+    const salesA = (await login(SALES)).cookie;
+    const devopsA = (await login("devops@scheidt-bachmann.de")).cookie;
+    const partnerA = (await login("partner@scheidt-bachmann.de")).cookie;
+    const pmA = (await login(PM)).cookie;
+    const b64 = (b: Buffer) => b.toString("base64");
+    const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 1)]);
+    const PDF = Buffer.from("%PDF-1.4\n1 0 obj << >> endobj\n%%EOF\n");
+    const KEY = Buffer.from("-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----\n");
+    type Att = { id: number; name: string; kind: string; restricted: boolean; canDownload: boolean; canDelete: boolean; contentType: string };
+    const up = (path: string, cookie: string, kind: string, name: string, data: Buffer | string) =>
+      call(path, { method: "POST", cookie, body: JSON.stringify({ kind, name, data: typeof data === "string" ? data : b64(data) }) });
+    const raw = (id: number, cookie: string) => fetch(`${base}/api/attachments/${id}`, { headers: { cookie, origin: process.env.WEB_ORIGIN ?? "http://localhost:5173" } });
+
+    const draft = (await call("/api/drafts", { method: "POST", cookie: cust, body: JSON.stringify(DEMO_ONBOARDING_DRAFT) })).body as unknown as { id: number };
+    const dPath = `/api/drafts/${draft.id}/attachments`;
+    const logo = await up(dPath, cust, "logo", "../../etc/logo.png", PNG);
+    const logoA = logo.body?.attachment as Att;
+    check("a logo is attached to a draft", [logo.status, logoA.kind, logoA.contentType], [201, "logo", "image/png"]);
+    check("only the file's own name is kept", logoA.name, "logo.png");
+    check("a text file called .png is refused", (await up(dPath, cust, "logo", "fake.png", Buffer.from("hello"))).status, 422);
+    check("an executable called .pdf is refused", (await up(dPath, cust, "contract", "invoice.pdf", Buffer.concat([Buffer.from("MZ"), Buffer.alloc(40)]))).status, 422);
+    check("a type the kind doesn't take is refused, saying which it does", /\.png/.test(JSON.stringify((await up(dPath, cust, "logo", "logo.pdf", PDF)).body)), true);
+    check("an unknown kind is refused", (await up(dPath, cust, "virus", "a.png", PNG)).status, 400);
+    check("an empty file is refused", (await up(dPath, cust, "other", "empty.txt", "")).status, 422);
+    check("a file over 10 MB is refused", [400, 413, 422].includes((await up(dPath, cust, "other", "big.txt", Buffer.alloc(10 * 1024 * 1024 + 1, 65))).status), true);
+    const key = await up(dPath, cust, "key-file", "psp.pem", KEY);
+    check("a PSP key file is accepted and marked as a credential", [key.status, (key.body?.attachment as Att).restricted], [201, true]);
+    check("someone else can't see a draft's files", (await call(dPath, { cookie: pmA })).status, 404);
+    check("nor add to them", (await up(dPath, pmA, "other", "x.txt", Buffer.from("x"))).status, 404);
+    check("nor download them", (await raw(logoA.id, pmA)).status, 404);
+    const own = await raw(logoA.id, cust);
+    check("the owner downloads a draft's file as an attachment, never rendered inline",
+      [own.status, /^attachment;/.test(own.headers.get("content-disposition") ?? ""), own.headers.get("x-content-type-options"), (await own.arrayBuffer()).byteLength],
+      [200, true, "nosniff", PNG.length]);
+
+    // The limit on files.
+    const filler: number[] = [];
+    for (let i = 0; i < 13; i++) filler.push(((await up(dPath, cust, "other", `n${i}.txt`, Buffer.from(`note ${i}`))).body?.attachment as Att).id);
+    check("at most 15 files", (await up(dPath, cust, "other", "16.txt", Buffer.from("x"))).status, 409);
+    for (const id of filler) await call(`/api/attachments/${id}`, { method: "DELETE", cookie: cust });
+    check("removing files makes room again", ((await call(dPath, { cookie: cust })).body?.attachments as Att[]).length, 2);
+
+    // Submitting moves them to the request.
+    const sub = await call(`/api/projects/submit?draft=${draft.id}`, { method: "POST", cookie: cust, body: JSON.stringify({ ...DEMO_ONBOARDING_DRAFT, opId: "99993" }) });
+    const pid = (sub.body?.project as { id: number }).id;
+    check("the request is submitted", sub.status, 201);
+    const listP = async (cookie: string) => (await call(`/api/projects/${pid}/attachments`, { cookie })).body as { attachments: Att[]; canUpload: boolean };
+    check("its files came with it from the draft", (await listP(cust)).attachments.map(a => a.name), ["logo.png", "psp.pem"]);
+    check("and nothing was left behind on a draft", await prisma.attachment.count({ where: { draftId: draft.id } }), 0);
+    const keyId = (await listP(cust)).attachments.find(a => a.restricted)!.id;
+    check("Sales sees the files but can't download the key file", [(await listP(salesA)).attachments.find(a => a.id === keyId)!.canDownload, (await raw(keyId, salesA)).status], [false, 403]);
+    check("Sales downloads the logo", (await raw(logoA.id, salesA)).status, 200);
+    check("a partner who can't see the request can't see its files", [(await call(`/api/projects/${pid}/attachments`, { cookie: partnerA })).status, (await raw(logoA.id, partnerA)).status], [404, 404]);
+    const dl = await raw(keyId, devopsA);
+    check("DevOps downloads the key file", [dl.status, (await dl.text()).includes("PRIVATE KEY")], [200, true]);
+    const evs = (await call(`/api/projects/${pid}/events`, { cookie: cust })).body?.events as { kind: string; message: string; actorName: string }[];
+    check("and that download is in the request's history", evs.some(e => /psp\.pem/.test(e.message) && /download/i.test(e.message)), true);
+
+    // Adding to an open request.
+    check("the submitter may add files while it is open", (await listP(cust)).canUpload, true);
+    const contract = await up(`/api/projects/${pid}/attachments`, salesA, "contract", "order.pdf", PDF);
+    check("S&B staff add a contract", contract.status, 201);
+    const evs2 = (await call(`/api/projects/${pid}/events`, { cookie: cust })).body?.events as { message: string }[];
+    check("which the history records", evs2.some(e => /order\.pdf/.test(e.message)), true);
+    const contractId = (contract.body?.attachment as Att).id;
+    check("the submitter can't remove Sales' file", (await call(`/api/attachments/${contractId}`, { method: "DELETE", cookie: cust })).status, 403);
+    check("Sales removes its own", (await call(`/api/attachments/${contractId}`, { method: "DELETE", cookie: salesA })).status, 204);
+
+    // Once closed, files stay but nothing changes.
+    await prisma.project.update({ where: { id: pid }, data: { status: "rejected" } });
+    check("a closed request takes no more files", [(await listP(cust)).canUpload, (await up(`/api/projects/${pid}/attachments`, cust, "other", "late.txt", Buffer.from("x"))).status], [false, 403]);
+    check("and its files can't be removed", (await call(`/api/attachments/${logoA.id}`, { method: "DELETE", cookie: cust })).status, 403);
+    check("but can still be downloaded", (await raw(logoA.id, cust)).status, 200);
+    await prisma.project.delete({ where: { id: pid } });
+    check("deleting a request deletes its files", await prisma.attachment.count({ where: { id: logoA.id } }), 0);
+  }
+
+  // ── v1.5: soft warnings ─────────────────────────────────────────────────
+  {
+    const cust = (await login(CUSTOMER)).cookie;
+    const odd = { ...DEMO_ONBOARDING_DRAFT, opId: "99994", cellComputers: DEMO_ONBOARDING_DRAFT.cellComputers.map(c => ({ ...c, port: "9443" })) };
+    const sub = await call("/api/projects/submit", { method: "POST", cookie: cust, body: JSON.stringify(odd) });
+    check("a value a warning rule flags doesn't block the submission", sub.status, 201);
+    const id = (sub.body?.project as { id: number }).id;
+    const first = ((await call(`/api/projects/${id}/events`, { cookie: cust })).body?.events as { kind: string; message: string }[])[0]!;
+    check("the history says what the submitter confirmed", [first.kind, /^Submitted despite \d+ warnings?: .*Smart Validation Port/.test(first.message)], ["submitted", true]);
+    const plain = await call("/api/projects/submit", { method: "POST", cookie: cust, body: JSON.stringify({ ...odd, cellComputers: DEMO_ONBOARDING_DRAFT.cellComputers.map(c => ({ ...c, port: "8410" })) }) });
+    const plainId = (plain.body?.project as { id: number }).id;
+    check("and says nothing when there was nothing to confirm", ((await call(`/api/projects/${plainId}/events`, { cookie: cust })).body?.events as { message: string }[])[0]!.message, "");
+    await prisma.project.delete({ where: { id } });
+    await prisma.project.delete({ where: { id: plainId } });
   }
 
   // ── v1.4: request lifecycle ─────────────────────────────────────────────

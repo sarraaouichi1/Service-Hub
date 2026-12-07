@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { blockingRulesFor, can, createOnboardingSchemas, normalizeDraft } from "@service-hub/shared";
+import { blockingRulesFor, can, createOnboardingSchemas, describeWarnings, normalizeDraft } from "@service-hub/shared";
 import type { OnboardingForm } from "@service-hub/shared";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
@@ -8,6 +8,7 @@ import { requireAnyPermission, requirePermission } from "../rbac/guard.js";
 import { announce } from "../notify/workflow.js";
 import { dropUnusedPsp, mergeSecrets, withoutSecrets } from "../data/secrets.js";
 import { draftForSubmission } from "./drafts.js";
+import { moveDraftAttachments } from "./attachments.js";
 import { loadRuleOverrides } from "../data/ruleOverrides.js";
 import { applyProject, findOrCreateCustomer } from "../data/installations.js";
 import { StaleVersionError, recordEvent, writeProject } from "../data/projectEvents.js";
@@ -317,9 +318,11 @@ export async function projectRoutes(app: FastifyInstance) {
     try {
       project = await prisma.$transaction(async (tx) => {
         const created = await tx.project.create({ data });
+        // The draft's files go with it.
+        if (savedDraft) await moveDraftAttachments(tx, savedDraft.id, created.id);
         await recordEvent(tx, {
           projectId: created.id, kind: "submitted", actor: { id: request.authUser!.id, name: request.authUser!.name },
-          toStatus: created.status,
+          toStatus: created.status, message: describeWarnings(schemas.draftWarnings(draft)),
         });
         return created;
       });

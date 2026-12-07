@@ -5,6 +5,8 @@ import type { FieldPath } from "react-hook-form";
 import type { OnboardingForm } from "../../../types";
 import { WIZARD_STEPS } from "../../../data/wizardSteps";
 import { onboardingLayoutFor } from "../../../data/display";
+import { DraftAttachments } from "../components/DraftAttachments";
+import { useWarningGate } from "../components/useWarningGate";
 import { Icon } from "../../../components/Icon";
 import { SimpleFormProvider } from "../../../components/formMode";
 import { ApiError } from "../../../api";
@@ -78,6 +80,8 @@ export function OnePageOnboardingView() {
     }, 60),
   });
 
+  const warnings = useWarningGate(schemas);
+
   // One check over every section, then straight to the first problem.
   const submit = async () => {
     setFailure(null);
@@ -89,7 +93,7 @@ export function OnePageOnboardingView() {
       return;
     }
     const values = getValues();
-    if (await duplicates.guard(values)) submitDraft.mutate(values);
+    if ((await warnings.guard(values)) && (await duplicates.guard(values))) submitDraft.mutate(values);
   };
 
   if (submitted) {
@@ -114,6 +118,7 @@ export function OnePageOnboardingView() {
     <SimpleFormProvider value={simple}>
       <div className="fade-in onepage">
         {duplicates.dialog}
+        {warnings.dialog}
         <div className="onepage-intro">
           <div>
             <h2>New onboarding request</h2>
@@ -142,6 +147,8 @@ export function OnePageOnboardingView() {
             {body}
           </section>
         ))}
+
+        <DraftAttachments />
 
         <section className="onepage-section onepage-submit">
           <label className="declaration" style={{ display: "flex", gap: 8, alignItems: "flex-start", cursor: "pointer", marginTop: 0 }}>

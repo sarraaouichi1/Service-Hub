@@ -276,6 +276,30 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   `src/test/workbook.ts`; `ui-check-import.cjs` takes real filled sheets from
   `SHEETS_DIR` when given.
 
+### Files and soft warnings (v1.5)
+
+- **`packages/shared/src/attachments.ts` defines the kinds** and which
+  extensions each takes; `apps/api/src/routes/attachments.ts` enforces them,
+  checks the file's signature for images, PDFs and zip-based types, refuses
+  executables, and sets the content type itself — never the browser's claim.
+- **A file belongs to a draft or to a request, never both.** Submit and the
+  change-from-draft endpoint call `moveDraftAttachments` inside their
+  transaction. The web sends the change's `draftId`; the server deletes that
+  draft, not the client.
+- **`restricted` kinds (the PSP key file) are credentials**: downloadable by
+  the uploader, `project:deploy` and `project:override` only, and each download
+  writes a `ProjectEvent`. Downloads are always `Content-Disposition:
+  attachment` with `nosniff` and a sandbox CSP — keep those headers.
+- **A draft that was never saved gets one on its first file**
+  (`DraftAttachments` → `persistDraft`), so the file has an owner and an
+  autosave in flight can't make two drafts.
+- **Warning-severity rules go through `schemas.draftWarnings`**, built from the
+  same overrides as the blocking rules (`enforcedRules`), so an administrator
+  moving a rule between error and warning moves it between blocking and
+  confirming. `useWarningGate` asks before submit, resubmit and change; the
+  server writes `describeWarnings` into the submitted/resubmitted event.
+  `Activity` shows that note unquoted (it isn't a person's words).
+
 ### Request lifecycle (v1.4)
 
 - **`packages/shared/src/lifecycle.ts` decides who may send back, reject,
@@ -336,7 +360,7 @@ anything user-facing, drive the running app.
   with "Browser extension is not connected". Use Playwright
   (`/opt/homebrew/bin/playwright`, Python, Chromium already downloaded).
   `chromium-cli` is not installed.
-- `scripts/ui-check*.cjs` are the browser checks (eight suites, see README).
+- `scripts/ui-check*.cjs` are the browser checks (nine suites, see README).
   `ui-check.cjs` consumes the partner's seeded draft and invites
   `ola.operator@example.com`: re-seed and delete that user between runs.
 - Write browser checks as labelled PASS/FAIL assertions and re-run them after
@@ -381,14 +405,12 @@ Don't re-report these as new findings.
   shape doesn't change.
 - **The workflow writes no audit entries** — notifications announce each step,
   but `AUDIT_LOG` doesn't record them.
-- **Soft warnings are documented but never surfaced.** Rules with
-  `severity: "warning"` render in the admin table and are excluded from blocking,
-  but the warning-with-confirmation flow the admin screen describes doesn't
-  exist.
 - **`AUDIT_LOG` is still static seed data**, not written by anything.
 - **Comments are visible to everyone on the request**, partners and customers
   included. There are no S&B-internal notes yet.
-- **No attachments yet** — the next phase.
+- **Attachments are stored in Postgres** (`AttachmentBlob`), not an object
+  store. `Attachment.storage` names where the bytes are, so moving them is a
+  data migration once hosting is decided. No virus scanning either.
 - **Item 2 — organising data by role rather than by account or country** is
   next and not started. The project list still scopes partners and customers
   by a country guess from their organisation's name (plus their own and their
