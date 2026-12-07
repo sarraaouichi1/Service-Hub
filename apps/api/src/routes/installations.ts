@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { Prisma } from "@prisma/client";
 import {
-  OPEN_STATUSES, createOnboardingSchemas, describeChanges, normalizeDraft, splitConfiguration,
+  OPEN_STATUSES, can, createOnboardingSchemas, describeChanges, normalizeDraft, splitConfiguration,
   type AuthUser, type OnboardingForm,
 } from "@service-hub/shared";
 import { prisma } from "../db.js";
@@ -57,7 +57,62 @@ function toDetail(inst: InstallationGraph) {
   };
 }
 
+/**
+ * What is already on record for an operator ID, checked before a new
+ * onboarding is submitted: live installations and requests under way. Each is
+ * described only to someone who may see it; for the rest, just how many there
+ * are — enough to say "check the ID or ask your Account Manager" without
+ * telling one partner about another's customer.
+ */
+async function duplicatesFor(opId: string, user: AuthUser, excludeProject?: number) {
+  const visible = installationScope(user);
+  const live = await prisma.installation.findMany({
+    where: { customer: { operatorId: opId } },
+    select: { id: true },
+  });
+  const shown = live.length === 0 ? [] : await prisma.installation.findMany({
+    where: { AND: [{ id: { in: live.map((l) => l.id) } }, visible] },
+    include: {
+      customer: { select: { name: true } },
+      products: { where: { status: "active" }, select: { product: true } },
+      _count: { select: { cellComputers: true, facilities: true } },
+    },
+    orderBy: { createdAt: "asc" },
+  });
+  const requests = await prisma.project.findMany({
+    where: {
+      kind: "onboarding",
+      status: { in: ["review", "sales-approval", "approved", "changes-requested"] },
+      data: { path: ["opId"], equals: opId },
+      ...(excludeProject ? { id: { not: excludeProject } } : {}),
+    },
+    select: { id: true, name: true, status: true, createdById: true, partner: true, customerId: true },
+  });
+  const seeRequest = (r: (typeof requests)[number]) =>
+    can(user.permissions, "project:read-any") || r.createdById === user.id
+    || (user.customerId != null && r.customerId === user.customerId)
+    || (Boolean(user.partner) && r.partner === user.partner);
+  const shownRequests = requests.filter(seeRequest);
+  return {
+    installations: shown.map((i) => ({
+      id: i.id, name: i.name, customer: i.customer.name, country: i.country,
+      onboardedAt: i.createdAt, products: i.products.map((p) => p.product),
+      cellComputers: i._count.cellComputers, facilities: i._count.facilities,
+    })),
+    otherInstallations: live.length - shown.length,
+    requests: shownRequests.map(({ id, name, status }) => ({ id, name, status })),
+    otherRequests: requests.length - shownRequests.length,
+  };
+}
+
 export async function installationRoutes(app: FastifyInstance) {
+  app.get<{ Querystring: { opId?: string } }>("/onboarding/duplicates", { preHandler: requirePermission("project:submit") }, async (request) => {
+    const opId = (request.query.opId ?? "").trim();
+    // Only a well-formed operator ID is looked up: nothing to match otherwise.
+    if (!/^\d{5}$/.test(opId)) return { installations: [], otherInstallations: 0, requests: [], otherRequests: 0 };
+    return duplicatesFor(opId, request.authUser!);
+  });
+
   const findVisible = async (id: number, request: { authUser?: AuthUser | null }) => {
     const visible = await prisma.installation.findFirst({ where: { id, ...installationScope(request.authUser!) }, select: { id: true } });
     return visible ? loadInstallation(id) : null;

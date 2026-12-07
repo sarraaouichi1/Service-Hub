@@ -1,7 +1,8 @@
 import { createContext, useContext } from "react";
 import type { Dispatch, SetStateAction } from "react";
 import type { AuthUser } from "@service-hub/shared";
-import type { AppNotification } from "../../../types";
+import type { AppNotification, OnboardingForm } from "../../../types";
+import type { OpenedDraft } from "../../../api/resources";
 
 /**
  * State shared across the onboarding module that isn't the wizard draft.
@@ -29,17 +30,22 @@ export interface OnboardingContextValue {
   /** Clear the draft so a new onboarding starts from scratch. */
   resetDraft: () => void;
 
-  /** The draft saved on the server, if there is one — what "Resume" offers. */
-  savedDraft: { title: string; savedAt: string | null } | null;
-  /** Load the saved draft back into the wizard and open it. */
-  resumeDraft: () => void;
-  /** Throw the saved draft away (server too) and open an empty wizard. */
-  startFresh: () => void;
+  /** The draft the form is editing; null until a new onboarding is first saved. */
+  activeDraftId: number | null;
   /**
-   * What every "New onboarding" button calls. With a saved draft on file it
-   * asks whether to resume or start fresh, rather than silently discarding it.
+   * Saves the form as that draft, creating it on the first save. Use through
+   * `useSaveDraft`, which adds the pending/success state a button needs.
    */
-  requestNewOnboarding: () => void;
+  persistDraft: (values: OnboardingForm) => Promise<OpenedDraft>;
+  /**
+   * What every "New onboarding" button calls: an empty form that becomes a new
+   * draft. The person's other drafts are kept — they are on My drafts.
+   */
+  startNewOnboarding: () => void;
+  /** Opens one of the person's drafts in the form. */
+  openDraft: (id: number) => Promise<void>;
+  /** Tells the form a draft was deleted, in case it was the one being edited. */
+  forgetDraft: (id: number) => void;
 }
 
 export const OnboardingContext = createContext<OnboardingContextValue | null>(null);

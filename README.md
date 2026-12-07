@@ -210,6 +210,19 @@ Two people working on one request can't overwrite each other: a page that is
 out of date is refused with "Someone else changed this request" and a Reload
 button. Clicking Submit twice creates one request, not two.
 
+## Drafts and the duplicate check (v1.5)
+
+**My drafts** lists everything you are still filling in — several sites at
+once. **New onboarding** always starts a new draft; nothing is replaced. Each
+draft shows which parts are complete, and opens where you left it.
+
+On submit, the operator ID is checked against live installations and requests
+under way. If the operator is already live you can turn the request into a
+**change to the existing installation** (what your draft adds is carried over,
+nothing on record is overwritten), submit it as a **new site** for the same
+operator, or go back and check the ID. Someone who can't see the existing
+customer is told only that the ID is already registered.
+
 ## Inviting users
 
 Creating a user without a password returns a one-time activation link (valid
@@ -238,6 +251,7 @@ node scripts/ui-check-projects.cjs  # sales order number, All Projects filters/g
 node scripts/ui-check-notifications.cjs  # account managers, workflow notifications, message log
 node scripts/ui-check-installations.cjs  # installations, change requests, customer accounts
 node scripts/ui-check-lifecycle.cjs      # request page, send back / resubmit / reject / withdraw, stale pages
+node scripts/ui-check-drafts.cjs         # several drafts, the duplicate operator check, carrying a draft into a change
 ```
 
 `ui-check.cjs` uses the partner's seeded draft and invites `ola.operator@example.com`:

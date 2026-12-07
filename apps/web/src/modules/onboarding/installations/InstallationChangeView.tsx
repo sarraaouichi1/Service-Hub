@@ -2,14 +2,17 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, getRouteApi } from "@tanstack/react-router";
 import { FormProvider, useForm, useWatch, type FieldPath, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { describeChanges, normalizeDraft } from "@service-hub/shared";
+import { carryOverDraft, describeChanges, normalizeDraft } from "@service-hub/shared";
+import { useQuery } from "@tanstack/react-query";
 import type { OnboardingForm } from "../../../types";
 import { WIZARD_STEPS } from "../../../data/wizardSteps";
 import { Icon } from "../../../components/Icon";
 import { AsyncSection } from "../../../components/AsyncSection";
 import { ChangeFormProvider, SimpleFormProvider } from "../../../components/formMode";
 import { ApiError, type ChangeRequestResult } from "../../../api";
-import { useInstallation, useInstallationConfiguration, useOnboardingSchemas, useProductLookup, useRequestInstallationChange } from "../../../queries";
+import { keys, useDeleteDraft, useInstallation, useInstallationConfiguration, useOnboardingSchemas, useProductLookup, useRequestInstallationChange } from "../../../queries";
+import * as api from "../../../api/resources";
+import { useOnboarding } from "../context/onboardingContext";
 import { ProductSelectionStep } from "../steps/ProductSelectionStep";
 import { OperatorStep } from "../steps/OperatorStep";
 import { CellComputerStep } from "../steps/CellComputerStep";
@@ -31,32 +34,64 @@ export function InstallationChangeView() {
   const installationId = Number(id);
   const config = useInstallationConfiguration(installationId);
   const installation = useInstallation(installationId);
+  // A draft for this operator, turned into this change from the duplicate check.
+  const { fromDraft } = route.useSearch();
+  const draft = useQuery({
+    queryKey: keys.draftById(fromDraft ?? 0),
+    queryFn: () => api.getDraftById(fromDraft!),
+    enabled: fromDraft !== undefined,
+    retry: false,
+  });
+  if (fromDraft !== undefined && draft.isPending) return <div className="empty-panel">Loading your draft…</div>;
   return (
     <AsyncSection query={config} label="the installation's configuration">
-      {(c) => (
-        <ChangeFormProvider value={{ installationId, secretsOnFile: c.secretsOnFile }}>
-          <SimpleFormProvider value={false}>
-            <ChangeForm installationId={installationId} name={installation.data?.name ?? "the installation"} initial={normalizeDraft(c.configuration)} />
-          </SimpleFormProvider>
-        </ChangeFormProvider>
-      )}
+      {(c) => {
+        const initial = normalizeDraft(c.configuration);
+        const carried = draft.data ? { ...carryOverDraft(initial, draft.data.draft ?? {}), draftId: draft.data.id, title: draft.data.draft?.opName || "your draft" } : null;
+        return (
+          <ChangeFormProvider value={{ installationId, secretsOnFile: c.secretsOnFile }}>
+            <SimpleFormProvider value={false}>
+              <ChangeForm installationId={installationId} name={installation.data?.name ?? "the installation"} initial={initial} carried={carried} />
+            </SimpleFormProvider>
+          </ChangeFormProvider>
+        );
+      }}
     </AsyncSection>
   );
 }
 
-function ChangeForm({ installationId, name, initial }: { installationId: number; name: string; initial: OnboardingForm }) {
+interface Carried {
+  configuration: OnboardingForm;
+  added: { products: string[]; cellComputers: string[]; facilities: string[] };
+  draftId: number;
+  title: string;
+}
+
+/**
+ * `initial` is the installation as it is live — what changes are measured
+ * against. `carried`, when the change starts from a draft, is where the form
+ * starts instead.
+ */
+function ChangeForm({ installationId, name, initial, carried }: { installationId: number; name: string; initial: OnboardingForm; carried: Carried | null }) {
   const { focus } = route.useSearch();
   const schemas = useOnboardingSchemas();
   const productById = useProductLookup();
   const resolver = useMemo(() => zodResolver(schemas.onboardingDraftSchema) as unknown as Resolver<OnboardingForm>, [schemas]);
-  const form = useForm<OnboardingForm>({ resolver, defaultValues: initial, mode: "onTouched" });
+  const form = useForm<OnboardingForm>({ resolver, defaultValues: carried?.configuration ?? initial, mode: "onTouched" });
+  const { forgetDraft } = useOnboarding();
+  // The draft became this change request.
+  const removeDraft = useDeleteDraft({ onSuccess: (_r, id) => forgetDraft(id) });
   const values = useWatch({ control: form.control }) as OnboardingForm;
   const changes = useMemo(() => describeChanges(initial, values, (p) => productById[p]?.name ?? p), [initial, values, productById]);
   const [failure, setFailure] = useState<string | null>(null);
   const [done, setDone] = useState<ChangeRequestResult | null>(null);
 
   const submit = useRequestInstallationChange({
-    onSuccess: (result) => { setDone(result); window.scrollTo({ top: 0 }); },
+    onSuccess: (result) => {
+      setDone(result);
+      if (carried) removeDraft.mutate(carried.draftId);
+      window.scrollTo({ top: 0 });
+    },
     onError: (error) => {
       if (error instanceof ApiError && error.fieldErrors) {
         for (const [field, message] of Object.entries(error.fieldErrors)) form.setError(field as keyof OnboardingForm, { message });
@@ -122,6 +157,25 @@ function ChangeForm({ installationId, name, initial }: { installationId: number;
             <Icon name="arrowLeft" size={14} /> Back
           </Link>
         </div>
+
+        {carried && (
+          <div className="request-banner changes carried-banner" role="status">
+            <Icon name="fileText" size={18} />
+            <div className="request-banner-body">
+              <h3>Carried over from {carried.title}</h3>
+              {[...carried.added.products, ...carried.added.cellComputers, ...carried.added.facilities].length === 0 ? (
+                <p className="request-quote">Your draft adds nothing the installation doesn't already have. Change what you need, or go back to My drafts.</p>
+              ) : (
+                <ul className="change-list compact">
+                  {carried.added.products.length > 0 && <li>Products: {carried.added.products.map((p) => productById[p]?.name ?? p).join(", ")}</li>}
+                  {carried.added.cellComputers.length > 0 && <li>Cell computers: {carried.added.cellComputers.join(", ")} — type their UI passwords below</li>}
+                  {carried.added.facilities.length > 0 && <li>Car parks: {carried.added.facilities.join(", ")}</li>}
+                </ul>
+              )}
+              <p className="small text-muted">Nothing already on record was overwritten. Your draft stays in My drafts until this change is submitted.</p>
+            </div>
+          </div>
+        )}
 
         {sections.map(({ step, body }, index) => (
           <section className="onepage-section" key={step} id={`change-${step}`} aria-labelledby={`change-h-${step}`}>

@@ -270,7 +270,17 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
     inPayAfterPayment: text("inPayAfterPayment"),
     serviceFeeType: text("serviceFeeType"),
     serviceFee: text("serviceFee"),
-    pspConfig: z.object({ fields: z.record(z.string(), z.string()), methods: z.array(z.string()) }).partial().optional(),
+    // A PSP field the form registered but nobody filled in — an optional one
+    // hidden in simple mode, or a credential the server didn't send back —
+    // arrives as undefined. It means "not entered", not a malformed value:
+    // refusing it blocked submission with nothing on the page marked red.
+    pspConfig: z.object({
+      fields: z.preprocess(
+        (v) => (v && typeof v === "object" ? Object.fromEntries(Object.entries(v).filter(([, x]) => x !== undefined && x !== null)) : v),
+        z.record(z.string(), z.string()),
+      ),
+      methods: z.array(z.string()),
+    }).partial().optional(),
     financialInfo: text("financialInfo"),
     tocUrl: text("tocUrl"),
     tariff: text("tariff"),

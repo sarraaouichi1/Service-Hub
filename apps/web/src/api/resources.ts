@@ -2,7 +2,7 @@ import type {
   AppNotification, AuditLogEntry, CountryTemplate, OnboardingForm, PatchBulletin,
   PatchServiceTier, PatchStage, PlatformConfig, ProductDefinition, Project, Psp,
   TemplateDraft, ValidationRule, AuthUser, UserRole, ProjectsView,
-  AccountManager, AccountManagerInput, OutboundMessage, ProjectEvent, LifecycleAction,
+  AccountManager, AccountManagerInput, OutboundMessage, ProjectEvent, LifecycleAction, DraftSummary,
 } from "@service-hub/shared";
 import { request } from "./http";
 
@@ -50,10 +50,21 @@ export const resetProjectsView = () => request<void>("/me/projects-view", { meth
  * `key` names this one submission: sent again with the same key — a double
  * click, a retry — the server returns the request it already made.
  */
-export const submitDraft = (draft: OnboardingForm, key?: string) =>
-  request<{ project: Project }>("/projects/submit", {
+export const submitDraft = (draft: OnboardingForm, key?: string, draftId?: number | null) =>
+  request<{ project: Project }>(`/projects/submit${draftId ? `?draft=${draftId}` : ""}`, {
     method: "POST", body: JSON.stringify(draft), headers: key ? { "idempotency-key": key } : undefined,
   }).then((r) => r.project);
+
+/** What is on record for an operator ID, checked before submitting a new onboarding. */
+export interface DuplicateReport {
+  installations: { id: number; name: string; customer: string; country: string; onboardedAt: string; products: string[]; cellComputers: number; facilities: number }[];
+  /** Live installations with this ID the caller may not see. */
+  otherInstallations: number;
+  requests: { id: number; name: string; status: string }[];
+  otherRequests: number;
+}
+export const checkDuplicates = (opId: string) =>
+  request<DuplicateReport>(`/onboarding/duplicates?opId=${encodeURIComponent(opId)}`);
 
 // ─── A request's life after submission ──────────────────────────────────────
 export const listProjectEvents = (id: number) =>
@@ -80,18 +91,23 @@ export const resubmitProject = ({ id, ...body }: { id: number; configuration: On
  * Credentials are never returned — `secretsOnFile` names the ones held so the
  * wizard can say "stored" instead of showing an empty box.
  */
-export interface DraftResponse {
+export interface OpenedDraft {
+  id: number;
   draft: OnboardingForm | null;
   secretsOnFile: string[];
-  updatedAt: string | null;
+  /** The Excel sheet it was imported from, if any. */
+  origin: string;
+  updatedAt: string;
 }
 
-export const getDraft = () => request<DraftResponse>("/draft");
-
-export const saveDraft = (draft: OnboardingForm) =>
-  request<DraftResponse>("/draft", { method: "PUT", body: JSON.stringify(draft) });
-
-export const discardDraft = () => request<void>("/draft", { method: "DELETE" });
+// A person's drafts: several at once, each saved by its id.
+export const listDrafts = () => request<{ drafts: DraftSummary[]; limit: number }>("/drafts");
+export const createDraft = (draft: OnboardingForm) =>
+  request<OpenedDraft>("/drafts", { method: "POST", body: JSON.stringify(draft) });
+export const getDraftById = (id: number) => request<OpenedDraft>(`/drafts/${id}`);
+export const saveDraftById = (id: number, draft: OnboardingForm) =>
+  request<OpenedDraft>(`/drafts/${id}`, { method: "PUT", body: JSON.stringify(draft) });
+export const deleteDraftById = (id: number) => request<void>(`/drafts/${id}`, { method: "DELETE" });
 
 // ─── Reference data ─────────────────────────────────────────────────────────
 export const listProducts = () =>

@@ -39,3 +39,17 @@ export const ChangeFormProvider = ChangeFormContext.Provider;
 export function useChangeForm(): ChangeFormSession | null {
   return useContext(ChangeFormContext);
 }
+
+/**
+ * The draft the onboarding form is editing: its id once it has been saved, and
+ * which credentials the server holds for it. Provided by OnboardingProvider;
+ * read by the schemas (a credential on file counts as given) and by submit
+ * (which draft becomes the request).
+ */
+export interface DraftSession {
+  draftId: number | null;
+  secretsOnFile: readonly string[];
+}
+const DraftSessionContext = createContext<DraftSession | null>(null);
+export const DraftSessionProvider = DraftSessionContext.Provider;
+export const useDraftSession = () => useContext(DraftSessionContext);

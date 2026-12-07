@@ -7,7 +7,7 @@ import {
 import { STATUS_COLOR, STATUS_MAP } from "../../../data/display";
 import { Icon } from "../../../components/Icon";
 import { AsyncSection } from "../../../components/AsyncSection";
-import { useProductLookup, useProjects, usePsps } from "../../../queries";
+import { useDrafts, useProductLookup, useProjects, usePsps } from "../../../queries";
 import { Can } from "../../auth/Can";
 import { clickable } from "../../../components/clickable";
 import { formatSavedAt } from "../context/formatSavedAt";
@@ -61,7 +61,8 @@ const formatDate = (iso: string) =>
 export function ProjectsView() {
   const navigate = useNavigate();
   const { status, q } = route.useSearch();
-  const { requestNewOnboarding, savedDraft, resumeDraft } = useOnboarding();
+  const { startNewOnboarding: requestNewOnboarding } = useOnboarding();
+  const drafts = useDrafts().data?.drafts ?? [];
   const projects = useProjects();
   const productById = useProductLookup();
   const psps = usePsps();
@@ -103,7 +104,7 @@ export function ProjectsView() {
     sort: v.sort?.column !== column ? { column, dir: "asc" } : v.sort.dir === "asc" ? { column, dir: "desc" } : null,
   }));
 
-  const showDraftRow = savedDraft && (status === "all" || status === "draft");
+  const showDraftRow = drafts.length > 0 && (status === "all" || status === "draft");
 
   const cell = (p: Project, id: ProjectColumnId) => {
     switch (id) {
@@ -233,16 +234,18 @@ export function ProjectsView() {
     <div className="pt-body">
       <AsyncSection query={projects} label="projects">
         {() => <>
-      {/* The signed-in person's own saved draft, so it is never lost from view. */}
+      {/* The signed-in person's own drafts, so they are never lost from view. */}
       {showDraftRow && (
-        <div className="draft-row" {...clickable(resumeDraft)}>
+        <div className="draft-row" {...clickable(() => void navigate({ to: "/onboarding/drafts" }))}>
           <div>
-            <div className="draft-row-title">{savedDraft.title}</div>
-            <div className="draft-row-sub">Your saved draft · {formatSavedAt(savedDraft.savedAt)}</div>
+            <div className="draft-row-title">{drafts.length === 1 ? drafts[0]!.title : `${drafts.length} drafts`}</div>
+            <div className="draft-row-sub">
+              {drafts.length === 1 ? "Your draft" : `Yours — latest ${drafts[0]!.title}`} · saved {formatSavedAt(drafts[0]!.updatedAt)}
+            </div>
           </div>
-          <span className="badge badge-draft">Draft (yours)</span>
-          <button type="button" className="btn btn-primary btn-sm" onClick={(e) => { e.stopPropagation(); resumeDraft(); }}>
-            Resume <Icon name="arrowRight" size={13} />
+          <span className="badge badge-draft">{drafts.length === 1 ? "Draft (yours)" : "Drafts (yours)"}</span>
+          <button type="button" className="btn btn-primary btn-sm" onClick={(e) => { e.stopPropagation(); void navigate({ to: "/onboarding/drafts" }); }}>
+            My drafts <Icon name="arrowRight" size={13} />
           </button>
         </div>
       )}

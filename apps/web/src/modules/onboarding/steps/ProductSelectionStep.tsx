@@ -1,6 +1,7 @@
 import { clickable } from "../../../components/clickable";
 import { AsyncSection } from "../../../components/AsyncSection";
-import { useProducts, useSaveDraft } from "../../../queries";
+import { useProducts } from "../../../queries";
+import { useSaveDraft } from "../context/useSaveDraft";
 import { useStepFields } from "./useStepFields";
 import { useChangeForm } from "../../../components/formMode";
 import { useFormContext } from "react-hook-form";

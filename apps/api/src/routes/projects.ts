@@ -4,9 +4,10 @@ import { blockingRulesFor, can, createOnboardingSchemas, normalizeDraft } from "
 import type { OnboardingForm } from "@service-hub/shared";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
-import { requireAnyPermission, requirePermission, requireSignedIn } from "../rbac/guard.js";
+import { requireAnyPermission, requirePermission } from "../rbac/guard.js";
 import { announce } from "../notify/workflow.js";
 import { dropUnusedPsp, mergeSecrets, withoutSecrets } from "../data/secrets.js";
+import { draftForSubmission } from "./drafts.js";
 import { loadRuleOverrides } from "../data/ruleOverrides.js";
 import { applyProject, findOrCreateCustomer } from "../data/installations.js";
 import { StaleVersionError, recordEvent, writeProject } from "../data/projectEvents.js";
@@ -247,7 +248,9 @@ export async function projectRoutes(app: FastifyInstance) {
    * A rejection comes back as a 422 with per-field messages, the shape `Field`
    * renders — so a server rejection and a client-side error share one slot.
    */
-  app.post("/projects/submit", { preHandler: requirePermission("project:submit") }, async (request, reply) => {
+  app.post<{ Querystring: { draft?: string } }>("/projects/submit", { preHandler: requirePermission("project:submit") }, async (request, reply) => {
+    // Which of the person's drafts this submits; without it, their latest.
+    const draftId = request.query.draft !== undefined && /^\d+$/.test(request.query.draft) ? Number(request.query.draft) : null;
     // The browser names each submission. A second request with the same key —
     // a double click, a retry after a dropped connection — gets the request
     // the first one created instead of a duplicate.
@@ -273,7 +276,7 @@ export async function projectRoutes(app: FastifyInstance) {
     });
     // Credentials typed in an earlier session live only in the saved draft, so
     // fold them back in before checking — the form never had them to resend.
-    const savedDraft = await prisma.onboardingDraft.findUnique({ where: { userId: request.authUser!.id } });
+    const savedDraft = await draftForSubmission(request.authUser!.id, draftId);
     const draft = mergeSecrets(
       normalizeDraft(request.body as OnboardingForm),
       normalizeDraft((savedDraft?.data as OnboardingForm | undefined) ?? {}),
@@ -330,54 +333,9 @@ export async function projectRoutes(app: FastifyInstance) {
       throw error;
     }
 
-    // Clear working draft after submission
-    await prisma.onboardingDraft.deleteMany({ where: { userId: request.authUser!.id } });
+    // The draft became the request.
+    if (savedDraft) await prisma.draft.deleteMany({ where: { id: savedDraft.id, userId: request.authUser!.id } });
     announce("delivery-check", project, request.authUser!.id);
     return reply.code(201).send({ project: toPublicProject(project, request.authUser!, await accountManagerNames()) });
-  });
-
-  /**
-   * The signed-in person's working draft — what makes "Save Draft" real.
-   *
-   * Credentials on file are reported as a list of field names rather than values,
-   * so the browser knows to render "stored" rather than an empty box. Loading
-   * returns the draft as JSON so the client can seed the form; the form then
-   * owns the edits and sends the whole thing back on Save.
-   *
-   * A project being edited is loaded over this same route: the caller passes
-   * `?project=123`, the API copies that project's draft into the user's slot and
-   * that opens the draft.
-   */
-  app.get("/draft", { preHandler: requireSignedIn }, async (request) => {
-    const row = await prisma.onboardingDraft.findUnique({ where: { userId: request.authUser!.id } });
-    if (!row) return { draft: null, secretsOnFile: [], updatedAt: null };
-
-    const { draft, secretsOnFile } = withoutSecrets(normalizeDraft(row.data as OnboardingForm));
-    return { draft, secretsOnFile, updatedAt: row.updatedAt };
-  });
-
-  app.put("/draft", { preHandler: requirePermission("project:update") }, async (request) => {
-    const incoming = normalizeDraft((request.body ?? {}) as OnboardingForm);
-    const existing = await prisma.onboardingDraft.findUnique({ where: { userId: request.authUser!.id } });
-    const stored = normalizeDraft((existing?.data as OnboardingForm | undefined) ?? {});
-    const merged = mergeSecrets(incoming, stored);
-
-    // Prisma's Json input type can't express OnboardingForm's template-literal
-    // keys, so the shape is asserted here; it is validated on submit, which is
-    // where correctness actually matters.
-    const data = merged as unknown as Prisma.InputJsonObject;
-    const row = await prisma.onboardingDraft.upsert({
-      where: { userId: request.authUser!.id },
-      update: { data },
-      create: { userId: request.authUser!.id, data },
-    });
-
-    const { draft: saved, secretsOnFile } = withoutSecrets(row.data as OnboardingForm);
-    return { draft: saved, secretsOnFile, updatedAt: row.updatedAt };
-  });
-
-  app.delete("/draft", { preHandler: requireSignedIn }, async (request, reply) => {
-    await prisma.onboardingDraft.deleteMany({ where: { userId: request.authUser!.id } });
-    return reply.code(204).send();
   });
 }

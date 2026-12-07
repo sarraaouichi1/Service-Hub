@@ -155,3 +155,11 @@ test("DevOps can file a request; only staff who do the delivery check have it", 
   assert.ok(!permissionsFor(["Customer"]).includes("project:delivery-check"));
   assert.ok(permissionsFor(["Project Manager"]).includes("project:delivery-check"));
 });
+
+test("a PSP field registered but never filled in doesn't block submission", () => {
+  // As the form holds a reopened draft: optional Fiserv fields hidden in simple
+  // mode are present as undefined.
+  const webPay = complete({ ...webPayExtras, product: "smart-web-pay", facilities: [{ ...complete().facilities![0], services: ["smart-web-pay"] }] });
+  const fields = { storeId: "S1", privateKeyApiPassword: undefined, keyFile: undefined } as unknown as Record<string, string>;
+  assert.deepEqual(errorsOf({ ...webPay, psp: "fiserv", pspConfig: { fields, methods: ["visa"] } }), {});
+});

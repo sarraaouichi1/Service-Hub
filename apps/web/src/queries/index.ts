@@ -7,7 +7,7 @@ import type {
   AccountManager, AccountManagerInput, OutboundMessage, ProjectsView, TemplateDraft, UserRole,
 } from "@service-hub/shared";
 import { blockingRulesFor, createOnboardingSchemas } from "@service-hub/shared";
-import { useChangeForm } from "../components/formMode";
+import { useChangeForm, useDraftSession } from "../components/formMode";
 import type { FormTextKey, OnboardingSchemas, RuleOverrides } from "@service-hub/shared";
 import * as api from "../api";
 import { useAuth } from "../modules/auth/useAuth";
@@ -36,7 +36,8 @@ export const keys = {
   installation: (id: number) => ["installations", id] as const,
   installationConfiguration: (id: number) => ["installations", id, "configuration"] as const,
   message: (id: number) => ["messaging", "messages", id] as const,
-  draft: ["draft"] as const,
+  drafts: ["drafts"] as const,
+  draftById: (id: number) => ["drafts", id] as const,
   products: ["catalog", "products"] as const,
   psps: ["catalog", "psps"] as const,
   bulletins: ["patch", "bulletins"] as const,
@@ -86,13 +87,15 @@ export const useRuleEnforcement = () =>
  * configured. Falls back to the registry's defaults until the flags arrive, so
  * the form is never unvalidated — only, briefly, validated as shipped.
  */
-export function useOnboardingSchemas(): OnboardingSchemas {
+export function useOnboardingSchemas(session?: { secretsOnFile: readonly string[] }): OnboardingSchemas {
   const enforcement = useRuleEnforcement();
   const rules = enforcement.data;
   // Required credentials are checked in the wizard too; ones the server
   // already holds count as given, since the browser is never sent them.
   const change = useChangeForm();
-  const draftSecrets = useSavedDraft().data?.secretsOnFile;
+  // The provider that owns the draft passes its own session; it isn't inside itself.
+  const fromContext = useDraftSession();
+  const draftSecrets = (session ?? fromContext)?.secretsOnFile;
   const secretsOnFile = change ? change.secretsOnFile : draftSecrets;
   const { can } = useAuth();
   // A change request has no Delivery Check of its own: Sales confirms it in the queue.
@@ -118,12 +121,14 @@ export const useAuditLog = () => useQuery({ queryKey: keys.auditLog, queryFn: ap
 // Polled, so a workflow notification arrives without a reload.
 export const useNotifications = () => useQuery({ queryKey: keys.notifications, queryFn: api.listNotifications, refetchInterval: 15_000 });
 export const useUsers = () => useQuery({ queryKey: keys.users, queryFn: api.listUsers });
-export const useSavedDraft = () => useQuery({ queryKey: keys.draft, queryFn: api.getDraft });
+export const useDrafts = () => useQuery({ queryKey: keys.drafts, queryFn: api.listDrafts });
+export const useDeleteDraft = (options?: UseMutationOptions<void, Error, number>) =>
+  useInvalidating(api.deleteDraftById, [keys.drafts], options);
 
 /** Which credentials the server holds. Their values never reach the browser. */
 export function useSecretsOnFile(): readonly string[] {
   const change = useChangeForm();
-  const draft = useSavedDraft().data?.secretsOnFile;
+  const draft = useDraftSession()?.secretsOnFile;
   return change ? change.secretsOnFile : draft ?? [];
 }
 
@@ -250,12 +255,6 @@ export const useIssueActivationLink = (options?: UseMutationOptions<api.Invitati
 export const useDeleteUser = (options?: UseMutationOptions<void, Error, string>) =>
   useInvalidating(api.deleteUser, [keys.users], options);
 
-export const useSaveDraft = (options?: UseMutationOptions<unknown, Error, OnboardingForm>) =>
-  useInvalidating(api.saveDraft, [keys.draft], options);
-
-export const useDiscardDraft = (options?: UseMutationOptions<void, Error, void>) =>
-  useInvalidating(() => api.discardDraft(), [keys.draft], options);
-
 /** A fresh name for one submission attempt. */
 const submissionKey = () =>
   typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -269,7 +268,9 @@ const submissionKey = () =>
  */
 export const useSubmitDraft = (options?: UseMutationOptions<Project, Error, OnboardingForm>) => {
   const key = useRef(submissionKey());
-  return useInvalidating((draft: OnboardingForm) => api.submitDraft(draft, key.current), [keys.projects, keys.draft], {
+  // The draft being edited becomes the request, and is removed with it.
+  const draftId = useDraftSession()?.draftId ?? null;
+  return useInvalidating((draft: OnboardingForm) => api.submitDraft(draft, key.current, draftId), [keys.projects, keys.drafts], {
     ...options,
     onSuccess: (...args) => {
       key.current = submissionKey();

@@ -39,6 +39,7 @@ import { ActivateView } from "./modules/auth/ActivateView";
 import { OnePageOnboardingView } from "./modules/onboarding/views/OnePageOnboardingView";
 import { ProjectDetailView } from "./modules/onboarding/requests/ProjectDetailView";
 import { ResubmitView } from "./modules/onboarding/requests/ResubmitView";
+import { DraftsView } from "./modules/onboarding/views/DraftsView";
 import { PatchAutomoxView } from "./modules/patch/views/PatchAutomoxView";
 import { PatchServiceTiersView } from "./modules/patch/views/PatchServiceTiersView";
 import { PatchTicketCreateView } from "./modules/patch/views/PatchTicketCreateView";
@@ -154,6 +155,14 @@ const onePageRoute = createRoute({
   staticData: { title: "New onboarding request" } satisfies RouteStaticData,
 });
 
+/** Everything the signed-in person is still filling in. */
+const draftsRoute = createRoute({
+  getParentRoute: () => onboardingRoute,
+  path: "drafts",
+  component: DraftsView,
+  staticData: { title: "Projects — My drafts" } satisfies RouteStaticData,
+});
+
 /** One request: where it stands, what happens next, its history and comments. */
 const projectDetailRoute = createRoute({
   getParentRoute: () => onboardingRoute,
@@ -202,8 +211,10 @@ const installationChangeRoute = createRoute({
   getParentRoute: () => onboardingRoute,
   path: "installations/$id/change",
   component: InstallationChangeView,
-  validateSearch: (search: Record<string, unknown>): { focus?: string } => ({
+  // `fromDraft`: a draft for this live operator, carried over into the change.
+  validateSearch: (search: Record<string, unknown>): { focus?: string; fromDraft?: number } => ({
     focus: typeof search.focus === "string" ? search.focus : undefined,
+    fromDraft: typeof search.fromDraft === "number" || (typeof search.fromDraft === "string" && /^\d+$/.test(search.fromDraft)) ? Number(search.fromDraft) : undefined,
   }),
   staticData: { title: "Installations — Request a change" } satisfies RouteStaticData,
 });
@@ -406,6 +417,7 @@ export const routeTree = rootRoute.addChildren([
     projectConfigurationRoute,
     projectDetailRoute,
     projectResubmitRoute,
+    draftsRoute,
     onePageRoute,
     wizardIndexRoute,
     wizardRoute,

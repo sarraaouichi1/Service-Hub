@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { Link, Outlet, getRouteApi, useMatches, useNavigate } from "@tanstack/react-router";
 import { NOTIFICATION_STYLE, countByStatus } from "../../data/display";
-import { useProjects } from "../../queries";
+import { useDrafts, useProjects } from "../../queries";
 import { clickable } from "../../components/clickable";
 import { AccountMenu, AppHeader, Button, Icon, ThemeMenu, useDismiss, useSidebarCollapsed } from "../../design-system";
 import { OnboardingProvider } from "./context/OnboardingProvider";
@@ -35,8 +35,9 @@ export function OnboardingLayout() {
 
 function OnboardingShell() {
   const matches = useMatches();
-  const { requestNewOnboarding } = useOnboarding();
+  const { startNewOnboarding } = useOnboarding();
   const projects = useProjects().data ?? [];
+  const drafts = useDrafts().data?.drafts ?? [];
   const { can } = useAuth();
   const [collapsed, setCollapsed] = useSidebarCollapsed();
 
@@ -50,6 +51,7 @@ function OnboardingShell() {
 
   const mainNav: NavLink[] = [
     { to: "/onboarding/dashboard", icon: "grid", label: "Dashboard" },
+    { to: "/onboarding/drafts", icon: "fileText", label: "My drafts", badge: drafts.length, permission: "project:create" },
     { to: "/onboarding/projects", icon: "list", label: "All projects", badge: projects.length },
     { to: "/onboarding/installations", icon: "server", label: "Installations", fuzzy: true, permission: "installation:read" },
   ];
@@ -94,8 +96,6 @@ function OnboardingShell() {
       {item.badge !== undefined && <span className="count-badge nav-badge">{item.badge}</span>}
     </Link>
   ));
-
-  const startNewOnboarding = requestNewOnboarding;
 
   return (
     <div className="app-frame">

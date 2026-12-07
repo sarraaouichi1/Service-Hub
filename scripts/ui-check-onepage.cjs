@@ -12,6 +12,15 @@ require("node:fs").mkdirSync(SHOTS, { recursive: true });
 let failed = 0;
 const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok ? "PASS" : "FAIL"}  ${label}${ok ? "" : "  " + extra}`); };
 
+// These checks submit the same operator IDs on every run, so from the second
+// run on the duplicate check asks first (see ui-check-drafts.cjs): submit anyway.
+const passDuplicateCheck = async (page) => {
+  const asked = await page.waitForSelector("dialog.duplicate-dialog[open]", { timeout: 2500 }).then(() => true, () => false);
+  if (!asked) return;
+  await page.click('dialog.duplicate-dialog .dup-choice:has-text("Submit") input');
+  await page.click('dialog.duplicate-dialog .modal-actions button:has-text("Submit")');
+};
+
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] });
@@ -92,6 +101,7 @@ const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok 
   check("and names the missing field", (await page.textContent("body")).includes("Tenant description is required"));
   await page.fill('input[name="tenantDescription"]', "Quick Operator validation");
   await page.click('button:has-text("Submit request")');
+  await passDuplicateCheck(page);
   await page.waitForSelector("text=Request submitted", { timeout: 10000 }).catch(() => {});
   check("a customer submits the one-page request", await page.isVisible("text=Request submitted"));
   if (!(await page.isVisible("text=Request submitted"))) { await shot("debug-customer-submit", true); console.log("bar:", await page.textContent(".onepage-bar")); }

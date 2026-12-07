@@ -14,6 +14,7 @@ import { messagingRoutes } from "./routes/messaging.js";
 import { installationRoutes } from "./routes/installations.js";
 import { projectRoutes } from "./routes/projects.js";
 import { lifecycleRoutes } from "./routes/lifecycle.js";
+import { draftRoutes } from "./routes/drafts.js";
 import { userRoutes } from "./routes/users.js";
 
 /** Requests that change something must come from the app's own origin. */
@@ -90,6 +91,7 @@ export async function buildServer() {
     await userRoutes(api);
     await projectRoutes(api);
     await lifecycleRoutes(api);
+    await draftRoutes(api);
     await adminRoutes(api);
     await catalogRoutes(api);
     await patchInquiriesRoutes(api);

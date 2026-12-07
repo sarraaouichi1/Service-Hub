@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assembleConfiguration, describeChanges, normalizeDraft, splitConfiguration } from "../src/index.js";
+import { assembleConfiguration, carryOverDraft, describeChanges, normalizeDraft, splitConfiguration } from "../src/index.js";
 import type { OnboardingForm } from "../src/index.js";
 
 const medway: OnboardingForm = {
@@ -129,4 +129,30 @@ test("credentials are never spelled out, only that they changed", () => {
 
 test("an unchanged configuration has nothing to describe", () => {
   assert.deepEqual(describeChanges(medway, structuredClone(medway)).lines, []);
+});
+
+test("a draft for a live operator carries over what it adds, and overwrites nothing", () => {
+  const live = normalizeDraft({
+    product: "smart-web-pay", opName: "Gemeente Amsterdam", opId: "51207", phone: "",
+    cellComputers: [{ key: "a", name: "CC-01", cellId: "100", url: "", ip: "1.1.1.1", port: "8443", uiUserId: "1", uiPassword: "", deviceId: "799", sshPort: "" }],
+    facilities: [{ id: "10", name: "Zuid", city: "", inpayEntry: 0, inpayPayment: 0, cellComputer: "a" }],
+  });
+  const draft = normalizeDraft({
+    product: "smart-web-pay,entervo-connect", opName: "Amsterdam RAI", opId: "51207", phone: "+31 20 000",
+    cellComputers: [
+      { key: "a", name: "CC-01 again", cellId: "100", url: "", ip: "9.9.9.9", port: "", uiUserId: "", uiPassword: "", deviceId: "", sshPort: "" },
+      { key: "b", name: "CC-RAI", cellId: "200", url: "", ip: "2.2.2.2", port: "8443", uiUserId: "2", uiPassword: "", deviceId: "799", sshPort: "" },
+    ],
+    facilities: [
+      { id: "10", name: "Zuid duplicate", city: "", inpayEntry: 0, inpayPayment: 0, cellComputer: "a" },
+      { id: "20", name: "RAI P1", city: "", inpayEntry: 0, inpayPayment: 0, cellComputer: "b" },
+    ],
+  });
+  const { configuration: c, added } = carryOverDraft(live, draft);
+  assert.equal(c.product, "smart-web-pay,entervo-connect");
+  assert.equal(c.opName, "Gemeente Amsterdam", "the name on record stays");
+  assert.equal(c.phone, "+31 20 000", "a blank on record is filled");
+  assert.deepEqual(c.cellComputers!.map((x) => [x.name, x.ip]), [["CC-01", "1.1.1.1"], ["CC-RAI", "2.2.2.2"]]);
+  assert.deepEqual(c.facilities!.map((f) => [f.name, f.cellComputer]), [["Zuid", "a"], ["RAI P1", "b"]]);
+  assert.deepEqual(added, { products: ["entervo-connect"], cellComputers: ["CC-RAI"], facilities: ["RAI P1"] });
 });

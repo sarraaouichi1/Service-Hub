@@ -8,7 +8,9 @@ import { onboardingLayoutFor } from "../../../data/display";
 import { Icon } from "../../../components/Icon";
 import { SimpleFormProvider } from "../../../components/formMode";
 import { ApiError } from "../../../api";
-import { useOnboardingSchemas, useSaveDraft, useSubmitDraft } from "../../../queries";
+import { useOnboardingSchemas, useSubmitDraft } from "../../../queries";
+import { useSaveDraft } from "../context/useSaveDraft";
+import { useDuplicateGate } from "../components/useDuplicateGate";
 import { useAuth } from "../../auth/useAuth";
 import { useOnboarding } from "../context/onboardingContext";
 import { ProductSelectionStep } from "../steps/ProductSelectionStep";
@@ -65,6 +67,17 @@ export function OnePageOnboardingView() {
     ...(showDeliveryCheck ? [{ step: 5, body: <SalesApprovalStep /> }] : []),
   ];
 
+  // A live operator submitted again is usually a mistake: ask first.
+  const duplicates = useDuplicateGate({
+    // After the dialog has closed and handed focus back to the Submit button.
+    onGoBack: () => window.setTimeout(() => {
+      const input = document.querySelector('input[name="opId"]') as HTMLInputElement | null;
+      input?.scrollIntoView({ behavior: "smooth", block: "center" });
+      input?.focus();
+      input?.select();
+    }, 60),
+  });
+
   // One check over every section, then straight to the first problem.
   const submit = async () => {
     setFailure(null);
@@ -75,7 +88,8 @@ export function OnePageOnboardingView() {
       scrollToFirstError();
       return;
     }
-    submitDraft.mutate(getValues());
+    const values = getValues();
+    if (await duplicates.guard(values)) submitDraft.mutate(values);
   };
 
   if (submitted) {
@@ -99,6 +113,7 @@ export function OnePageOnboardingView() {
   return (
     <SimpleFormProvider value={simple}>
       <div className="fade-in onepage">
+        {duplicates.dialog}
         <div className="onepage-intro">
           <div>
             <h2>New onboarding request</h2>

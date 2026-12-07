@@ -128,9 +128,10 @@ These are load-bearing. Don't "simplify" them without reading why.
 - **Continue validates; Back and the step nav don't.** Gating navigation both
   ways would trap a user in a half-filled step.
 - **`mode: "onTouched"`** keeps a field quiet while first filled in, speaks up on
-  blur or on Continue, then re-checks live. It also keeps `formState.isValid`
-  maintained, which gates the submit button. `onChange` scolds mid-typing;
-  `onSubmit` breaks `isValid`.
+  blur or on Continue, then re-checks live. `onChange` scolds mid-typing.
+- **The wizard's Submit is gated by `schemas.isDraftComplete(getValues())`, not
+  `formState.isValid`.** A draft opened from My drafts is reset while no step is
+  mounted, and RHF then leaves `isValid` false until a field changes.
 
 ### Security
 
@@ -238,6 +239,25 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
 - **Router devtools are lazy-loaded behind `import.meta.env.PROD`** so the
   package is dropped from production builds.
 
+### Drafts and the duplicate check (v1.5)
+
+- **A person has several drafts** (`Draft`, by id; `routes/drafts.ts`). The
+  form edits one at a time: `OnboardingProvider` holds its id (kept in
+  sessionStorage so a reload reopens it) and `persistDraft` creates the draft on
+  the first save. Saves arriving while that creation is in flight wait for it,
+  so an autosave plus a click never make two drafts. Use `useSaveDraft` from
+  `context/useSaveDraft.ts`.
+- **Submit names the draft** (`/projects/submit?draft=ID`): its stored
+  credentials are folded back in and only that draft is removed. The old
+  `/draft` endpoints remain as an alias for the latest draft, for scripts.
+- **Before a new onboarding is submitted, its operator ID is looked up**
+  (`/onboarding/duplicates`, `useDuplicateGate`). Matches are described only to
+  someone who may see them; for anyone else, just that they exist. A match can
+  become a change request: `carryOverDraft` (shared, tested) adds what the
+  draft has that the installation lacks and overwrites nothing.
+- **PSP field values may arrive `undefined`** (a field registered but never
+  filled); the schema drops them instead of failing invisibly.
+
 ### Request lifecycle (v1.4)
 
 - **`packages/shared/src/lifecycle.ts` decides who may send back, reject,
@@ -298,7 +318,7 @@ anything user-facing, drive the running app.
   with "Browser extension is not connected". Use Playwright
   (`/opt/homebrew/bin/playwright`, Python, Chromium already downloaded).
   `chromium-cli` is not installed.
-- `scripts/ui-check*.cjs` are the browser checks (six suites, see README).
+- `scripts/ui-check*.cjs` are the browser checks (seven suites, see README).
   `ui-check.cjs` consumes the partner's seeded draft and invites
   `ola.operator@example.com`: re-seed and delete that user between runs.
 - Write browser checks as labelled PASS/FAIL assertions and re-run them after
@@ -350,8 +370,7 @@ Don't re-report these as new findings.
 - **`AUDIT_LOG` is still static seed data**, not written by anything.
 - **Comments are visible to everyone on the request**, partners and customers
   included. There are no S&B-internal notes yet.
-- **One draft per person, no duplicate operator-ID check, no Excel import, no
-  attachments** — the next phases after the lifecycle.
+- **No Excel import, no attachments** — the next phases.
 - **Item 2 — organising data by role rather than by account or country** is
   next and not started. The project list still scopes partners and customers
   by a country guess from their organisation's name (plus their own and their

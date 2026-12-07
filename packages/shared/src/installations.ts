@@ -195,3 +195,60 @@ export function describeChanges(beforeInput: OnboardingForm, afterInput: Onboard
 
   return { lines, addsProducts, removesProducts, addsFacilities, commercial: addsProducts.length > 0 || addsFacilities.length > 0 };
 }
+
+/**
+ * A draft for an operator that is already live, turned into a change to its
+ * installation: what the draft adds is carried over, and nothing on record is
+ * overwritten.
+ *
+ * - products: the installation's, plus any the draft adds;
+ * - cell computers and car parks: the draft's that the installation doesn't
+ *   have yet — matched by cell computer ID and facility ID, the identifiers
+ *   people actually type — are appended; a car park keeps pointing at its cell
+ *   computer, whether that one was carried over or already there;
+ * - everything else: blanks on record are filled from the draft (like a new
+ *   request filling in customer details), set values are kept.
+ *
+ * `added` says what came over, for the form to tell the person.
+ */
+export function carryOverDraft(currentInput: OnboardingForm, draftInput: OnboardingForm) {
+  const current = normalizeDraft(currentInput);
+  const draft = normalizeDraft(draftInput);
+  const merged: OnboardingForm = { ...current };
+
+  for (const [key, value] of Object.entries(draft) as [keyof OnboardingForm, unknown][]) {
+    if (key === "product" || key === "cellComputers" || key === "facilities") continue;
+    const have = merged[key];
+    const blank = have === undefined || have === null || have === "" || (Array.isArray(have) && have.length === 0);
+    if (blank && value !== undefined && value !== "") (merged as Record<string, unknown>)[key] = value;
+  }
+
+  const products = parseProducts(current.product);
+  const addedProducts = parseProducts(draft.product).filter((p) => !products.includes(p));
+  merged.product = [...products, ...addedProducts].join(",");
+
+  const cells = [...(current.cellComputers ?? [])];
+  // The draft's cell computer key → the key it has in the merged configuration.
+  const cellKey = new Map<string, string>();
+  const addedCells: string[] = [];
+  for (const cell of draft.cellComputers ?? []) {
+    const existing = cells.find((c) => cell.cellId.trim() !== "" && c.cellId.trim() === cell.cellId.trim());
+    if (existing) { cellKey.set(cell.key, existing.key); continue; }
+    const key = cells.some((c) => c.key === cell.key) ? `${cell.key}-${cells.length + 1}` : cell.key;
+    cells.push({ ...cell, key });
+    cellKey.set(cell.key, key);
+    addedCells.push(cell.name || cell.cellId || "a cell computer");
+  }
+  merged.cellComputers = cells;
+
+  const facilities = [...(current.facilities ?? [])];
+  const addedFacilities: string[] = [];
+  for (const facility of draft.facilities ?? []) {
+    if (facilities.some((f) => facility.id.trim() !== "" && f.id.trim() === facility.id.trim())) continue;
+    facilities.push({ ...facility, cellComputer: facility.cellComputer ? cellKey.get(facility.cellComputer) ?? facility.cellComputer : facility.cellComputer });
+    addedFacilities.push(facility.name || facility.id || "a car park");
+  }
+  merged.facilities = facilities;
+
+  return { configuration: merged, added: { products: addedProducts, cellComputers: addedCells, facilities: addedFacilities } };
+}

@@ -15,7 +15,9 @@ import type { FieldPath } from "react-hook-form";
 import type { OnboardingForm } from "../../../types";
 import { useOnboarding } from "../context/onboardingContext";
 import { ApiError } from "../../../api";
-import { useOnboardingSchemas, useProducts, useProjects, useSaveDraft, useSubmitDraft } from "../../../queries";
+import { useOnboardingSchemas, useProducts, useProjects, useSubmitDraft } from "../../../queries";
+import { useSaveDraft } from "../context/useSaveDraft";
+import { useDuplicateGate } from "../components/useDuplicateGate";
 
 const route = getRouteApi("/onboarding/wizard/$step");
 
@@ -26,7 +28,7 @@ export function WizardView() {
   const { step } = route.useParams();
   const { project } = route.useSearch();
   const { declared, setDeclared, submitted, setSubmitted } = useOnboarding();
-  const { trigger, formState, getValues, setError } = useFormContext<OnboardingForm>();
+  const { trigger, getValues, setError } = useFormContext<OnboardingForm>();
   const [failure, setFailure] = useState<string | null>(null);
   const schemas = useOnboardingSchemas();
   const products = useProducts();
@@ -56,6 +58,22 @@ export function WizardView() {
       setFailure(error.message);
     },
   });
+
+  // A live operator submitted again is usually a mistake: ask first.
+  const duplicates = useDuplicateGate({
+    onGoBack: () => {
+      goToStep(1);
+      window.setTimeout(() => {
+        const input = document.querySelector('input[name="opId"]') as HTMLInputElement | null;
+        input?.focus();
+        input?.select();
+      }, 300);
+    },
+  });
+  const submitChecked = async () => {
+    const values = getValues();
+    if (await duplicates.guard(values)) submitDraft.mutate(values);
+  };
 
   // The step lives in the URL, so a refresh or a shared link lands on the
   // same step. Out-of-range values are clamped rather than rendering nothing.
@@ -112,8 +130,11 @@ export function WizardView() {
   };
 
   // Submission needs both the declaration ticked and every step's rules met.
-  // `isValid` is the whole draft schema, maintained by the form's onTouched mode.
-  const canSubmit = declared && formState.isValid;
+  // Checked against the rules directly rather than read from formState.isValid:
+  // a draft opened from My drafts is loaded while no step is on screen, and
+  // the form then doesn't compute isValid until a field changes — Submit
+  // stayed disabled on a draft with nothing wrong with it.
+  const canSubmit = declared && wizardStep === LAST_STEP && schemas.isDraftComplete(getValues());
 
   if (submitted) {
     return (
@@ -135,6 +156,7 @@ export function WizardView() {
 
   return (
     <div className="fade-in">
+      {duplicates.dialog}
       <div className="wizard-container">
         {/* Step nav */}
         <div className="wizard-nav">
@@ -238,9 +260,9 @@ export function WizardView() {
                   type="button"
                   className="btn btn-primary"
                   style={{ background: canSubmit ? "var(--green)" : "var(--gray-200)", color: canSubmit ? "white" : "var(--gray-400)", cursor: canSubmit ? "pointer" : "not-allowed" }}
-                  disabled={!canSubmit || submitDraft.isPending}
+                  disabled={!canSubmit || submitDraft.isPending || duplicates.checking}
                   title={canSubmit ? undefined : declared ? "Some steps are still incomplete" : "Tick the confirmation above to submit"}
-                  onClick={() => submitDraft.mutate(getValues())}>
+                  onClick={() => void submitChecked()}>
                   <Icon name="check" /> {isReadyForDeployment ? "Onboarding Confirmation" : "Submit for Review"}
                 </button>
               )}

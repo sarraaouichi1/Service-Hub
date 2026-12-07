@@ -55,7 +55,7 @@ model User {
   updatedAt    DateTime  @updatedAt
 
   sessions     Session[]
-  draft        OnboardingDraft?
+  drafts       Draft[]
 
   /// The customer company this account belongs to. Its users see and can
   /// request changes to that company's installations.
@@ -399,13 +399,19 @@ model PlatformSetting {
   updatedAt           DateTime @updatedAt
 }
 
-/// One working draft per person, so "Save Draft" survives a reload.
-model OnboardingDraft {
-  userId    String   @id
+/// A request someone is still filling in. Several per person: starting a new
+/// onboarding adds one and never replaces another.
+model Draft {
+  id        Int      @id @default(autoincrement())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   data      Json
+  /// Where it came from, when not typed in: the Excel sheet it was imported from.
+  origin    String   @default("")
+  createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId, updatedAt])
 }
 
 /// Patch Management consultations and security inquiries from "Talk with our security experts".

@@ -18,6 +18,15 @@ let failed = 0;
 const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok ? "PASS" : "FAIL"}  ${label}${ok ? "" : "  " + extra}`); };
 const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: false });
 
+// These checks submit the same operator IDs on every run, so from the second
+// run on the duplicate check asks first (see ui-check-drafts.cjs): submit anyway.
+const passDuplicateCheck = async (page) => {
+  const asked = await page.waitForSelector("dialog.duplicate-dialog[open]", { timeout: 2500 }).then(() => true, () => false);
+  if (!asked) return;
+  await page.click('dialog.duplicate-dialog .dup-choice:has-text("Submit") input');
+  await page.click('dialog.duplicate-dialog .modal-actions button:has-text("Submit")');
+};
+
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] });
@@ -37,6 +46,13 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
   // ── Partner (step-by-step wizard): saved draft is discoverable ───────
   // Customers and DevOps get the one-page form instead; see ui-check-onepage.cjs.
   await login("partner@scheidt-bachmann.de");
+  // Start from the seeded draft alone: earlier runs may have left others.
+  {
+    const list = (await (await page.request.get(`${BASE}/api/drafts`)).json()).drafts;
+    const seeded = list.find((d) => d.title === "Medway Hospital");
+    if (!seeded) console.log("NOTE  the partner's seeded draft is gone — re-seed before running this suite");
+    for (const d of list) if (d !== seeded) await page.request.delete(`${BASE}/api/drafts/${d.id}`);
+  }
   await page.goto(`${BASE}/onboarding/dashboard`);
   await page.waitForSelector(".resume-banner", { timeout: 8000 }).catch(() => {});
   check("dashboard shows the saved-draft banner", await page.isVisible(".resume-banner"));
@@ -48,26 +64,30 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
   await page.waitForSelector(".draft-row");
   check("All projects lists the user's own draft", await page.isVisible(".draft-row"));
 
-  await page.click('.sidebar-cta button');
-  await page.waitForSelector("dialog.modal[open]");
-  check("New onboarding asks resume or start fresh", (await page.textContent("dialog.modal"))?.includes("You have a saved draft"));
-  await shot(page, "02-resume-or-start-fresh");
-
-  await page.click('dialog.modal >> text=Resume draft');
+  // My drafts: the saved draft is listed, and opens in the wizard.
+  await page.click('.sidebar a:has-text("My drafts")');
+  await page.waitForSelector(".draft-card");
+  check("My drafts lists the saved draft", (await page.locator(".draft-card").count()) === 1 &&
+    (await page.locator(".draft-card-title").first().innerText()) === "Medway Hospital");
+  check("with how much of it is complete", (await page.locator(".draft-card .draft-progress li").count()) === 6);
+  await shot(page, "02-my-drafts");
+  await page.click('.draft-card button:has-text("Continue"), .draft-card button:has-text("Review")');
   await page.waitForURL(/wizard\/0/);
   await page.click(".wizard-step-item >> nth=2");
   await page.waitForSelector(".row-card");
-  check("resuming loads the draft's two cell computers", (await page.locator(".row-card").count()) === 2);
+  check("continuing loads the draft's two cell computers", (await page.locator(".row-card").count()) === 2);
 
-  // Start fresh instead
+  // New onboarding starts a second draft and keeps the first.
   await page.click('.sidebar-cta button');
-  await page.waitForSelector("dialog.modal[open]");
-  await page.click('dialog.modal >> text=Start fresh');
   await page.waitForURL(/wizard\/0/);
+  check("New onboarding opens an empty form straight away, no question asked", !(await page.isVisible("dialog.modal[open]")));
   await page.waitForTimeout(600);
 
   // ── Step 00: Validation only ─────────────────────────────────────────
   await page.click('text=entervo smart validation');
+  // Choosing a product saves the form — as a new draft, beside the first.
+  await page.waitForFunction(async () => (await (await fetch("/api/drafts")).json()).drafts.length === 2);
+  check("choosing a product saved it as a second draft, keeping the first", true);
   await page.click('button:has-text("Continue")');
   await page.waitForURL(/wizard\/1/);
 
@@ -192,13 +212,14 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
   await shot(page, "07-review-one-page");
   await page.click('.declaration input[type="checkbox"]');
   await page.click('button:has-text("Submit for Review")');
+  await passDuplicateCheck(page);
   await page.waitForSelector("text=Submitted for Review");
   check("a partner can submit the onboarding", true);
 
   // ── Configuration page from All projects ─────────────────────────────
   await page.goto(`${BASE}/onboarding/projects`);
   await page.waitForSelector("text=Central Garage Ltd");
-  check("the draft row is gone after submitting", (await page.locator(".draft-row").count()) === 0);
+  check("the submitted draft left the list; the other one stays", (await page.locator(".draft-row-title").innerText()) === "Medway Hospital");
   await page.click("text=Central Garage Ltd");
   // A row opens the request's page; its full configuration is one link away.
   await page.waitForURL(/\/onboarding\/projects\/\d+$/);
@@ -340,6 +361,7 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
   check("Copy JSON leaves PSP secrets and passwords out", !json3.includes("wl-secret") && !json3.includes("wl-key") && !json3.includes("pw12345"));
   await page.click('.declaration input[type="checkbox"]');
   await page.click('button:has-text("Submit for Review")');
+  await passDuplicateCheck(page);
   await page.waitForSelector("text=Submitted for Review", { timeout: 10000 }).catch(() => {});
   check("an onboarding with all three products submits", await page.isVisible("text=Submitted for Review"));
 

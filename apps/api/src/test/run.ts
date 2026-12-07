@@ -450,7 +450,7 @@ async function main() {
   // Saving the form back (password blank, as the client never has it) keeps it.
   await call("/api/draft", { method: "PUT", cookie: admin.cookie, body: JSON.stringify(legacy.draft) });
   check("a cell computer's password survives a save that omits it", ((await call("/api/draft", { cookie: admin.cookie })).body as { secretsOnFile: string[] }).secretsOnFile.length, 1);
-  const stored = (await prisma.onboardingDraft.findUniqueOrThrow({ where: { userId: adminId } })).data as { cellComputers: { uiPassword: string }[] };
+  const stored = (await prisma.draft.findFirstOrThrow({ where: { userId: adminId }, orderBy: { updatedAt: "desc" } })).data as { cellComputers: { uiPassword: string }[] };
   check("and is still the original value in storage", stored.cellComputers[0].uiPassword, "old-secret");
   await call("/api/draft", { method: "DELETE", cookie: admin.cookie });
 
@@ -480,7 +480,7 @@ async function main() {
   check("the secrets on file are named", pspRead.secretsOnFile.filter(k => k.startsWith("pspConfig.")).sort(), ["pspConfig.fields.apiPassword", "pspConfig.fields.privateKeyPassword", "pspConfig.fields.sharedSecret"]);
   // Saving the form back (secrets blank) keeps them, and submitting then works.
   await call("/api/draft", { method: "PUT", cookie: admin.cookie, body: JSON.stringify(pspRead.draft) });
-  const pspStored = (await prisma.onboardingDraft.findUniqueOrThrow({ where: { userId: adminId } })).data as { pspConfig: { fields: Record<string, string> } };
+  const pspStored = (await prisma.draft.findFirstOrThrow({ where: { userId: adminId }, orderBy: { updatedAt: "desc" } })).data as { pspConfig: { fields: Record<string, string> } };
   check("a save without the PSP secrets keeps them", pspStored.pspConfig.fields.sharedSecret, "shh");
   const fromStored = await call("/api/projects/submit", { method: "POST", cookie: admin.cookie, body: JSON.stringify(pspRead.draft) });
   check("a submission completes its secrets from the saved draft", fromStored.status, 201);
@@ -811,6 +811,88 @@ async function main() {
   const firstSync = await syncInstallations();
   check("an onboarded request from before becomes an installation", [firstSync.created >= 1, Boolean((await prisma.project.findUniqueOrThrow({ where: { id: legacyLive.id } })).installationId)], [true, true]);
   check("and running it again changes nothing", (await syncInstallations()).created, 0);
+
+  // ── v1.5: several drafts per person ─────────────────────────────────────
+  {
+    const cust = (await login(CUSTOMER)).cookie;
+    // Someone who may keep drafts of their own.
+    const other = (await login(PM)).cookie;
+    const post = (path: string, cookie: string, body: unknown) => call(path, { method: "POST", cookie, body: JSON.stringify(body) });
+    type Opened = { id: number; draft: typeof DEMO_ONBOARDING_DRAFT; secretsOnFile: string[] };
+    type Summary = { id: number; title: string; sectionsDone: boolean[]; ready: boolean; cellComputers: number };
+    const list = async (cookie = cust) => (await call("/api/drafts", { cookie })).body as { drafts: Summary[]; limit: number };
+
+    const before = (await list()).drafts.length;
+    const first = await post("/api/drafts", cust, { ...DEMO_ONBOARDING_DRAFT, opName: "Draft One", cellComputers: DEMO_ONBOARDING_DRAFT.cellComputers.map(c => ({ ...c, uiPassword: "kept1" })) });
+    const second = await post("/api/drafts", cust, { opName: "Draft Two" });
+    const d1 = first.body as Opened, d2 = second.body as Opened;
+    check("a second draft is created next to the first", [first.status, second.status, (await list()).drafts.length], [201, 201, before + 2]);
+    check("credentials typed into a draft are never sent back", JSON.stringify(first.body).includes("kept1"), false);
+    check("but it says they are on file", d1.secretsOnFile.length > 0, true);
+    const listed = (await list()).drafts;
+    const one = listed.find(d => d.id === d1.id)!, two = listed.find(d => d.id === d2.id)!;
+    check("the list names each draft and counts its cell computers", [one.title, one.cellComputers, two.title], ["Draft One", 2, "Draft Two"]);
+    check("and shows which parts are complete", [one.sectionsDone.length, one.sectionsDone[0], two.sectionsDone[2]], [6, true, false]);
+    check("the newest first", listed[0]!.id, d2.id);
+    check("someone else's draft is answered as missing", [
+      (await call(`/api/drafts/${d1.id}`, { cookie: other })).status,
+      (await call(`/api/drafts/${d1.id}`, { method: "PUT", cookie: other, body: JSON.stringify({ opName: "x" }) })).status,
+      (await call(`/api/drafts/${d1.id}`, { method: "DELETE", cookie: other })).status,
+    ], [404, 404, 404]);
+    check("nor listed for them", (await list(other)).drafts.some(d => d.id === d1.id), false);
+
+    // Saving one leaves the other alone, and keeps the credentials on file.
+    const opened1 = (await call(`/api/drafts/${d1.id}`, { cookie: cust })).body as Opened;
+    const saved = await call(`/api/drafts/${d1.id}`, { method: "PUT", cookie: cust, body: JSON.stringify({ ...opened1.draft, opName: "Draft One renamed" }) });
+    check("saving a draft by its id", saved.status, 200);
+    const stored1 = (await prisma.draft.findUniqueOrThrow({ where: { id: d1.id } })).data as typeof DEMO_ONBOARDING_DRAFT;
+    check("a blank credential keeps the one on file", [stored1.opName, stored1.cellComputers[0]!.uiPassword], ["Draft One renamed", "kept1"]);
+    check("the other draft is untouched", ((await prisma.draft.findUniqueOrThrow({ where: { id: d2.id } })).data as { opName: string }).opName, "Draft Two");
+
+    // Submitting one removes that draft only.
+    const sub = await call(`/api/projects/submit?draft=${d1.id}`, { method: "POST", cookie: cust, body: JSON.stringify(opened1.draft) });
+    check("a draft is submitted by its id, its credentials folded back in", sub.status, 201);
+    check("that draft is gone, the other stays", [await prisma.draft.count({ where: { id: d1.id } }), await prisma.draft.count({ where: { id: d2.id } })], [0, 1]);
+    check("an opened draft that was submitted meanwhile says so", (await call(`/api/drafts/${d1.id}`, { cookie: cust })).status, 404);
+
+    // A limit, so a runaway script can't fill the table.
+    const custId = (await prisma.user.findUniqueOrThrow({ where: { email: CUSTOMER } })).id;
+    const have = await prisma.draft.count({ where: { userId: custId } });
+    await prisma.draft.createMany({ data: Array.from({ length: Math.max(0, 25 - have) }, () => ({ userId: custId, data: {}, origin: "limit-test" })) });
+    const over = await post("/api/drafts", cust, {});
+    check("past the limit a new draft is refused, saying what to do", [over.status, String(over.body?.message).includes("delete one")], [409, true]);
+    await prisma.draft.deleteMany({ where: { userId: custId, origin: "limit-test" } });
+    check("deleting a draft", (await call(`/api/drafts/${d2.id}`, { method: "DELETE", cookie: cust })).status, 204);
+  }
+
+  // ── v1.5: is this operator already on record? ───────────────────────────
+  {
+    const cust = (await login(CUSTOMER)).cookie;
+    const nl = (await login("partner@scheidt-bachmann.de")).cookie;
+    const pm = (await login(PM)).cookie;
+    const sales = (await login(SALES)).cookie;
+    type Dupes = { installations: { name: string; products: string[]; cellComputers: number }[]; otherInstallations: number; requests: { id: number; status: string }[]; otherRequests: number };
+    const dupes = async (opId: string, cookie: string) => (await call(`/api/onboarding/duplicates?opId=${opId}`, { cookie })) as unknown as { status: number; body: Dupes };
+    const medway = DEMO_ONBOARDING_DRAFT.opId;
+
+    const own = await dupes(medway, cust);
+    check("the customer is told their own operator is already live, with what it has",
+      [own.status, own.body.installations.map(i => i.name).includes("Medway Hospital"), own.body.installations[0]!.cellComputers > 0], [200, true, true]);
+    const staff = await dupes(medway, pm);
+    check("S&B staff see it too", staff.body.installations.some(i => i.name === "Medway Hospital"), true);
+    const other = await dupes(medway, nl);
+    check("another partner learns only that it exists, not whose it is",
+      [other.body.installations.length, other.body.otherInstallations > 0], [0, true]);
+    check("nothing is looked up for a malformed operator ID", (await dupes("12", cust)).body, { installations: [], otherInstallations: 0, requests: [], otherRequests: 0 });
+    check("an operator ID nobody has is clear", (await dupes("99991", cust)).body.installations.length + (await dupes("99991", cust)).body.otherInstallations, 0);
+    check("only someone who submits can ask", (await dupes(medway, sales)).status, 403);
+
+    // A request under way for the same operator counts too.
+    const fresh = (await call("/api/projects/submit", { method: "POST", cookie: cust, body: JSON.stringify({ ...DEMO_ONBOARDING_DRAFT, opId: "99992", cellComputers: DEMO_ONBOARDING_DRAFT.cellComputers.map(c => ({ ...c, uiPassword: "x" })), pspConfig: { ...DEMO_ONBOARDING_DRAFT.pspConfig, fields: { ...DEMO_ONBOARDING_DRAFT.pspConfig.fields, apiPassword: "a", sharedSecret: "b", privateKeyPassword: "c" } } }) })).body?.project as { id: number };
+    const pending = await dupes("99992", cust);
+    check("a request already under way for the operator is found", pending.body.requests.map(r => r.id), [fresh.id]);
+    check("and is not described to a partner who can't see it", [(await dupes("99992", nl)).body.requests.length, (await dupes("99992", nl)).body.otherRequests], [0, 1]);
+  }
 
   // ── v1.4: request lifecycle ─────────────────────────────────────────────
   {

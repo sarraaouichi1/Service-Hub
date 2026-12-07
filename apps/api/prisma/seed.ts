@@ -48,16 +48,12 @@ async function main() {
     });
   }
 
-  // Each seeded account gets the demo draft as its saved draft, so the wizard
-  // opens on something to work with rather than a blank form.
+  // Each seeded account without a draft gets the demo one, so My drafts and
+  // the wizard open on something to work with rather than nothing.
   for (const seeded of users) {
     const row = await prisma.user.findUnique({ where: { email: seeded.email } });
-    if (!row) continue;
-    await prisma.onboardingDraft.upsert({
-      where: { userId: row.id },
-      update: {},
-      create: { userId: row.id, data: DEMO_ONBOARDING_DRAFT },
-    });
+    if (!row || (await prisma.draft.count({ where: { userId: row.id } })) > 0) continue;
+    await prisma.draft.create({ data: { userId: row.id, data: DEMO_ONBOARDING_DRAFT } });
   }
 
   for (const project of PROJECTS) {

@@ -380,3 +380,23 @@ export interface PatchServiceTier {
   popular: boolean;
   features: string[];
 }
+
+/** One of a person's drafts, as the My drafts page lists it. */
+export interface DraftSummary {
+  id: number;
+  /** The operator name, or "Untitled onboarding" before one is entered. */
+  title: string;
+  products: string[];
+  country: string;
+  opId: string;
+  cellComputers: number;
+  facilities: number;
+  /** Per form section (products … delivery), whether its fields all pass. */
+  sectionsDone: boolean[];
+  /** Every rule passes: it can be submitted as it is. */
+  ready: boolean;
+  /** The Excel sheet it was imported from, if any. */
+  origin: string;
+  createdAt: string;
+  updatedAt: string;
+}

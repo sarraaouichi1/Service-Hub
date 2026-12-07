@@ -2,7 +2,7 @@ import type { CSSProperties } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { STATUS_COLOR, STATUS_MAP, countByStatus, progressPct } from "../../../data/display";
 import { AsyncSection } from "../../../components/AsyncSection";
-import { useProjects } from "../../../queries";
+import { useDrafts, useProjects } from "../../../queries";
 import { ProjectMeta } from "../components/ProjectMeta";
 import { Can } from "../../auth/Can";
 import { useAuth } from "../../auth/useAuth";
@@ -29,7 +29,8 @@ const greeting = () => {
 
 export function DashboardView() {
   const navigate = useNavigate();
-  const { currentUser, requestNewOnboarding, savedDraft, resumeDraft, startFresh } = useOnboarding();
+  const { currentUser, startNewOnboarding: requestNewOnboarding, openDraft } = useOnboarding();
+  const drafts = useDrafts().data?.drafts ?? [];
   const projects = useProjects();
   const { can } = useAuth();
 
@@ -101,16 +102,24 @@ export function DashboardView() {
         title={`${greeting()}, ${currentUser.name.split(" ")[0]}`}
         description="Where every onboarding project stands, from first draft to live."
       />
-      {savedDraft && (
+      {drafts.length > 0 && (
         <div className="resume-banner" role="status">
           <div className="icon-tile sm"><Icon name="fileText" size={18} /></div>
           <div className="resume-banner-text">
             <div className="resume-banner-title">Continue where you left off</div>
-            <div>Your draft <strong>{savedDraft.title}</strong> was saved {formatSavedAt(savedDraft.savedAt)}.</div>
+            <div>
+              {drafts.length === 1
+                ? <>Your draft <strong>{drafts[0]!.title}</strong> was saved {formatSavedAt(drafts[0]!.updatedAt)}.</>
+                : <>You have {drafts.length} drafts — the latest, <strong>{drafts[0]!.title}</strong>, was saved {formatSavedAt(drafts[0]!.updatedAt)}.</>}
+            </div>
           </div>
           <div className="resume-banner-actions">
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { if (window.confirm("Delete the saved draft? This can't be undone.")) startFresh(); }}>Discard</button>
-            <button type="button" className="btn btn-primary btn-sm" onClick={resumeDraft}>Resume draft <Icon name="arrowRight" size={14} /></button>
+            {drafts.length > 1 && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => void navigate({ to: "/onboarding/drafts" })}>All drafts</button>
+            )}
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => void openDraft(drafts[0]!.id)}>
+              Continue {drafts.length > 1 ? "the latest" : "draft"} <Icon name="arrowRight" size={14} />
+            </button>
           </div>
         </div>
       )}
