@@ -115,24 +115,46 @@ const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok 
   check("a link switches to the step-by-step wizard", await page.isVisible("text=Step-by-step instead"));
   await shot("22-devops-one-page", true);
 
-  // ── Per-field copy buttons on the configuration page ─────────────────
+  // ── The configuration tab: every field, a Copy button on each ────────
+  // (signed in as DevOps here, who works from it)
   await page.goto(`${BASE}/onboarding/projects`);
   await page.click("text=Quick Operator Ltd");
-  // A row opens the request's page; its full configuration is one link away.
-  await page.waitForSelector(".request-page .request-summary");
-  await page.click('a:has-text("Full configuration")');
-  await page.waitForSelector(".config-view");
-  check("Copy JSON and Copy configuration are still at the top", await page.isVisible('.config-toolbar button:has-text("Copy JSON")') && await page.isVisible('.config-toolbar button:has-text("Copy configuration")'));
+  await page.waitForSelector(".request-page .config-view");
+  check("for DevOps a request opens on its configuration", (await page.locator('.request-tab[aria-selected="true"]').innerText()).includes("Configuration"));
+  check("the next step stays above the tabs", await page.isVisible(".next-step"));
+  check("Copy JSON and Copy everything are at the top", await page.isVisible('.config-toolbar button:has-text("Copy JSON")') && await page.isVisible('.config-toolbar button:has-text("Copy everything")'));
   const buttons = await page.locator(".copy-cell").count();
   check("every filled field has its own copy button", buttons > 20, String(buttons));
-  check("each copy button is labelled \"Copy\" and visible without hovering", (await page.locator('button[aria-label="Copy Public IP"]').innerText()).trim() === "Copy");
-  await page.click('button[aria-label="Copy Public IP"]');
-  const confirmed = await page.waitForSelector('button[aria-label="Copy Public IP"]:has-text("Copied")', { timeout: 1000 }).then(() => true, () => false);
+  const ipButton = page.locator('button[aria-label^="Copy Public IP ("]').first();
+  check("each copy button is labelled \"Copy\" and visible without hovering", (await ipButton.innerText()).trim() === "Copy");
+  check("and names which cell computer it belongs to", /Copy Public IP \(.+\)/.test(await ipButton.getAttribute("aria-label")));
+  await ipButton.click();
+  const confirmed = await page.waitForSelector('.copy-cell.done:has-text("Copied")', { timeout: 1000 }).then(() => true, () => false);
   check("the button confirms with \"Copied\"", confirmed);
   check("a field's copy button copies just that value", (await page.evaluate(() => navigator.clipboard.readText())) === "203.0.113.10");
+  check("the toolbar says what was copied", (await page.locator(".config-copied").innerText()).includes("Public IP"));
   check("an empty field has no copy button", (await page.locator('.review-row:has(.review-key:text-is("Public URL")) .copy-cell').count()) === 0);
-  await page.hover('button[aria-label="Copy Public IP"]');
+  await page.locator(".review-row.copyable .copy-value").first().click();
+  check("clicking a value copies it too", (await page.locator(".config-copied").innerText()).startsWith("Copied"));
+  // A whole cell computer at once.
+  await page.locator('.config-group:has(.config-group-title) button.copy-block').first().click();
+  const block = await page.evaluate(() => navigator.clipboard.readText());
+  check("Copy all copies one cell computer as label: value lines", /Public IP:\s+203\.0\.113\.10/.test(block) && !block.includes("—"), block.slice(0, 200));
+  // Finding a field.
+  const before = await page.locator(".review-row").count();
+  await page.fill('input[aria-label="Find a field"]', "public port");
+  const shown = await page.locator(".review-row.copyable .review-key").allInnerTexts();
+  check("searching narrows the page to matching fields", shown.length > 0 && shown.length < before && shown.every((k) => /public port/i.test(k)), shown.join("|"));
+  await page.fill('input[aria-label="Find a field"]', "zzzz");
+  check("and says when nothing matches", await page.isVisible("text=No field matches"));
+  await page.fill('input[aria-label="Find a field"]', "");
+  await page.hover('.copy-cell >> nth=3');
   await shot("23-copy-per-field");
+  // Old links to the separate configuration page land on the tab.
+  const id = page.url().match(/projects\/(\d+)/)[1];
+  await page.goto(`${BASE}/onboarding/projects/${id}/configuration`);
+  await page.waitForURL(new RegExp(`/onboarding/projects/${id}\\?tab=configuration`));
+  check("the old configuration address opens the tab", await page.waitForSelector(".config-view").then(() => true, () => false));
 
   await browser.close();
   console.log(failed === 0 ? "\nALL PASS" : `\n${failed} FAILED`);

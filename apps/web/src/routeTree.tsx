@@ -37,7 +37,6 @@ import { PatchProcessView } from "./modules/patch/views/PatchProcessView";
 import { PatchSystemsView } from "./modules/patch/views/PatchSystemsView";
 import { ActivateView } from "./modules/auth/ActivateView";
 import { OnePageOnboardingView } from "./modules/onboarding/views/OnePageOnboardingView";
-import { ProjectConfigurationView } from "./modules/onboarding/views/ProjectConfigurationView";
 import { ProjectDetailView } from "./modules/onboarding/requests/ProjectDetailView";
 import { ResubmitView } from "./modules/onboarding/requests/ResubmitView";
 import { PatchAutomoxView } from "./modules/patch/views/PatchAutomoxView";
@@ -161,6 +160,10 @@ const projectDetailRoute = createRoute({
   path: "projects/$id",
   component: ProjectDetailView,
   staticData: { title: "Projects — Request" } satisfies RouteStaticData,
+  // Absent, the page picks: the configuration for whoever deploys, the overview for everyone else.
+  validateSearch: (search: Record<string, unknown>): { tab?: "overview" | "configuration" } => ({
+    tab: search.tab === "overview" || search.tab === "configuration" ? search.tab : undefined,
+  }),
 });
 
 /** A request sent back for changes, corrected and sent on again. */
@@ -171,12 +174,13 @@ const projectResubmitRoute = createRoute({
   staticData: { title: "Projects — Make changes" } satisfies RouteStaticData,
 });
 
-/** Everything a project was submitted with, on one page, ready to copy. */
+/** The configuration used to have a page of its own; old links land on its tab now. */
 const projectConfigurationRoute = createRoute({
   getParentRoute: () => onboardingRoute,
   path: "projects/$id/configuration",
-  component: ProjectConfigurationView,
-  staticData: { title: "Projects — Configuration" } satisfies RouteStaticData,
+  beforeLoad: ({ params }) => {
+    throw redirect({ to: "/onboarding/projects/$id", params: { id: params.id }, search: { tab: "configuration" }, replace: true });
+  },
 });
 
 const installationsRoute = createRoute({

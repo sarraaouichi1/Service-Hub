@@ -228,6 +228,16 @@ export function buildConfigurationSections(
   return sections;
 }
 
+/** One section or block as "Label: value" lines, for its Copy all button. Empty fields are left out. */
+export function rowsToText(block: { title: string; rows: [string, string][]; groups?: { title: string; rows: [string, string][] }[] }): string {
+  const filled = (rows: [string, string][]) => rows.filter(([, v]) => /[^—\s/()]/.test(v));
+  const width = Math.max(10, ...[...block.rows, ...(block.groups ?? []).flatMap(g => g.rows)].map(([k]) => k.length));
+  const line = ([k, v]: [string, string], indent = "") => `${indent}${(k + ":").padEnd(width + 2)}${v}`;
+  const out = [block.title, ...filled(block.rows).map(r => line(r))];
+  for (const g of block.groups ?? []) out.push(`  - ${g.title}`, ...filled(g.rows).map(r => line(r, "      ")));
+  return out.join("\n");
+}
+
 /** Plain text for the clipboard: readable in an email and in a ticket. */
 export function sectionsToText(title: string, sections: ConfigSection[]): string {
   const width = Math.max(...sections.flatMap(s => [...s.rows, ...(s.groups ?? []).flatMap(g => g.rows)]).map(([k]) => k.length), 10);

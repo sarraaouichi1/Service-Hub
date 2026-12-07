@@ -1,26 +1,27 @@
 import { useMemo, useState } from "react";
-import { Link, getRouteApi } from "@tanstack/react-router";
+import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { REQUEST_SECTIONS, availableActions, type Project, type ProjectEvent, type ProjectStatus } from "@service-hub/shared";
 import { Icon } from "../../../components/Icon";
 import { AsyncSection } from "../../../components/AsyncSection";
 import { STATUS_MAP } from "../../../data/display";
-import { keys, useProductLookup, useProject, useProjectEvents, usePsps, useUpdateProject } from "../../../queries";
+import { keys, useProductLookup, useProject, useProjectConfiguration, useProjectEvents, usePsps, useUpdateProject } from "../../../queries";
 import { useAuth } from "../../auth/useAuth";
 import { ApiError } from "../../../api";
 import { ConfirmDelivery } from "./ConfirmDelivery";
 import { ActionDialog, type DialogAction } from "./ActionDialog";
 import { Activity } from "./Activity";
 import { formatWhen } from "./formatWhen";
+import { ConfigurationView } from "../configuration/ConfigurationView";
 
 const route = getRouteApi("/onboarding/projects/$id");
 
 /**
  * One request on one page: where it stands, what happens next and who does
- * it, what it contains, and everything that happened to it. Every lifecycle
- * step — confirming, deploying, sending back, rejecting, withdrawing — starts
- * here; the buttons drawn come from the same `availableActions` the server
- * enforces.
+ * it, and two tabs — an overview with its history and comments, and its full
+ * configuration with a Copy button on every field. Every lifecycle step —
+ * confirming, deploying, sending back, rejecting, withdrawing — starts here;
+ * the buttons drawn come from the same `availableActions` the server enforces.
  */
 export function ProjectDetailView() {
   const id = Number(route.useParams().id);
@@ -37,8 +38,16 @@ export function ProjectDetailView() {
   );
 }
 
+type Tab = "overview" | "configuration";
+
 function RequestDetail({ project: p }: { project: Project }) {
   const { user, can } = useAuth();
+  const navigate = useNavigate();
+  // DevOps works from the configuration, so it opens there for them; a link
+  // can name either tab.
+  const tab: Tab = route.useSearch().tab ?? (can("project:deploy") ? "configuration" : "overview");
+  const setTab = (next: Tab) =>
+    void navigate({ to: "/onboarding/projects/$id", params: { id: String(p.id) }, search: { tab: next }, replace: true });
   const events = useProjectEvents(p.id);
   const actions = availableActions(p, user?.permissions);
   const [dialog, setDialog] = useState<DialogAction | null>(null);
@@ -81,17 +90,35 @@ function RequestDetail({ project: p }: { project: Project }) {
         </div>
       )}
 
-      <div className="request-grid">
-        <div className="request-main">
-          <NextStep project={p} actions={actions} onAction={setDialog} canDeploy={can("project:deploy")} canConfirm={can("payment:confirm")} />
-          <Summary project={p} />
-        </div>
-        <aside className="request-side" aria-label="Activity">
-          <AsyncSection query={events} label="the history">
-            {(list) => <Activity projectId={p.id} events={list} />}
-          </AsyncSection>
-        </aside>
+      <NextStep project={p} actions={actions} onAction={setDialog} canDeploy={can("project:deploy")} canConfirm={can("payment:confirm")} />
+
+      <div className="request-tabs" role="tablist" aria-label="Request">
+        {(["overview", "configuration"] as const).map((t) => (
+          <button key={t} type="button" role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls={`panel-${t}`}
+            className={`request-tab${tab === t ? " active" : ""}`} onClick={() => setTab(t)}>
+            <Icon name={t === "overview" ? "fileText" : "copy"} size={14} />
+            {t === "overview" ? "Overview & activity" : "Configuration — copy fields"}
+            {t === "overview" && (events.data?.filter((e) => e.kind === "comment").length ?? 0) > 0 && (
+              <span className="request-tab-count">{events.data!.filter((e) => e.kind === "comment").length}</span>
+            )}
+          </button>
+        ))}
       </div>
+
+      {tab === "overview" ? (
+        <div className="request-grid" role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
+          <Summary project={p} onShowConfiguration={() => setTab("configuration")} />
+          <aside className="request-side" aria-label="Activity">
+            <AsyncSection query={events} label="the history">
+              {(list) => <Activity projectId={p.id} events={list} />}
+            </AsyncSection>
+          </aside>
+        </div>
+      ) : (
+        <div role="tabpanel" id="panel-configuration" aria-labelledby="tab-configuration">
+          <RequestConfiguration project={p} />
+        </div>
+      )}
 
       {dialog && <ActionDialog project={p} action={dialog} onClose={() => setDialog(null)} />}
     </>
@@ -186,7 +213,7 @@ function NextStep({ project: p, actions, onAction, canDeploy, canConfirm }: {
   } else if (p.status === "approved" && mine) {
     body = (
       <>
-        <p>Provision the installation from the configuration below, then mark it live. {p.kind === "change" ? "The installation is updated in the same step." : "The installation is created in the same step."}</p>
+        <p>Provision the installation from the Configuration tab below — every field has its own Copy button — then mark it live. {p.kind === "change" ? "The installation is updated in the same step." : "The installation is created in the same step."}</p>
         <div className="next-step-actions">
           <button type="button" className="btn btn-primary btn-deploy" disabled={deploy.isPending}
             onClick={() => deploy.mutate({ id: p.id, patch: { status: "onboarded", version: p.version } })}>
@@ -233,7 +260,27 @@ const WAITING: Partial<Record<ProjectStatus, string>> = {
   withdrawn: "Withdrawn. Nothing more happens to this request.",
 };
 
-function Summary({ project: p }: { project: Project }) {
+/** Every field the request was submitted with, a Copy button on each. */
+function RequestConfiguration({ project: p }: { project: Project }) {
+  const configuration = useProjectConfiguration(p.id);
+  return (
+    <AsyncSection query={configuration} label="the configuration">
+      {(result) => result.configuration ? (
+        // The number lives on the project — Sales may have entered or
+        // corrected it after submission — so it wins over the submitted copy.
+        <ConfigurationView
+          data={{ ...result.configuration, salesOrderNumber: p.salesOrderNumber || result.configuration.salesOrderNumber }}
+          title={`Onboarding — ${p.name} (request #${p.id})`} />
+      ) : (
+        <div className="empty-panel">
+          This request was submitted before configurations were kept with requests, so there is no configuration to show.
+        </div>
+      )}
+    </AsyncSection>
+  );
+}
+
+function Summary({ project: p, onShowConfiguration }: { project: Project; onShowConfiguration: () => void }) {
   const productById = useProductLookup();
   const psps = usePsps();
   const products = p.product.split(",").filter(Boolean).map((id) => productById[id]?.name ?? id);
@@ -242,9 +289,9 @@ function Summary({ project: p }: { project: Project }) {
     <section className="request-summary" aria-labelledby="summary-title">
       <div className="request-summary-head">
         <h2 id="summary-title" className="admin-section-title"><Icon name="fileText" size={16} /> Request</h2>
-        <Link to="/onboarding/projects/$id/configuration" params={{ id: String(p.id) }} className="btn btn-ghost btn-sm">
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onShowConfiguration}>
           Full configuration <Icon name="arrowRight" size={13} />
-        </Link>
+        </button>
       </div>
       <dl className="channel-facts inst-facts">
         <dt>Products</dt><dd>{products.join(", ") || "—"}</dd>

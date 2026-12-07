@@ -264,6 +264,14 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   endpoint (it used to return any project to anyone signed in).
 - **An onboarded row opens its installation**; every other row opens
   `/onboarding/projects/$id`.
+- **The configuration is a tab of the request page** (`?tab=configuration`),
+  the default for anyone with `project:deploy` — DevOps provisions from it.
+  The old `/projects/$id/configuration` address redirects there. Every field
+  has its own Copy button; blocks and sections copy with `rowsToText`, the
+  whole page with `sectionsToText`, both from `buildConfigurationSections`, so
+  what is shown and what is pasted can't disagree.
+- **`.config-view` must not get an `overflow`**: it would become the sticky
+  toolbar's scroll container and the search box would scroll away.
 
 ## Writing code here
 

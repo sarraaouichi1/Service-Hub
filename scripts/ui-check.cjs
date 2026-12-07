@@ -204,13 +204,13 @@ const shot = (page, name) => page.screenshot({ path: `${SHOTS}/${name}.png`, ful
   await page.waitForURL(/\/onboarding\/projects\/\d+$/);
   await page.waitForSelector(".request-page .request-summary");
   check("a submitted project opens on its own page", (await page.locator(".request-title-row .badge").first().innerText()) === "Delivery Check");
-  await page.click('a:has-text("Full configuration")');
+  await page.click('button:has-text("Full configuration")');
   await page.waitForURL(/configuration/);
   await page.waitForSelector(".config-view");
-  await page.click('button:has-text("Copy configuration")');
+  await page.click('button:has-text("Copy everything")');
   const text = await page.evaluate(() => navigator.clipboard.readText());
   check("Copy configuration gives readable text", text.includes("## Cell computers (2)") && text.includes("CC-South"));
-  await page.click('.config-section-head >> nth=1');
+  await page.click('.config-section-toggle >> nth=1');
   check("sections collapse", (await page.locator(".config-section.open").count()) < (await page.locator(".config-section").count()));
   await shot(page, "08-project-configuration");
 

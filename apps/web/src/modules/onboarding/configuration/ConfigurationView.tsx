@@ -1,16 +1,18 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { PSP_DEFINITIONS } from "@service-hub/shared";
 import type { OnboardingForm } from "../../../types";
-
-const PSP_SECRET_KEYS = PSP_DEFINITIONS.flatMap((p) => p.fields.filter((f) => f.secret).map((f) => f.key));
 import { Icon } from "../../../components/Icon";
 import { useProducts, usePsps } from "../../../queries";
-import { buildConfigurationSections, sectionsToText } from "./sections";
+import { buildConfigurationSections, rowsToText, sectionsToText, type ConfigSection } from "./sections";
+
+const PSP_SECRET_KEYS = PSP_DEFINITIONS.flatMap((p) => p.fields.filter((f) => f.secret).map((f) => f.key));
 
 /**
- * Every step of an onboarding on one page, each section collapsible, with the
- * copy buttons the testers asked for: plain text to paste into a ticket or an
- * email, and JSON for tooling.
+ * Every field of an onboarding on one page, laid out for whoever provisions it
+ * — DevOps, mostly, pasting values into the cell computer and the PSP portal
+ * one at a time. So every value has its own Copy button, every cell computer
+ * and car park can be copied as a block, every section as a whole, and the
+ * search box narrows a long configuration to the field being looked for.
  *
  * A stored configuration arrives without credentials (the API strips them), but
  * in the wizard the form still holds whatever was typed this session — so the
@@ -29,6 +31,32 @@ function withoutCredentials(data: OnboardingForm): OnboardingForm {
   return copy;
 }
 
+/** "—", "— / —" and the like mean nothing was entered: nothing to copy. */
+const hasValue = (value: string) => /[^—\s/()]/.test(value);
+
+type Copied = { what: string; ok: boolean } | null;
+
+/**
+ * Copies to the clipboard and says so in one place on the page, for sighted
+ * users and screen readers alike. Clipboard access can be refused (an
+ * insecure origin, a denied permission): that is said too, never hidden.
+ */
+function useClipboard() {
+  const [copied, setCopied] = useState<Copied>(null);
+  const timer = useRef<number | undefined>(undefined);
+  const copy = async (what: string, text: string) => {
+    let ok = true;
+    try { await navigator.clipboard.writeText(text); } catch { ok = false; }
+    setCopied({ what, ok });
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setCopied(null), 2500);
+    return ok;
+  };
+  return { copied, copy };
+}
+
+type Clip = ReturnType<typeof useClipboard>;
+
 export function ConfigurationView({ data, title }: { data: OnboardingForm; title: string }) {
   const products = useProducts().data;
   const psps = usePsps().data;
@@ -38,20 +66,25 @@ export function ConfigurationView({ data, title }: { data: OnboardingForm; title
   }), [data, products, psps]);
 
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
-  const [copied, setCopied] = useState<"text" | "json" | "failed" | null>(null);
+  const [query, setQuery] = useState("");
+  const clip = useClipboard();
 
-  const copy = async (kind: "text" | "json") => {
-    const payload = kind === "text" ? sectionsToText(title, sections) : JSON.stringify(withoutCredentials(data), null, 2);
-    try {
-      await navigator.clipboard.writeText(payload);
-      setCopied(kind);
-    } catch {
-      // Clipboard access can be refused (an insecure origin, a denied
-      // permission); say so rather than pretending it worked.
-      setCopied("failed");
-    }
-    window.setTimeout(() => setCopied(null), 2500);
-  };
+  // The search keeps the rows whose label or value matches, and the whole
+  // block when its title does ("CC-South", "Car park 2").
+  const visible = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return sections;
+    const match = ([k, v]: [string, string]) => k.toLowerCase().includes(q) || v.toLowerCase().includes(q);
+    return sections.map((s): ConfigSection => {
+      if (s.title.toLowerCase().includes(q)) return s;
+      return {
+        ...s,
+        rows: s.rows.filter(match),
+        groups: s.groups?.map(g => (g.title.toLowerCase().includes(q) ? g : { ...g, rows: g.rows.filter(match) })).filter(g => g.rows.length > 0),
+      };
+    }).filter(s => s.rows.length > 0 || (s.groups?.length ?? 0) > 0);
+  }, [sections, query]);
+  const fieldCount = sections.reduce((n, s) => n + s.rows.length + (s.groups ?? []).reduce((m, g) => m + g.rows.length, 0), 0);
 
   const toggle = (id: string) => setCollapsed(prev => {
     const next = new Set(prev);
@@ -62,41 +95,52 @@ export function ConfigurationView({ data, title }: { data: OnboardingForm; title
   return (
     <div className="config-view">
       <div className="config-toolbar">
-        <div className="config-toolbar-actions">
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCollapsed(new Set())}>Expand all</button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCollapsed(new Set(sections.map(s => s.id)))}>Collapse all</button>
+        <div className="config-search">
+          <Icon name="search" size={14} />
+          <input type="search" className="form-input" value={query} onChange={(e) => setQuery(e.target.value)}
+            placeholder={`Find a field — e.g. IP, port, store ID (${fieldCount} fields)`} aria-label="Find a field" />
         </div>
         <div className="config-toolbar-actions">
-          <span className="config-copied" role="status" aria-live="polite">
-            {copied === "text" && "Configuration copied"}
-            {copied === "json" && "JSON copied"}
-            {copied === "failed" && "Copy failed — your browser blocked clipboard access"}
+          <span className={`config-copied${clip.copied && !clip.copied.ok ? " failed" : ""}`} role="status" aria-live="polite">
+            {clip.copied && (clip.copied.ok ? <><Icon name="check" size={13} /> Copied: {clip.copied.what}</> : "Copy failed — your browser blocked clipboard access")}
           </span>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void copy("json")}>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCollapsed(new Set())}>Expand all</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCollapsed(new Set(sections.map(s => s.id)))}>Collapse all</button>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void clip.copy("JSON", JSON.stringify(withoutCredentials(data), null, 2))}>
             <Icon name="fileText" size={14} /> Copy JSON
           </button>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => void copy("text")}>
-            <Icon name="copy" size={14} /> Copy configuration
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => void clip.copy("the whole configuration", sectionsToText(title, sections))}>
+            <Icon name="copy" size={14} /> Copy everything
           </button>
         </div>
       </div>
 
-      {sections.map(section => {
-        const open = !collapsed.has(section.id);
+      {visible.length === 0 && <div className="empty-panel">No field matches “{query}”.</div>}
+
+      {visible.map(section => {
+        // A search opens every section it finds something in.
+        const open = query.trim() !== "" || !collapsed.has(section.id);
+        const bodyId = `config-body-${section.id}`;
         return (
-          <section className={`config-section${open ? " open" : ""}`} key={section.id}>
-            <button type="button" className="config-section-head" aria-expanded={open} onClick={() => toggle(section.id)}>
-              <Icon name={section.icon} size={14} />
-              <span>{section.title}</span>
-              <Icon name="chevronDown" size={14} />
-            </button>
+          <section className={`config-section${open ? " open" : ""}`} key={section.id} aria-labelledby={`config-h-${section.id}`}>
+            <div className="config-section-head">
+              <button type="button" className="config-section-toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => toggle(section.id)}>
+                <Icon name={section.icon} size={14} />
+                <span id={`config-h-${section.id}`}>{section.title}</span>
+                <Icon name="chevronDown" size={14} />
+              </button>
+              <CopyBlockButton label={section.title} text={rowsToText(section)} clip={clip} />
+            </div>
             {open && (
-              <div className="config-section-body">
-                {section.rows.map(([k, v]) => <CopyRow key={k} label={k} value={v} />)}
+              <div className="config-section-body" id={bodyId}>
+                {section.rows.map(([k, v]) => <CopyRow key={k} label={k} value={v} context={section.title} clip={clip} />)}
                 {section.groups?.map(group => (
                   <div className="config-group" key={group.title}>
-                    <div className="config-group-title">{group.title}</div>
-                    {group.rows.map(([k, v]) => <CopyRow key={k} label={k} value={v} />)}
+                    <div className="config-group-head">
+                      <div className="config-group-title">{group.title}</div>
+                      <CopyBlockButton label={group.title} text={rowsToText(group)} clip={clip} />
+                    </div>
+                    {group.rows.map(([k, v]) => <CopyRow key={k} label={k} value={v} context={group.title} clip={clip} />)}
                   </div>
                 ))}
                 {section.rows.length === 0 && !section.groups?.length && <div className="review-row"><div className="review-key">Nothing added</div><div className="review-val">—</div></div>}
@@ -109,35 +153,42 @@ export function ConfigurationView({ data, title }: { data: OnboardingForm; title
   );
 }
 
+/** Copies a whole section or block — one cell computer, one car park — as "Label: value" lines. */
+function CopyBlockButton({ label, text, clip }: { label: string; text: string; clip: Clip }) {
+  return (
+    <button type="button" className="btn btn-ghost btn-sm copy-block" onClick={() => void clip.copy(label, text)} aria-label={`Copy all of ${label}`}>
+      <Icon name="copy" size={13} /> Copy all
+    </button>
+  );
+}
+
 /**
- * One label/value row with its own copy button on the right — for pasting a
- * single value (an IP, a store ID) into the cell computer or a PSP portal.
- * Empty values ("—") get no button: there is nothing to copy.
+ * One field: its label, its value, and a Copy button for that value alone —
+ * for pasting an IP or a store ID straight into where it goes. The value
+ * itself copies on click too. Empty values get no button.
  */
-function CopyRow({ label, value }: { label: string; value: string }) {
-  const [state, setState] = useState<"idle" | "done" | "failed">("idle");
-  // "—", "— / —" and the like mean nothing was entered.
-  const copyable = /[^—\s/()]/.test(value);
+function CopyRow({ label, value, context, clip }: { label: string; value: string; context: string; clip: Clip }) {
+  const [done, setDone] = useState<"done" | "failed" | null>(null);
+  const copyable = hasValue(value);
+  const name = `${label} (${context})`;
 
   const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(value);
-      setState("done");
-    } catch {
-      setState("failed");
-    }
-    window.setTimeout(() => setState("idle"), 1500);
+    const ok = await clip.copy(name, value);
+    setDone(ok ? "done" : "failed");
+    window.setTimeout(() => setDone(null), 1500);
   };
 
   return (
-    <div className="review-row copyable">
+    <div className={`review-row copyable${done === "done" ? " just-copied" : ""}`}>
       <div className="review-key">{label}</div>
-      <div className="review-val">{value}</div>
+      {copyable
+        ? <button type="button" className="review-val copy-value" onClick={() => void copy()} title="Click to copy" tabIndex={-1}>{value}</button>
+        : <div className="review-val empty">{value}</div>}
       {copyable ? (
-        <button type="button" className={`copy-cell${state === "done" ? " done" : state === "failed" ? " failed" : ""}`} onClick={() => void copy()}
-          aria-label={`Copy ${label}`} title={state === "failed" ? "Your browser blocked clipboard access" : state === "done" ? "Copied" : `Copy ${label}`}>
-          <Icon name={state === "done" ? "check" : "copy"} size={13} />
-          <span>{state === "done" ? "Copied" : state === "failed" ? "Blocked" : "Copy"}</span>
+        <button type="button" className={`copy-cell${done ? ` ${done}` : ""}`} onClick={() => void copy()}
+          aria-label={`Copy ${name}`} title={done === "failed" ? "Your browser blocked clipboard access" : `Copy ${label}`}>
+          <Icon name={done === "done" ? "check" : "copy"} size={13} />
+          <span>{done === "done" ? "Copied" : done === "failed" ? "Blocked" : "Copy"}</span>
         </button>
       ) : <span />}
     </div>
