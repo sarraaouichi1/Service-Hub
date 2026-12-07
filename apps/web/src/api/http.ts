@@ -41,6 +41,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
       response.status,
       problem.message ?? `Request failed (${response.status})`,
       problem.fieldErrors,
+      body,
     );
   }
 

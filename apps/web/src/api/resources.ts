@@ -2,7 +2,7 @@ import type {
   AppNotification, AuditLogEntry, CountryTemplate, OnboardingForm, PatchBulletin,
   PatchServiceTier, PatchStage, PlatformConfig, ProductDefinition, Project, Psp,
   TemplateDraft, ValidationRule, AuthUser, UserRole, ProjectsView,
-  AccountManager, AccountManagerInput, OutboundMessage, ProjectEvent, LifecycleAction, DraftSummary,
+  AccountManager, AccountManagerInput, OutboundMessage, ProjectEvent, LifecycleAction, DraftSummary, ImportNote,
 } from "@service-hub/shared";
 import { request } from "./http";
 
@@ -108,6 +108,16 @@ export const getDraftById = (id: number) => request<OpenedDraft>(`/drafts/${id}`
 export const saveDraftById = (id: number, draft: OnboardingForm) =>
   request<OpenedDraft>(`/drafts/${id}`, { method: "PUT", body: JSON.stringify(draft) });
 export const deleteDraftById = (id: number) => request<void>(`/drafts/${id}`, { method: "DELETE" });
+
+/** What reading the onboarding sheets found; with `create`, also the draft made from them. */
+export interface SheetImportResult {
+  sheets: ({ file: string; error: string } | { file: string; template: string; title: string; version: string; filled: number; notes: ImportNote[] })[];
+  notes: ImportNote[];
+  draft: { title: string; products: string[]; opId: string; country: string; cellComputers: number; facilities: number; filled: number };
+  created?: OpenedDraft;
+}
+export const importSheets = (body: { files: { name: string; data: string }[]; create?: boolean }) =>
+  request<SheetImportResult>("/drafts/import", { method: "POST", body: JSON.stringify(body) });
 
 // ─── Reference data ─────────────────────────────────────────────────────────
 export const listProducts = () =>

@@ -258,6 +258,24 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
 - **PSP field values may arrive `undefined`** (a field registered but never
   filled); the schema drops them instead of failing invisibly.
 
+### Excel import (v1.5)
+
+- **`packages/shared/src/sheetImport.ts` maps the S&B sheets to the form**,
+  per template version, at fixed coordinates — the sheets have no named ranges.
+  The labels beside the cells are checked first: an edited template is refused,
+  never misread. A new sheet version means a new entry there, with tests.
+- **`apps/api/src/data/xlsxReader.ts` reads the file**: in-house, first sheet,
+  values only, cached formula results, every part capped before and after
+  inflating. It never opens `vbaProject.bin`.
+- **Credentials are never imported** — cell computer passwords and PSP secrets
+  are left blank and listed as not imported. S&B-provided values (location ID,
+  ITOPS keys) and files (logo, key file) aren't either.
+- **Import previews, then creates** (`/drafts/import`, `create: true`). The
+  draft keeps the file names in `Draft.origin`.
+- **No S&B sheet is in the repository.** Tests build workbooks with
+  `src/test/workbook.ts`; `ui-check-import.cjs` takes real filled sheets from
+  `SHEETS_DIR` when given.
+
 ### Request lifecycle (v1.4)
 
 - **`packages/shared/src/lifecycle.ts` decides who may send back, reject,
@@ -318,7 +336,7 @@ anything user-facing, drive the running app.
   with "Browser extension is not connected". Use Playwright
   (`/opt/homebrew/bin/playwright`, Python, Chromium already downloaded).
   `chromium-cli` is not installed.
-- `scripts/ui-check*.cjs` are the browser checks (seven suites, see README).
+- `scripts/ui-check*.cjs` are the browser checks (eight suites, see README).
   `ui-check.cjs` consumes the partner's seeded draft and invites
   `ola.operator@example.com`: re-seed and delete that user between runs.
 - Write browser checks as labelled PASS/FAIL assertions and re-run them after
@@ -370,7 +388,7 @@ Don't re-report these as new findings.
 - **`AUDIT_LOG` is still static seed data**, not written by anything.
 - **Comments are visible to everyone on the request**, partners and customers
   included. There are no S&B-internal notes yet.
-- **No Excel import, no attachments** — the next phases.
+- **No attachments yet** — the next phase.
 - **Item 2 — organising data by role rather than by account or country** is
   next and not started. The project list still scopes partners and customers
   by a country guess from their organisation's name (plus their own and their

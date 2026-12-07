@@ -1,11 +1,16 @@
 import type { FastifyInstance } from "fastify";
 import type { Prisma } from "@prisma/client";
-import { REQUEST_SECTIONS, can, createOnboardingSchemas, normalizeDraft, parseProducts } from "@service-hub/shared";
+import { z } from "zod";
+import {
+  REQUEST_SECTIONS, can, combineSheetImports, createOnboardingSchemas, normalizeDraft, parseProducts, readOnboardingSheet,
+  type SheetImport,
+} from "@service-hub/shared";
 import type { AuthUser, DraftSummary, OnboardingForm } from "@service-hub/shared";
 import { prisma } from "../db.js";
 import { requirePermission, requireSignedIn } from "../rbac/guard.js";
 import { mergeSecrets, withoutSecrets } from "../data/secrets.js";
 import { loadRuleOverrides } from "../data/ruleOverrides.js";
+import { WorkbookError, readWorkbook } from "../data/xlsxReader.js";
 
 /**
  * A person's drafts: requests they are still filling in. Several at once —
@@ -72,7 +77,79 @@ export async function draftForSubmission(userId: string, draftId: number | null)
   return row;
 }
 
+/** One sheet per product, a few megabytes each: what the S&B sheets are. */
+const MAX_FILES = 3;
+const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const importSchema = z.object({
+  files: z.array(z.object({
+    name: z.string().min(1).max(200),
+    // base64; ~4/3 of the file's size
+    data: z.string().max(Math.ceil(MAX_FILE_BYTES * 4 / 3) + 8),
+  })).min(1).max(MAX_FILES),
+  /** False (the default) only reads the sheets and says what would be filled; true also creates the draft. */
+  create: z.boolean().optional(),
+});
+
 export async function draftRoutes(app: FastifyInstance) {
+  /**
+   * Onboarding sheets (the S&B .xlsm/.xlsx) read into a new draft. Several
+   * sheets for the same operator — one per product — become one draft. Nothing
+   * is submitted: the person checks the draft in the form like any other.
+   */
+  app.post("/drafts/import", { preHandler: requirePermission("project:update"), bodyLimit: MAX_FILES * MAX_FILE_BYTES * 2 }, async (request, reply) => {
+    const parsed = importSchema.safeParse(request.body);
+    if (!parsed.success) {
+      return reply.code(400).send({ message: `Choose up to ${MAX_FILES} Excel files of at most ${MAX_FILE_BYTES / 1024 / 1024} MB each.` });
+    }
+    const sheets: ({ file: string } & ({ error: string } | Omit<SheetImport, "form">))[] = [];
+    const read: SheetImport[] = [];
+    for (const file of parsed.data.files) {
+      if (!/\.(xlsx|xlsm)$/i.test(file.name)) {
+        sheets.push({ file: file.name, error: file.name.toLowerCase().endsWith(".xls") ? "Old .xls format: save it as .xlsx or .xlsm in Excel first." : "Not an Excel workbook (.xlsx or .xlsm)." });
+        continue;
+      }
+      const bytes = Buffer.from(file.data, "base64");
+      if (bytes.length > MAX_FILE_BYTES) { sheets.push({ file: file.name, error: "Larger than 5 MB — that isn't an onboarding sheet." }); continue; }
+      try {
+        const result = readOnboardingSheet(readWorkbook(bytes).cells);
+        if ("error" in result) { sheets.push({ file: file.name, error: result.error }); continue; }
+        if (read.some((r) => r.template === result.template)) {
+          sheets.push({ file: file.name, error: `A second ${result.title} sheet: import one sheet per product.` });
+          continue;
+        }
+        const { form: _form, ...summary } = result;
+        void _form;
+        sheets.push({ file: file.name, ...summary });
+        read.push(result);
+      } catch (error) {
+        if (error instanceof WorkbookError) { sheets.push({ file: file.name, error: error.message }); continue; }
+        throw error;
+      }
+    }
+    if (read.length === 0) return reply.code(422).send({ message: "None of the files could be imported.", sheets });
+
+    const combined = combineSheetImports(read);
+    const form = normalizeDraft(combined.form);
+    const preview = {
+      sheets,
+      notes: combined.notes,
+      draft: {
+        title: form.opName?.trim() || "Untitled onboarding",
+        products: combined.products,
+        opId: form.opId ?? "",
+        country: form.country ?? "",
+        cellComputers: form.cellComputers?.length ?? 0,
+        facilities: form.facilities?.length ?? 0,
+        filled: read.reduce((n, r) => n + r.filled, 0),
+      },
+    };
+    if (!parsed.data.create) return preview;
+    const origin = parsed.data.files.filter((f) => sheets.some((s) => s.file === f.name && !("error" in s))).map((f) => f.name).join(", ");
+    const row = await createDraft(request.authUser!.id, form, origin.slice(0, 500));
+    if (!row) return reply.code(409).send(tooMany);
+    return reply.code(201).send({ ...preview, created: opened(row) });
+  });
+
   app.get("/drafts", { preHandler: requireSignedIn }, async (request) => {
     const rows = await prisma.draft.findMany({ where: { userId: request.authUser!.id }, orderBy: { updatedAt: "desc" } });
     return { drafts: await summarise(request.authUser!, rows), limit: MAX_DRAFTS };

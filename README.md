@@ -223,6 +223,17 @@ nothing on record is overwritten), submit it as a **new site** for the same
 operator, or go back and check the ID. Someone who can't see the existing
 customer is told only that the ID is already registered.
 
+## Importing onboarding sheets (v1.5)
+
+**My drafts → Import from Excel** starts a draft from filled-in S&B onboarding
+sheets: smart validation v4.4, smart web pay v3.1, entervo connect v3.0 (.xlsx
+or .xlsm). Up to three at once, one per product, become one draft. The import
+shows what it found and what to check before creating anything.
+
+Passwords and PSP secrets are never taken from a sheet — type them in the form.
+Macros in the file are never run. Another version of a sheet, or an edited
+template, is refused with the reason rather than read wrongly.
+
 ## Inviting users
 
 Creating a user without a password returns a one-time activation link (valid
@@ -252,6 +263,7 @@ node scripts/ui-check-notifications.cjs  # account managers, workflow notificati
 node scripts/ui-check-installations.cjs  # installations, change requests, customer accounts
 node scripts/ui-check-lifecycle.cjs      # request page, send back / resubmit / reject / withdraw, stale pages
 node scripts/ui-check-drafts.cjs         # several drafts, the duplicate operator check, carrying a draft into a change
+node scripts/ui-check-import.cjs         # Excel import (SHEETS_DIR=… to also import real filled-in sheets)
 ```
 
 `ui-check.cjs` uses the partner's seeded draft and invites `ola.operator@example.com`:

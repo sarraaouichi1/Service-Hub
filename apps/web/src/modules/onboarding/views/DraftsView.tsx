@@ -6,6 +6,7 @@ import { PageHeader } from "../../../design-system";
 import { useDeleteDraft, useDrafts, useProductLookup } from "../../../queries";
 import { useOnboarding } from "../context/onboardingContext";
 import { formatWhen } from "../requests/formatWhen";
+import { ImportSheetsDialog } from "./ImportSheetsDialog";
 
 /**
  * Everything the signed-in person is still filling in. Several sites can be
@@ -15,15 +16,21 @@ import { formatWhen } from "../requests/formatWhen";
 export function DraftsView() {
   const drafts = useDrafts();
   const { startNewOnboarding } = useOnboarding();
+  const [importing, setImporting] = useState(false);
   return (
     <div className="fade-in">
       <PageHeader
         title="My drafts"
         description="Requests you are still filling in. Work on several at once — a new onboarding adds a draft and keeps the others."
         actions={
-          <button type="button" className="btn btn-primary" onClick={startNewOnboarding}>
-            <Icon name="plus" size={14} /> New onboarding
-          </button>
+          <>
+            <button type="button" className="btn btn-secondary" onClick={() => setImporting(true)}>
+              <Icon name="upload" size={14} /> Import from Excel
+            </button>
+            <button type="button" className="btn btn-primary" onClick={startNewOnboarding}>
+              <Icon name="plus" size={14} /> New onboarding
+            </button>
+          </>
         }
       />
       <AsyncSection query={drafts} label="your drafts">
@@ -32,6 +39,7 @@ export function DraftsView() {
             <Icon name="fileText" size={22} />
             <div>
               <strong>No drafts.</strong> A request you start and save — or that is saved for you when you choose its product — waits here until you submit it.
+              Already have the request in an S&amp;B onboarding sheet? <button type="button" className="link-button" onClick={() => setImporting(true)}>Import it from Excel</button>.
             </div>
           </div>
         ) : (
@@ -45,6 +53,7 @@ export function DraftsView() {
           </>
         )}
       </AsyncSection>
+      {importing && <ImportSheetsDialog onClose={() => setImporting(false)} />}
     </div>
   );
 }

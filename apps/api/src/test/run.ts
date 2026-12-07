@@ -13,6 +13,7 @@ import { resetLoginRateLimits } from "../auth/rateLimit.js";
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from "@service-hub/shared";
 import { deliveryConfig, settle } from "../notify/delivery.js";
 import { decodeMime, startFakeSmtp, startFakeTeams } from "./fakes.js";
+import { makeWorkbook } from "./workbook.js";
 import { syncInstallations } from "../data/installations.js";
 
 let failed = 0;
@@ -892,6 +893,65 @@ async function main() {
     const pending = await dupes("99992", cust);
     check("a request already under way for the operator is found", pending.body.requests.map(r => r.id), [fresh.id]);
     check("and is not described to a partner who can't see it", [(await dupes("99992", nl)).body.requests.length, (await dupes("99992", nl)).body.otherRequests], [0, 1]);
+  }
+
+  // ── v1.5: importing onboarding sheets ───────────────────────────────────
+  {
+    const cust = (await login(CUSTOMER)).cookie;
+    const sales = (await login(SALES)).cookie;
+    const VALIDATION = {
+      A1: "smart validation\nONBOARDING SHEET (Version 4.4)", A4: "Tenant shortname *", A9: "Operator ID *", A15: "cell ID *", A21: "Password * ", A26: "facility ID *",
+      C4: "harbour", C5: "Harbour Parking", C6: "Netherlands", C7: "EUR", C8: "nl-NL", C9: "51344", C10: "it@h.example",
+      C15: 5131, C16: "CC-South", C17: "83.161.20.31", C18: 8443, C20: "1234", C21: "do-not-import", C23: 799,
+      A27: 4401, B27: "Harbour P1", C27: "Europe/Amsterdam", D27: "Barcode",
+    };
+    const WEB_PAY = {
+      A1: "smart web pay\nONBOARDING SHEET (Version 3.1)", A5: "City *", A8: "ID *", A9: "Name *", A28: "Cell Computer ID *", A35: "Password *", A67: "Facility ID *",
+      C5: "Rotterdam", C8: "51344", C9: "Harbour Parking BV", C20: "NL", C23: "Worldline",
+      F40: "Worldline", F41: "Payment methods *", G41: true, H41: "creditcard", F48: "PSP ID *", G48: "HPSP", F49: "API key *", G49: "secret-key",
+      C28: 5131, C29: "Harbour host", C31: "83.161.20.31", C35: "pw", C67: 4401, C68: "Harbour P1", C71: 15,
+    };
+    const file = (name: string, cells: Record<string, string | number | boolean>, options?: Parameters<typeof makeWorkbook>[1]) =>
+      ({ name, data: makeWorkbook(cells, options).toString("base64") });
+    const imp = (cookie: string, body: unknown) => call("/api/drafts/import", { method: "POST", cookie, body: JSON.stringify(body) });
+    const before = await prisma.draft.count();
+
+    const preview = await imp(cust, { files: [file("validation.xlsm", VALIDATION), file("webpay.xlsx", WEB_PAY, { stored: true })] });
+    type Preview = { sheets: { file: string; template?: string; error?: string; notes?: { message: string }[] }[]; draft: { title: string; products: string[]; cellComputers: number; facilities: number }; notes: { message: string }[]; created?: { id: number; draft: typeof DEMO_ONBOARDING_DRAFT; origin: string } };
+    const p = preview.body as unknown as Preview;
+    check("two sheets for one operator are read, deflated or stored", [preview.status, p.sheets.map(s => s.template)], [200, ["smart-validation", "smart-web-pay"]]);
+    check("and previewed as one draft", [p.draft.title, p.draft.products, p.draft.cellComputers, p.draft.facilities], ["Harbour Parking BV", ["smart-validation", "smart-web-pay"], 1, 1]);
+    check("a preview creates nothing", await prisma.draft.count(), before);
+    check("passwords on the sheets are reported as not imported", p.notes.some(n => /password not imported/.test(n.message)), true);
+
+    const made = await imp(cust, { files: [file("validation.xlsm", VALIDATION), file("webpay.xlsx", WEB_PAY)], create: true });
+    const created = (made.body as unknown as Preview).created!;
+    check("importing creates a draft, named after the sheets it came from", [made.status, created.origin], [201, "validation.xlsm, webpay.xlsx"]);
+    const stored = (await prisma.draft.findUniqueOrThrow({ where: { id: created.id } })).data as typeof DEMO_ONBOARDING_DRAFT & { pspConfig: { fields: Record<string, string> } };
+    check("no credential from a sheet reaches the database", JSON.stringify(stored).includes("do-not-import") || JSON.stringify(stored).includes("secret-key"), false);
+    check("the PSP's other fields do", stored.pspConfig.fields.pspId, "HPSP");
+    check("and the car park carries both products and the web pay in-pay time", [stored.facilities[0]!.services, String(stored.facilities[0]!.inpayEntry)], [["smart-validation", "smart-web-pay"], "15"]);
+    check("it is listed in My drafts", ((await call("/api/drafts", { cookie: cust })).body as { drafts: { id: number; origin: string }[] }).drafts.some(d => d.id === created.id && d.origin.includes("webpay")), true);
+    await prisma.draft.delete({ where: { id: created.id } });
+
+    // What isn't an onboarding sheet is said to be so, file by file.
+    const junk3 = await imp(cust, { files: [
+      { name: "notes.xlsx", data: Buffer.from("just text").toString("base64") },
+      file("budget.xlsx", { A1: "Budget 2026" }),
+      file("old-validation.xlsm", { ...VALIDATION, A1: "smart validation\nONBOARDING SHEET (Version 4.2)" }),
+    ] });
+    const reasons = (junk3.body as unknown as Preview).sheets.map(s => s.error ?? "");
+    check("files that can't be imported are refused, each saying why", [junk3.status, /isn't an Excel workbook/.test(reasons[0]!), /doesn't look like an S&B onboarding sheet/.test(reasons[1]!), /version 4\.2/.test(reasons[2]!)], [422, true, true, true]);
+    const old = await imp(cust, { files: [{ name: "old.xls", data: Buffer.from("x").toString("base64") }] });
+    check("an old .xls is told to be saved as .xlsx", /save it as \.xlsx/.test(JSON.stringify(old.body)), true);
+    const bomb = await imp(cust, { files: [file("bomb.xlsx", VALIDATION, { declaredSize: 900 * 1024 * 1024 })] });
+    check("a file that would inflate past the limit is refused", /too large/.test(JSON.stringify(bomb.body)), true);
+    const twice = await imp(cust, { files: [file("a.xlsm", VALIDATION), file("b.xlsm", VALIDATION)] });
+    check("two sheets of the same product are refused", /one sheet per product/.test(JSON.stringify(twice.body)), true);
+    const macro = await imp(cust, { files: [file("macro.xlsm", VALIDATION, { extraParts: { "xl/vbaProject.bin": Buffer.from("Sub AutoOpen() : Shell \"calc\" : End Sub") } })] });
+    check("a workbook with macros is read for its values; the macros are ignored", macro.status, 200);
+    check("only someone who keeps drafts can import", (await imp(sales, { files: [file("v.xlsm", VALIDATION)] })).status, 403);
+    check("at most three files at once", (await imp(cust, { files: [1, 2, 3, 4].map(n => file(`${n}.xlsm`, VALIDATION)) })).status, 400);
   }
 
   // ── v1.4: request lifecycle ─────────────────────────────────────────────

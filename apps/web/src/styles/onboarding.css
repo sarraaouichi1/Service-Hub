@@ -820,3 +820,23 @@
 .dup-choice .badge { margin-left: 6px; }
 .dup-hint { display: block; font-size: 12px; color: var(--color-text-muted); margin-top: 2px; }
 .carried-banner ul { margin-top: 6px; }
+
+/* ── Import from Excel ─────────────────────────────────────────────────── */
+.import-dialog { max-width: 640px; }
+.import-drop { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: var(--space-6) var(--space-4); border: 2px dashed var(--color-border-strong); border-radius: 12px; cursor: pointer; text-align: center; margin-top: var(--space-4); color: var(--color-text); }
+.import-drop:hover, .import-drop.dragging { border-color: var(--color-accent); background: var(--color-accent-soft); }
+.import-drop:focus-within { box-shadow: var(--ring-focus); }
+.import-drop > svg { color: var(--color-accent); }
+.import-files { list-style: none; margin: var(--space-4) 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.import-files li { display: grid; grid-template-columns: auto auto 1fr; gap: 8px; align-items: baseline; padding: 8px 12px; border-radius: 8px; font-size: 13px; background: var(--color-surface-muted); }
+.import-files li.ok > svg { color: var(--status-approved); }
+.import-files li.bad { background: var(--color-danger-soft); }
+.import-files li.bad > svg { color: var(--color-danger-text); }
+.import-file-name { font-weight: 600; }
+.import-summary { margin-top: var(--space-4); padding: var(--space-4); border: 1px solid var(--color-border); border-radius: 10px; }
+.import-summary h3 { margin: 0 0 4px; font-size: 16px; }
+.import-notes-title { margin: var(--space-3) 0 4px; font-size: 13px; }
+.import-notes-title.warn { color: var(--status-changes-text); }
+.import-notes { margin: 0; padding-left: 18px; font-size: 12.5px; line-height: 1.55; }
+.import-info { margin-top: var(--space-3); font-size: 13px; }
+.import-info summary { cursor: pointer; font-weight: 600; }
