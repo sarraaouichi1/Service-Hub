@@ -6,6 +6,7 @@ import type {
   CountryTemplate, OnboardingForm, PlatformConfig, ProductDefinition, Project,
   AccountManager, AccountManagerInput, OutboundMessage, ProjectsView, TemplateDraft, UserRole,
 } from "@service-hub/shared";
+import { parseProducts } from "@service-hub/shared";
 import { blockingRulesFor, createOnboardingSchemas } from "@service-hub/shared";
 import { useChangeForm, useDraftSession } from "../components/formMode";
 import type { FormTextKey, OnboardingSchemas, RuleOverrides } from "@service-hub/shared";
@@ -149,6 +150,20 @@ export function useProductLookup(): Record<string, ProductDefinition> {
   );
 }
 
+/**
+ * Display names for what a project stores as ids: "smart-web-pay,entervo-connect"
+ * reads "entervo smart web pay, entervo connect"; a PSP stored as an id
+ * ("worldline") or by name reads as its name. Falls back to the stored value.
+ */
+export function useCatalogueNames() {
+  const products = useProductLookup();
+  const psps = usePsps();
+  return useMemo(() => ({
+    products: (stored: string) => parseProducts(stored).map((id) => products[id]?.name ?? id).join(", "),
+    psp: (stored: string) => (stored ? psps.data?.find((p) => p.id === stored || p.name.toLowerCase() === stored.toLowerCase())?.name ?? stored : ""),
+  }), [products, psps.data]);
+}
+
 // ─── Writes ─────────────────────────────────────────────────────────────────
 
 /**
@@ -175,7 +190,7 @@ function useInvalidating<TData, TVars>(
 }
 
 // Completing deployment writes the installation, so its pages refresh too.
-export const useUpdateProject = (options?: UseMutationOptions<Project, Error, { id: number; patch: Partial<Project> }>) =>
+export const useUpdateProject = (options?: UseMutationOptions<Project, Error, { id: number; patch: api.ProjectPatch }>) =>
   useInvalidating(({ id, patch }) => api.updateProject(id, patch), [keys.projects, keys.notifications, ["installations"]], options);
 
 /**

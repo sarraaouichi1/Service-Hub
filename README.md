@@ -254,6 +254,31 @@ example a smart validation port outside 8400–8450) no longer block and are no
 longer silent: they are listed on the review step, put to the person in a
 "Submit anyway?" dialog, and recorded in the request's history as confirmed.
 
+## The New Onboarding process, end to end
+
+1. **Submit** — a Project Manager or Partner (step-by-step wizard) or a
+   Customer (one-page form) fills in the request and submits it. A Project
+   Manager or Partner gives the contract end date; a customer doesn't.
+2. **Sales** is notified (bell, email to the Account Manager, Teams) and finds
+   it under *Sales Delivery Confirmation*. Sales enters or confirms the **sales
+   order number** and the **contract end date** — an expired or missing
+   contract can't be released — and presses *Confirm delivery & pass to DevOps*.
+3. **DevOps** is notified and finds it under *Ready for deployment*. The
+   *Configuration* button shows every field with a Copy button. *Complete
+   deployment* makes it **Onboarded** and creates its installation.
+4. **The submitter** is notified that it is live. Its row in All projects now
+   opens the installation.
+
+Choosing a country fills in the language, currency and VAT rate (from the
+country template, or the built-in defaults in `packages/shared/src/locale.ts`).
+Changing it again updates what it filled in, never what the person chose.
+
+To load the process into a running hub for a demo — six requests named
+*Test ALL*, *Test Customer*, *Test Partner*, *Test Project manager*, *Test Sales
+team* and *Test Devops team*, each taken as far as that role takes it — run
+`demo-process.bat` on Windows, or `node scripts/demo-process.mjs`, while the app
+is running. Running it again replaces them.
+
 ## Inviting users
 
 Creating a user without a password returns a one-time activation link (valid
@@ -285,6 +310,7 @@ node scripts/ui-check-lifecycle.cjs      # request page, send back / resubmit / 
 node scripts/ui-check-drafts.cjs         # several drafts, the duplicate operator check, carrying a draft into a change
 node scripts/ui-check-import.cjs         # Excel import (SHEETS_DIR=… to also import real filled-in sheets)
 node scripts/ui-check-attachments.cjs    # files on drafts and requests, key-file access, soft warnings
+node scripts/ui-check-process.cjs        # the whole New Onboarding process as each role, incl. country → language/currency
 ```
 
 `ui-check.cjs` uses the partner's seeded draft and invites `ola.operator@example.com`:

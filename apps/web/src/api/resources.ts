@@ -32,7 +32,9 @@ export interface ProjectConfigurationResponse {
 export const getProjectConfiguration = (id: number) =>
   request<ProjectConfigurationResponse>(`/projects/${id}/configuration`);
 
-export const updateProject = (id: number, patch: Partial<Project>) =>
+/** `contractDate` is Sales' to confirm when releasing; it is stored in the configuration. */
+export type ProjectPatch = Partial<Project> & { contractDate?: string };
+export const updateProject = (id: number, patch: ProjectPatch) =>
   request<{ project: Project }>(`/projects/${id}`, {
     method: "PATCH", body: JSON.stringify(patch),
   }).then((r) => r.project);

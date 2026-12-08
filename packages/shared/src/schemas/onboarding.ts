@@ -324,36 +324,17 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
     contractDate: z.preprocess(
       (value) => value ?? "",
       z.string().superRefine((val, ctx) => {
-        const trimmed = (val as string).trim();
-        if (!trimmed) {
-          if (requireDeliveryCheck) ctx.addIssue({ code: "custom", message: "Contract date is required" });
-          return;
-        }
-        const d = new Date(trimmed);
-        if (isNaN(d.getTime())) {
-          ctx.addIssue({ code: "custom", message: "Invalid contract date format" });
-          return;
-        }
-        const today = new Date();
-        today.setHours(0, 0, 0, 0);
-        d.setHours(23, 59, 59, 999);
-        if (d < today) {
-          ctx.addIssue({
-            code: "custom",
-            message: "Contract has expired. Contract must be active and valid for onboarding.",
-          });
-        }
+        const problem = contractProblem(val as string, { required: requireDeliveryCheck });
+        if (problem) ctx.addIssue({ code: "custom", message: problem });
       }),
     ),
     // Optional here: whoever fills in the Delivery Check may already know it,
     // but Sales Administration enters or confirms it when releasing the project.
     salesOrderNumber: text("salesOrderNumber"),
-    salesApproved: z.preprocess(
-      (value) => value ?? false,
-      z.boolean().refine((value) => !requireDeliveryCheck || value === true, {
-        message: "Sales must confirm that the delivery can be done",
-      }),
-    ),
+    // Kept for requests submitted before v1.5, when the form had the submitter
+    // tick Sales' approval. Sales now confirms after submission, on the request
+    // itself, so nothing here requires it.
+    salesApproved: z.preprocess((value) => value ?? false, z.boolean()),
   });
 
   /**
@@ -580,6 +561,23 @@ export function describeWarnings(warnings: readonly DraftWarning[]): string {
   if (warnings.length === 0) return "";
   const head = warnings.length === 1 ? "Submitted despite 1 warning" : `Submitted despite ${warnings.length} warnings`;
   return `${head}: ${warnings.map((w) => `${w.field} — ${w.message}`).join("; ")}`;
+}
+
+/**
+ * What's wrong with a contract date, if anything: missing (when required),
+ * unreadable, or ended before today. The Delivery Check step, the server's
+ * release to DevOps and the Sales card all ask this one question.
+ */
+export function contractProblem(value: string | null | undefined, { required = true, today = new Date() } = {}): string | undefined {
+  const trimmed = (value ?? "").trim();
+  if (!trimmed) return required ? "Contract date is required" : undefined;
+  const d = new Date(trimmed);
+  if (isNaN(d.getTime())) return "Invalid contract date format";
+  const start = new Date(today);
+  start.setHours(0, 0, 0, 0);
+  d.setHours(23, 59, 59, 999);
+  if (d < start) return "Contract has expired. Contract must be active and valid for onboarding.";
+  return undefined;
 }
 
 /** The default schemas, enforcing the registry exactly as written. */

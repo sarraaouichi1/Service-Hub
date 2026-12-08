@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { blockingRulesFor, can, createOnboardingSchemas, describeWarnings, normalizeDraft } from "@service-hub/shared";
+import { blockingRulesFor, can, contractProblem, createOnboardingSchemas, describeWarnings, normalizeDraft } from "@service-hub/shared";
 import type { OnboardingForm } from "@service-hub/shared";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
@@ -40,6 +40,8 @@ const updateProjectSchema = z.object({
   step: z.number().int().min(0).optional(),
   status: z.enum(STATUSES).optional(),
   salesOrderNumber: z.string().max(60).optional(),
+  /** Sales confirms or enters it when releasing an onboarding, like the sales order. */
+  contractDate: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter the date as YYYY-MM-DD")]).optional(),
   /** The version the caller was looking at; see writeProject. */
   version: z.number().int().positive().optional(),
 });
@@ -154,7 +156,7 @@ export async function projectRoutes(app: FastifyInstance) {
 
       const user = request.authUser!;
       const isAdmin = user.roles?.includes("Admin");
-      const { status, salesOrderNumber, version, ...details } = parsed.data;
+      const { status, salesOrderNumber, contractDate, version, ...details } = parsed.data;
 
       if (!isAdmin) {
         if (!canSeeProject(user, existing)) {
@@ -198,13 +200,36 @@ export async function projectRoutes(app: FastifyInstance) {
         return reply.code(422).send({ message: SALES_ORDER_REQUIRED, fieldErrors: { salesOrderNumber: SALES_ORDER_REQUIRED } });
       }
 
+      // The contract date lives in the submitted configuration (it is part of the
+      // Delivery Check). Sales checks it when releasing a new onboarding: a
+      // customer's request arrives without one, since customers don't fill in
+      // that step.
+      const stored = (existing.data && typeof existing.data === "object" ? existing.data : null) as Record<string, unknown> | null;
+      const storedContract = typeof stored?.contractDate === "string" ? stored.contractDate : "";
+      let contract = storedContract;
+      if (contractDate !== undefined && contractDate !== storedContract) {
+        if (!can(user.permissions, "payment:confirm")) {
+          return reply.code(403).send({ message: "Only Sales Administration may confirm the contract date" });
+        }
+        if (!stored) return reply.code(422).send({ message: "This request has no configuration to hold a contract date" });
+        contract = contractDate;
+      }
+      if (status === "approved" && existing.status !== "approved" && existing.kind === "onboarding" && stored) {
+        const problem = contractProblem(contract);
+        if (problem) return reply.code(422).send({ message: problem, fieldErrors: { contractDate: problem } });
+      }
+
       const data: Prisma.ProjectUpdateManyMutationInput = { ...details };
+      if (contract !== storedContract) data.data = { ...stored, contractDate: contract } as Prisma.InputJsonObject;
       if (status !== undefined) data.status = status;
       if (son !== existing.salesOrderNumber) data.salesOrderNumber = son;
       if (status === "onboarded" && existing.status !== "onboarded") data.onboardedAt = new Date();
 
       const moved = status !== undefined && status !== existing.status;
-      const sonNote = son !== existing.salesOrderNumber ? (son ? `Sales order number ${son}` : "Sales order number cleared") : "";
+      const sonNote = [
+        son !== existing.salesOrderNumber ? (son ? `Sales order number ${son}` : "Sales order number cleared") : "",
+        contract !== storedContract ? `Contract valid until ${contract}` : "",
+      ].filter(Boolean).join(" · ");
 
       // Completing deployment writes the request to its installation in the
       // same transaction: the project never says onboarded while the

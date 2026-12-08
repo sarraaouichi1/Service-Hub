@@ -84,9 +84,6 @@ export function ApprovedView() {
                   <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
                     <div className="project-name">{p.name}</div>
                     <span className={`badge ${STATUS_MAP[p.status].cls}`}>{STATUS_MAP[p.status].label}</span>
-                    <span style={{ fontSize: 11, color: "var(--gray-500)", background: "var(--gray-100)", padding: "2px 8px", borderRadius: 4 }}>
-                      Product: {p.product}
-                    </span>
                   </div>
                   <ProjectMeta project={p} />
                 </div>

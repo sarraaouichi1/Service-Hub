@@ -41,6 +41,8 @@ export interface Project {
   onboardedAt?: string | null;
   /** The contract date entered in the Delivery Check, "" when none. Set by the API. */
   contractValidUntil?: string;
+  /** False for the early requests stored without a configuration. Set by the API. */
+  hasConfiguration?: boolean;
   /** The Account Manager assigned to this project's partner, "" when none. Set by the API. */
   accountManager?: string;
   /** True when the signed-in person submitted it. Set by the API. */

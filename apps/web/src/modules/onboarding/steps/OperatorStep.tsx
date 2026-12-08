@@ -1,14 +1,9 @@
-import { PRODUCT_REQUIRED_FIELDS, parseProducts } from "@service-hub/shared";
+import { CURRENCIES, LANGUAGE_TAGS, ONBOARDING_COUNTRIES, PRODUCT_REQUIRED_FIELDS, localeForCountryChange, parseProducts } from "@service-hub/shared";
 import type { FormTextKey } from "../../../types";
 import { Icon } from "../../../components/Icon";
 import { Field } from "../../../components/Field";
 import { useStepFields } from "./useStepFields";
 import { useTemplates } from "../../../queries";
-
-const COUNTRIES: [string, string][] = [
-  ["GB", "United Kingdom"], ["DE", "Germany"], ["FR", "France"], ["NL", "Netherlands"], ["CH", "Switzerland"],
-  ["AT", "Austria"], ["BE", "Belgium"], ["ES", "Spain"], ["US", "United States"], ["CA", "Canada"],
-];
 
 export function OperatorStep() {
   const { input, select, message, values, choose } = useStepFields();
@@ -20,16 +15,12 @@ export function OperatorStep() {
   const needsOpId = needs("opId");
   const needsCurrency = needs("currency");
 
-  // Choosing a country fills the locale from its country template, without
-  // overwriting anything the user already chose.
+  // Choosing a country fills its locale; changing it again replaces what the
+  // previous one filled in but not what the person picked (localeForCountryChange).
   const handleCountryChange = (countryCode: string) => {
+    const changes = localeForCountryChange(values, countryCode, templates);
     choose("country", countryCode);
-    const template = templates.find(t => t.country?.toUpperCase() === countryCode.toUpperCase());
-    if (!template) return;
-    if (template.lang && !values.lang) choose("lang", template.lang);
-    if (template.currency && !values.currency) choose("currency", template.currency);
-    if (template.vat && !values.vat) choose("vat", template.vat);
-    if (template.psp && !values.psp) choose("psp", template.psp);
+    for (const [field, value] of Object.entries(changes)) choose(field as FormTextKey, value);
   };
 
   return (
@@ -75,20 +66,19 @@ export function OperatorStep() {
             onChange={(e) => handleCountryChange(e.target.value)}
           >
             <option value="">Select country…</option>
-            {COUNTRIES.map(([code, name]) => <option key={code} value={code}>{name} ({code})</option>)}
+            {ONBOARDING_COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name} ({c.code})</option>)}
           </select>
         </Field>
         <Field label="Language Tag" required hint="ISO 639-1 + country code" error={message("lang")}>
           <select {...select("lang")}>
             <option value="">Select language…</option>
-            <option>en-GB</option><option>en-US</option><option>de-DE</option><option>de-AT</option><option>de-CH</option>
-            <option>fr-FR</option><option>nl-NL</option><option>nl-BE</option><option>es-ES</option>
+            {LANGUAGE_TAGS.map((tag) => <option key={tag}>{tag}</option>)}
           </select>
         </Field>
         <Field label="Currency Code" required={needsCurrency} hint="ISO 4217" error={message("currency")}>
           <select {...select("currency")}>
             <option value="">Select currency…</option>
-            <option>GBP</option><option>EUR</option><option>CHF</option><option>USD</option><option>CAD</option>
+            {CURRENCIES.map((code) => <option key={code}>{code}</option>)}
           </select>
         </Field>
         <Field label="Decimal Places in Currency" required={needs("decimals")} hint="Default 2" error={message("decimals")}>

@@ -300,6 +300,25 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   server writes `describeWarnings` into the submitted/resubmitted event.
   `Activity` shows that note unquoted (it isn't a person's words).
 
+### The Sales release and the country fields (v1.5)
+
+- **Sales checks the contract date when releasing a new onboarding**, like
+  the sales order number: `contractProblem` (shared) is the one check, used by
+  the Delivery Check step, the PATCH that moves a request to approved, and the
+  Sales card. Sales may set `contractDate` on that PATCH; it is written into
+  `Project.data`, since it is part of the configuration. Change requests and
+  the early requests stored without a configuration (`hasConfiguration`) skip it.
+- **The Delivery Check step no longer has the submitter tick Sales' approval**
+  ("Simulate approval" is gone). `salesApproved` stays in the schema, unrequired,
+  for requests submitted before.
+- **`packages/shared/src/locale.ts` owns the country list, language tags and
+  country defaults.** `localeForCountryChange` replaces what the previous
+  country filled in and keeps what the person picked; the PSP only fills when
+  empty. A template's PSP is a name ("Fiserv"); `pspIdFor` maps it to the id.
+- **`scripts/demo-process.mjs` loads the process through the API** for demos;
+  `apps/api/prisma/remove-test-requests.ts` removes those requests by exact
+  name, and `ui-check-process.cjs` uses it before each run.
+
 ### Request lifecycle (v1.4)
 
 - **`packages/shared/src/lifecycle.ts` decides who may send back, reject,
@@ -368,7 +387,7 @@ anything user-facing, drive the running app.
   with "Browser extension is not connected". Use Playwright
   (`/opt/homebrew/bin/playwright`, Python, Chromium already downloaded).
   `chromium-cli` is not installed.
-- `scripts/ui-check*.cjs` are the browser checks (nine suites, see README).
+- `scripts/ui-check*.cjs` are the browser checks (ten suites, see README).
   `ui-check.cjs` consumes the partner's seeded draft and invites
   `ola.operator@example.com`: re-seed and delete that user between runs.
 - Write browser checks as labelled PASS/FAIL assertions and re-run them after

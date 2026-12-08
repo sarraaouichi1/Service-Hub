@@ -140,7 +140,8 @@ test("customers can submit onboarding but not approve, deploy or read every proj
 
 test("the delivery check is required only of roles that do it", () => {
   const noCheck = complete({ salesApproved: false, contractDate: "" });
-  assert.ok(errorsOf(noCheck).salesApproved, "required by default");
+  assert.ok(errorsOf(noCheck).contractDate, "the contract date is required by default");
+  assert.equal(errorsOf(noCheck).salesApproved, undefined, "the submitter no longer ticks Sales' approval: Sales confirms after submission");
   const relaxed = createOnboardingSchemas(undefined, { requireDeliveryCheck: false });
   const result = relaxed.onboardingDraftSchema.safeParse(noCheck);
   assert.equal(result.success, true);

@@ -4,7 +4,7 @@ import { STATUS_MAP } from "../../../data/display";
 import { Icon } from "../../../components/Icon";
 import { Can } from "../../auth/Can";
 import { AsyncSection } from "../../../components/AsyncSection";
-import { useProjects } from "../../../queries";
+import { useCatalogueNames, useProjects } from "../../../queries";
 import { useAuth } from "../../auth/useAuth";
 import { ConfirmDelivery } from "../requests/ConfirmDelivery";
 import type { Project } from "@service-hub/shared";
@@ -94,6 +94,7 @@ export function ReviewQueueView() {
  * reject it or ask a question first.
  */
 function PendingDeliveryCard({ project: p, onOpen }: { project: Project; onOpen: () => void }) {
+  const names = useCatalogueNames();
   return (
     <div className="project-card delivery-card" style={{ marginBottom: 12, cursor: "default", borderLeft: "4px solid var(--status-sales)" }}>
       <div style={{ flex: 1, minWidth: 0 }}>
@@ -104,13 +105,13 @@ function PendingDeliveryCard({ project: p, onOpen }: { project: Project; onOpen:
           </span>
           {p.kind === "change" && <span className="badge badge-outline">Change request</span>}
           <span style={{ fontSize: 11, color: "var(--gray-500)", background: "var(--gray-100)", padding: "2px 8px", borderRadius: 4 }}>
-            Product: {p.product}
+            {names.products(p.product)}
           </span>
         </div>
         <div className="project-meta" style={{ display: "flex", gap: 16, fontSize: 12, color: "var(--gray-600)", flexWrap: "wrap" }}>
           <span><strong>Partner:</strong> {p.partner}</span>
           <span><strong>Country:</strong> {p.country || "—"}</span>
-          <span><strong>PSP:</strong> {p.psp || "—"}</span>
+          <span><strong>PSP:</strong> {names.psp(p.psp) || "—"}</span>
           <span><strong>PM:</strong> {p.pm}</span>
         </div>
       </div>

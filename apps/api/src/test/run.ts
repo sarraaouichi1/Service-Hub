@@ -463,7 +463,7 @@ async function main() {
   check("and the request waits for Sales to confirm", (customerNoCheck.body?.project as { status: string })?.status, "sales-approval");
   const pmNoCheck = await call("/api/projects/submit", { method: "POST", cookie: (await login(PM)).cookie, body: JSON.stringify(noDeliveryCheck) });
   check("a project manager still has to complete it", pmNoCheck.status, 422);
-  check("naming the missing confirmation", (pmNoCheck.body?.fieldErrors as Record<string, string>)?.salesApproved, "Sales must confirm that the delivery can be done");
+  check("naming the missing contract date", (pmNoCheck.body?.fieldErrors as Record<string, string>)?.contractDate, "Contract date is required");
   const devopsUser = await login("devops@scheidt-bachmann.de");
   const devopsSubmit = await call("/api/projects/submit", { method: "POST", cookie: devopsUser.cookie, body: JSON.stringify(noDeliveryCheck) });
   check("DevOps can create and submit an onboarding request", devopsSubmit.status, 201);
@@ -1052,6 +1052,34 @@ async function main() {
     check("but can still be downloaded", (await raw(logoA.id, cust)).status, 200);
     await prisma.project.delete({ where: { id: pid } });
     check("deleting a request deletes its files", await prisma.attachment.count({ where: { id: logoA.id } }), 0);
+  }
+
+  // ── v1.5: Sales checks the contract date ────────────────────────────────
+  {
+    const cust = (await login(CUSTOMER)).cookie;
+    const salesC = (await login(SALES)).cookie;
+    const pmC = (await login(PM)).cookie;
+    // A customer doesn't fill in the Delivery Check, so the request comes without a contract date.
+    const { contractDate: _c, salesApproved: _s, ...noContract } = DEMO_ONBOARDING_DRAFT as typeof DEMO_ONBOARDING_DRAFT & { contractDate?: string; salesApproved?: boolean };
+    void _c; void _s;
+    const sub = await call("/api/projects/submit", { method: "POST", cookie: cust, body: JSON.stringify({ ...noContract, opId: "99995" }) });
+    check("a customer's request arrives without a contract date", [sub.status, (sub.body?.project as { contractValidUntil: string }).contractValidUntil], [201, ""]);
+    const pid = (sub.body?.project as { id: number }).id;
+    const ver = async () => ((await call(`/api/projects/${pid}`, { cookie: salesC })).body?.project as { version: number }).version;
+    const release = async (extra: Record<string, unknown>, cookie = salesC) =>
+      call(`/api/projects/${pid}`, { method: "PATCH", cookie, body: JSON.stringify({ status: "approved", salesOrderNumber: "4500123999", version: await ver(), ...extra }) });
+    const none = await release({});
+    check("Sales can't release it to DevOps without one", [none.status, Object.keys((none.body?.fieldErrors as object) ?? {})], [422, ["contractDate"]]);
+    const expired = await release({ contractDate: "2020-01-31" });
+    check("nor with an expired contract", [expired.status, /expired/i.test(String(expired.body?.message))], [422, true]);
+    check("only Sales sets the contract date", (await call(`/api/projects/${pid}`, { method: "PATCH", cookie: pmC, body: JSON.stringify({ contractDate: "2099-12-31", version: await ver() }) })).status, 403);
+    const ok = await release({ contractDate: "2099-12-31" });
+    check("with a valid contract date it goes to DevOps", [ok.status, (ok.body?.project as { status: string; contractValidUntil: string }).status, (ok.body?.project as { contractValidUntil: string }).contractValidUntil], [200, "approved", "2099-12-31"]);
+    const cfg = (await call(`/api/projects/${pid}/configuration`, { cookie: salesC })).body?.configuration as { contractDate?: string };
+    check("and the date is kept with the configuration", cfg.contractDate, "2099-12-31");
+    const evs = (await call(`/api/projects/${pid}/events`, { cookie: cust })).body?.events as { kind: string; message: string }[];
+    check("the history says what Sales confirmed", evs.some(e => e.kind === "confirmed" && /4500123999/.test(e.message) && /Contract valid until 2099-12-31/.test(e.message)), true);
+    await removeProject(pid);
   }
 
   // ── v1.5: soft warnings ─────────────────────────────────────────────────

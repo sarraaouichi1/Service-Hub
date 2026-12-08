@@ -120,6 +120,8 @@ const NEW_PARK = String(8000 + stamp);
   await page.goto(`${BASE}/onboarding/installations/${instId}`);
   await page.click('.quick-change:has-text("Add a car park")');
   await page.waitForSelector(".change-form");
+  // The form fills from the installation after it appears; count once it has.
+  await page.waitForFunction(() => document.querySelectorAll('input[name^="facilities."][name$=".name"]').length > 0);
   const before = await page.locator('input[name^="facilities."][name$=".name"]').count();
   await page.click('button:has-text("Add facility")');
   const idx = before;

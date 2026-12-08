@@ -57,7 +57,7 @@ const atLeastMinVersion = (value: string) => {
 };
 
 /** Currencies the Cell Computer step offers. Kept in step with that select. */
-const CURRENCIES = ["GBP", "EUR", "CHF", "USD", "CAD"] as const;
+export const CURRENCIES = ["GBP", "EUR", "CHF", "USD", "CAD"] as const;
 
 const digitsOnly = /^\d+$/;
 

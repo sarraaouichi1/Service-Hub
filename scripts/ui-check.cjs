@@ -194,7 +194,6 @@ const passDuplicateCheck = async (page) => {
 
   // ── Step 05: delivery check ──────────────────────────────────────────
   await page.fill('input[type="date"]', "2028-06-30");
-  await page.click('button:has-text("Simulate approval")');
   await page.click('button:has-text("Continue")');
   await page.waitForURL(/wizard\/6/);
 
@@ -350,7 +349,6 @@ const passDuplicateCheck = async (page) => {
   await page.waitForURL(/wizard\/5/);
   check("all three product tabs complete", true);
   await page.fill('input[type="date"]', "2028-06-30");
-  await page.click('button:has-text("Simulate approval")');
   await page.click('button:has-text("Continue")');
   await page.waitForURL(/wizard\/6/);
   const review3 = await page.textContent(".config-view");

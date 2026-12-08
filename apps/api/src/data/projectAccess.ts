@@ -24,6 +24,9 @@ export function toPublicProject<T extends { data?: unknown; createdById: string 
   return {
     ...rest,
     contractValidUntil: typeof contractDate === "string" ? contractDate : "",
+    // The first demo requests were stored without one; there is nothing to
+    // hold a contract date, and nothing for DevOps to copy.
+    hasConfiguration: configuration != null,
     accountManager: managers?.get(project.partner) ?? "",
     mine: createdById === user.id,
   };

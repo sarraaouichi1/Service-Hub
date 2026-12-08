@@ -1,0 +1,107 @@
+{
+  "psp": "worldline",
+  "vat": "21",
+  "city": "Rotterdam",
+  "lang": "nl-NL",
+  "opId": "80611",
+  "phone": "+31 10 123 4567",
+  "opName": "Test ALL",
+  "tariff": "",
+  "tocUrl": "https://test-all.example/terms",
+  "address": "Kade 1, 3011 Rotterdam",
+  "country": "NL",
+  "opEmail": "ops@test-all.example",
+  "product": "smart-web-pay,entervo-connect,smart-validation",
+  "version": "V3R0M4",
+  "counting": true,
+  "currency": "EUR",
+  "decimals": "2",
+  "adminName": "Jan Bakker",
+  "pspConfig": {
+    "fields": {
+      "pspId": "WL-778",
+      "apiKey": "wl-key",
+      "keyFile": "",
+      "storeId": "",
+      "currency": "EUR",
+      "secretApiKey": "wl-secret"
+    },
+    "methods": [
+      "iDEAL"
+    ]
+  },
+  "techEmail": "it@test-all.example",
+  "adminEmail": "jan@test-all.example",
+  "adminPhone": "",
+  "facilities": [
+    {
+      "id": "2001",
+      "city": "Rotterdam",
+      "name": "Test ALL P1",
+      "address": "Kade 1, Rotterdam",
+      "parentId": "",
+      "services": [
+        "smart-web-pay",
+        "entervo-connect",
+        "smart-validation"
+      ],
+      "timezone": "Europe/Amsterdam",
+      "inpayEntry": "",
+      "mediaTypes": [
+        "LPN"
+      ],
+      "carparkType": "PA",
+      "cellComputer": "cc-mxej59ej-2pifwb",
+      "inpayPayment": ""
+    }
+  ],
+  "providerId": "101",
+  "salutation": "Ms",
+  "serviceFee": "2.5",
+  "contactCity": "",
+  "productName": "entervo smart web pay, entervo connect, entervo smart validation",
+  "contactEmail": "eva@test-all.example",
+  "contactPhone": "+31 10 000 0000",
+  "contactTitle": "",
+  "contractDate": "",
+  "subtechEmail": "it@test-all.example",
+  "adminUsername": "test-all-admin",
+  "cellComputers": [
+    {
+      "ip": "198.51.100.20",
+      "key": "cc-mxej59ej-2pifwb",
+      "url": "test-all-cc.example.com",
+      "name": "CC-TestAll",
+      "port": "8443",
+      "cellId": "7020",
+      "address": "",
+      "sshPort": "",
+      "deviceId": "799",
+      "hostName": "Test ALL Garage",
+      "uiUserId": "1234567890",
+      "uiPassword": "pw12345",
+      "cashierConsumerId": "",
+      "cashierContractId": ""
+    }
+  ],
+  "contactStreet": "",
+  "financialInfo": "",
+  "incidentEmail": "it@test-all.example",
+  "opDescription": "Test ALL car parks",
+  "receiptEmails": "finance@test-all.example",
+  "contactSurname": "de Vries",
+  "serviceFeeType": "percentage",
+  "contactUsEmails": "info@test-all.example;help@test-all.example",
+  "inPayAfterEntry": "0",
+  "tenantShortname": "testall",
+  "contactFirstname": "Eva",
+  "countingProvider": "ParkCount",
+  "salesOrderNumber": "",
+  "inPayAfterPayment": "15",
+  "shiftHandlingTime": "00:15",
+  "tenantDescription": "Test ALL validation",
+  "onlineAuthProvider": "",
+  "customerMediaProvider": "",
+  "deviceControlProvider": "",
+  "pgsLocationDescription": "Test ALL Rotterdam"
+}
