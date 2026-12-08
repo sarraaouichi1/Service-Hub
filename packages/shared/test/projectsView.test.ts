@@ -160,3 +160,14 @@ test("what needs the person's attention comes first, the sort still ordering eac
   assert.deepEqual(names(), ["Alpha", "Bravo", "Charlie", "Delta"]);
   assert.deepEqual(names((p) => p.status === "sales-approval"), ["Bravo", "Delta", "Alpha", "Charlie"]);
 });
+
+test("grouped by status, the group that needs attention comes first, not alphabetically", () => {
+  const rows = [
+    project({ id: 1, name: "Alpha", status: "approved" }),
+    project({ id: 2, name: "Bravo", status: "sales-approval" }),
+  ];
+  const statusLabels: ProjectLabels = { ...labels, statusLabel: (s) => (s === "approved" ? "Approved" : "Delivery Check") };
+  const grouped = view({ groupBy: "status" });
+  assert.deepEqual(applyProjectsView(rows, grouped, statusLabels).map((g) => g.label), ["Approved", "Delivery Check"]);
+  assert.deepEqual(applyProjectsView(rows, grouped, statusLabels, (p) => p.status === "sales-approval").map((g) => g.label), ["Delivery Check", "Approved"]);
+});

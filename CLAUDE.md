@@ -348,7 +348,9 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   Sales' chips are only All / Delivery Check / Approved (`chips`) and its
   released requests read "Approved" whatever DevOps' status (`statusLabels`);
   its Delivery Check requests come first in All projects and the dashboard
-  list, whatever the sort (`first`, passed to `applyProjectsView`). A
+  list, whatever the sort or grouping (`first`, passed to `applyProjectsView`,
+  also orders groups). `components/StatusBadge` draws a renamed status in the
+  colour of its new name. A
   view, not a permission — `project:read-any` still opens any request.
 - **DevOps files no requests** (no `project:create/update/submit`): it sets up
   what Sales released and applies change requests, which are listed apart on

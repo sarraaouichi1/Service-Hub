@@ -14,6 +14,7 @@ import { useDrafts, useProductLookup, useProjects, usePsps } from "../../../quer
 import { Can } from "../../auth/Can";
 import { useAuth } from "../../auth/useAuth";
 import { matchesStatus, projectFocusFor, type StatusFilter } from "../../../data/roleFocus";
+import { StatusBadge } from "../../../components/StatusBadge";
 import { clickable } from "../../../components/clickable";
 import { formatSavedAt } from "../context/formatSavedAt";
 import { useOnboarding } from "../context/onboardingContext";
@@ -114,7 +115,12 @@ export function ProjectsView() {
   }));
 
   const showDraftRow = drafts.length > 0 && can("project:create") && (status === "all" || status === "draft");
-  const filters = [...PROJECT_FILTERS.slice(0, 1), ...(focus.extraFilters ?? []), ...PROJECT_FILTERS.slice(1)];
+  // A user with a fixed set of chips gets them in that order (Sales: All,
+  // Delivery Check, Approved), not in the workflow order.
+  const allFilters = [...PROJECT_FILTERS, ...(focus.extraFilters ?? [])];
+  const filters = focus.chips
+    ? [...focus.chips.map(v => allFilters.find(f => f.value === v)!), ...allFilters.filter(f => !focus.chips!.includes(f.value))]
+    : [...PROJECT_FILTERS.slice(0, 1), ...(focus.extraFilters ?? []), ...PROJECT_FILTERS.slice(1)];
 
   const cell = (p: Project, id: ProjectColumnId) => {
     switch (id) {
@@ -138,7 +144,7 @@ export function ProjectsView() {
           </div>
         );
       case "status":
-        return <span className={`badge ${STATUS_MAP[p.status].cls}`}>{focus.statusLabels?.[p.status] ?? STATUS_MAP[p.status].label}</span>;
+        return <StatusBadge project={p} focus={focus} />;
       case "progress":
         return (
           <div>

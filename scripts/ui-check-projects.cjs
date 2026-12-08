@@ -76,6 +76,20 @@ const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok 
   })());
   const salesChips = await page.locator('main button:has-text("All"), main button:has-text("Delivery Check"), main button:has-text("Approved"), main button:has-text("Ready for deployment"), main button:has-text("Onboarded")').allInnerTexts();
   check("Sales' filters are All, Delivery Check and Approved only", !salesChips.some(t => /Ready for deployment|Onboarded/.test(t)), salesChips.join(", "));
+  const chipOrder = (await page.locator('main button:has-text("All"), main button:has-text("Delivery Check"), main button:has-text("Approved")').allInnerTexts()).map(t => t.trim()).filter(t => ["All", "Delivery Check", "Approved"].includes(t));
+  check("in that order", chipOrder.join(" / ") === "All / Delivery Check / Approved", chipOrder.join(" / "));
+  // Grouped by status (a saved view), Delivery Check is still on top — not
+  // "Approved" first because it sorts first alphabetically.
+  await page.goto(`${BASE}/onboarding/projects`);
+  await page.waitForSelector(".pt-row");
+  await page.selectOption('select[aria-label="Group by"]', "status");
+  await page.waitForSelector(".pt-group-label");
+  const salesGroups = await page.locator(".pt-group-label").allInnerTexts();
+  check("grouped by status, Delivery Check is the first group", salesGroups[0] === "Delivery Check", salesGroups.join(", "));
+  const approvedBadges = await page.locator('.pt-row .badge:text-is("Approved")').evaluateAll(els => [...new Set(els.map(e => e.className))]);
+  check("and every Approved badge has one colour", approvedBadges.length === 1, approvedBadges.join(" | "));
+  await page.selectOption('select[aria-label="Group by"]', "none");
+  await page.waitForFunction(() => !document.querySelector(".pt-group-label"));
   await page.goto(`${BASE}/onboarding/projects`);
   await page.waitForSelector(".pt-row");
   const salesStatuses = await page.locator(".pt-row .badge").allInnerTexts();

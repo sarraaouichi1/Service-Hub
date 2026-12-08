@@ -2,13 +2,14 @@ import type { CSSProperties } from "react";
 import { processStage } from "@service-hub/shared";
 import { useOpenProject } from "../requests/useOpenProject";
 import { useNavigate } from "@tanstack/react-router";
-import { STATUS_COLOR, STATUS_MAP, progressPct } from "../../../data/display";
+import { STATUS_COLOR, progressPct } from "../../../data/display";
 import { AsyncSection } from "../../../components/AsyncSection";
 import { useDrafts, useProjects } from "../../../queries";
 import { ProjectMeta } from "../components/ProjectMeta";
 import { Can } from "../../auth/Can";
 import { useAuth } from "../../auth/useAuth";
 import { projectFocusFor, type FocusTarget, type StatusFilter } from "../../../data/roleFocus";
+import { StatusBadge } from "../../../components/StatusBadge";
 import { clickable } from "../../../components/clickable";
 import { formatSavedAt } from "../context/formatSavedAt";
 import { useOnboarding } from "../context/onboardingContext";
@@ -184,7 +185,7 @@ export function DashboardView() {
                     <div>
                       <div className="row" style={{ gap: "var(--space-3)", marginBottom: "var(--space-1)" }}>
                         <div className="project-name">{p.name}</div>
-                        <span className={`badge ${STATUS_MAP[p.status].cls}`}>{focus.statusLabels?.[p.status] ?? STATUS_MAP[p.status].label}</span>
+                        <StatusBadge project={p} focus={focus} />
                         {p.country && (
                           <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 7px", borderRadius: 4, background: "var(--color-surface-muted)", color: "var(--color-text-muted)", marginLeft: "auto" }}>
                             📍 {p.country}

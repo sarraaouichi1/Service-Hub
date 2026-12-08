@@ -178,7 +178,10 @@ export function applyProjectsView(projects: Project[], view: ProjectsView, label
     const label = projectCellText(p, view.groupBy, labels) || "Not set";
     groups.set(label, [...(groups.get(label) ?? []), p]);
   }
+  // Grouped, the groups holding what needs attention come first too:
+  // grouping by status otherwise puts Sales' "Approved" above "Delivery Check".
+  const urgent = (list: Project[]) => (first && list.some(first) ? 0 : 1);
   return [...groups.entries()]
-    .sort(([a], [b]) => (a === "Not set" ? 1 : b === "Not set" ? -1 : a.localeCompare(b)))
+    .sort(([a, la], [b, lb]) => urgent(la) - urgent(lb) || (a === "Not set" ? 1 : b === "Not set" ? -1 : a.localeCompare(b)))
     .map(([label, list]) => ({ label, projects: list }));
 }
