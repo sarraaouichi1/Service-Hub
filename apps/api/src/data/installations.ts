@@ -269,12 +269,38 @@ export async function applyProject(
   return installationId;
 }
 
+/** The configuration a request's own columns describe — all an early request has. */
+export function configurationFromRow(row: {
+  name: string; product: string; psp: string; country: string; salesOrderNumber: string;
+}): Prisma.InputJsonObject {
+  return {
+    opName: row.name, siteName: row.name, product: row.product, country: row.country,
+    psp: row.psp.toLowerCase(), salesOrderNumber: row.salesOrderNumber, salesApproved: true,
+    cellComputers: [], facilities: [],
+  };
+}
+
 /**
  * Brings data from before installations existed into them, once: links every
  * submitted request to its customer and turns every onboarded one into an
  * installation. Idempotent; runs when the API starts and after seeding.
  */
 export async function syncInstallations() {
+  // Requests from before configurations were stored (the first demo rows) hold
+  // only their columns. An onboarded one still has to open as an installation,
+  // so it gets a configuration made of what the row knows; the rest is left for
+  // a change request to fill in.
+  const bare = await prisma.project.findMany({
+    where: { data: { equals: Prisma.AnyNull }, status: "onboarded", installationId: null, kind: "onboarding" },
+  });
+  for (const project of bare) {
+    await prisma.project.update({
+      where: { id: project.id },
+      // Its last change is the nearest thing to when it went live; better than today.
+      data: { data: configurationFromRow(project), onboardedAt: project.onboardedAt ?? project.updatedAt },
+    });
+  }
+
   const pending = await prisma.project.findMany({
     where: { data: { not: Prisma.AnyNull }, OR: [{ customerId: null }, { status: "onboarded", installationId: null, kind: "onboarding" }] },
     orderBy: { id: "asc" },

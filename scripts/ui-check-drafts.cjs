@@ -66,10 +66,12 @@ const withSecrets = (d) => ({
   // Two drafts already on file: one for the live operator with a new car park
   // and cell computer, one for a different site.
   const RAI = `Medway Annex ${stamp}`;
+  // Unique per run: an earlier run's change may already have put its annex on the installation.
+  const annexId = String(7000 + (stamp % 2999));
   const annex = withSecrets({
     ...demo, opName: RAI,
-    cellComputers: [...demo.cellComputers, { ...demo.cellComputers[0], key: `annex-${stamp}`, name: "CC-Annex", cellId: "7777", ip: "198.51.100.77" }],
-    facilities: [...demo.facilities, { ...demo.facilities[0], id: "7701", name: "Annex P1", cellComputer: `annex-${stamp}` }],
+    cellComputers: [...demo.cellComputers, { ...demo.cellComputers[0], key: `annex-${stamp}`, name: "CC-Annex", cellId: annexId, ip: "198.51.100.77" }],
+    facilities: [...demo.facilities, { ...demo.facilities[0], id: annexId, name: "Annex P1", cellComputer: `annex-${stamp}` }],
   });
   await page.request.post(`${BASE}/api/drafts`, { data: annex });
   const OTHER = `Harbour Site ${stamp}`;

@@ -325,7 +325,15 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
 - **`GET /projects/:id` checks `canSeeProject`** like the configuration
   endpoint (it used to return any project to anyone signed in).
 - **An onboarded row opens its installation**; every other row opens
-  `/onboarding/projects/$id`.
+  `/onboarding/projects/$id`. One rule, `useOpenProject`, used by every list.
+  `syncInstallations` gives an onboarded request that has no stored
+  configuration (the first seeded rows) one built from its columns
+  (`configurationFromRow`), so every onboarded row has an installation to open.
+- **Every list links straight to a request's configuration** (`ConfigurationLink`,
+  `?tab=configuration`). In All Projects it sits in the Project cell, not the
+  last column: the table is often wider than the screen, and a sticky grid
+  cell can't leave its grid area, so pinning it doesn't work. The request
+  page's tabs sit right under the title.
 - **The configuration is a tab of the request page** (`?tab=configuration`),
   the default for anyone with `project:deploy` — DevOps provisions from it.
   The old `/projects/$id/configuration` address redirects there. Every field

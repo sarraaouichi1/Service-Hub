@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { useOpenProject } from "../requests/useOpenProject";
 import { useNavigate } from "@tanstack/react-router";
 import { STATUS_COLOR, STATUS_MAP, countByStatus, progressPct } from "../../../data/display";
 import { AsyncSection } from "../../../components/AsyncSection";
@@ -34,11 +35,7 @@ export function DashboardView() {
   const projects = useProjects();
   const { can } = useAuth();
 
-  // As in All Projects: live ones open as their installation, the rest on their own page.
-  const openProject = (p: Project) =>
-    p.status === "onboarded" && p.installationId
-      ? navigate({ to: "/onboarding/installations/$id", params: { id: String(p.installationId) } })
-      : navigate({ to: "/onboarding/projects/$id", params: { id: String(p.id) } });
+  const openProject = useOpenProject();
 
   const startNewOnboarding = requestNewOnboarding;
 

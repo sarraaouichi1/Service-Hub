@@ -164,6 +164,27 @@ const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok 
   check("Ready for deployment shows the sales order number", (await ready.innerText()).includes(`SO ${SON}`));
   await logout();
 
+  // ── Where a row goes ────────────────────────────────────────────────────
+  await login("sales@scheidt-bachmann.de");
+  await page.goto(`${BASE}/onboarding/projects?status=onboarded`);
+  // Brussels was seeded with no configuration; it is live all the same.
+  await page.locator('.pt-row:has-text("Brussels Central Station")').first().click();
+  await page.waitForURL(/\/onboarding\/installations\/\d+$/, { timeout: 8000 }).catch(() => {});
+  check("an onboarded row opens its installation, even one seeded without a configuration", /\/onboarding\/installations\/\d+$/.test(page.url()), page.url());
+  check("under Installations", (await page.locator('a.nav-item.active:has-text("Installations")').count()) === 1);
+
+  await page.goto(`${BASE}/onboarding/projects?status=all`);
+  const live = page.locator('.pt-row:has-text("Delivery Check")').first();
+  await live.waitFor();
+  await live.locator('a:has-text("Configuration")').click();
+  await page.waitForURL(/tab=configuration/);
+  check("one click from the list to a request's configuration", (await page.locator('.request-tab[aria-selected="true"]').innerText()).includes("Configuration"));
+  const tabsTop = (await page.locator(".request-tabs").boundingBox()).y;
+  check("the tabs sit right under the title, above the next step",
+    tabsTop < (await page.locator(".request-tabs ~ *").first().boundingBox()).y && tabsTop < 400, String(tabsTop));
+  check("the steps stay in view on the configuration too", await page.locator(".request-stepper").isVisible());
+  await logout();
+
   await resetFixture();
   await browser.close();
   console.log(failed === 0 ? "\nALL PASS" : `\n${failed} FAILED`);

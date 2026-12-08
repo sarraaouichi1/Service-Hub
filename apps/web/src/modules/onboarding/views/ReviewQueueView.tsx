@@ -1,4 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
+import { ConfigurationLink } from "../components/ConfigurationLink";
 import { STATUS_MAP } from "../../../data/display";
 import { Icon } from "../../../components/Icon";
 import { Can } from "../../auth/Can";
@@ -117,6 +118,7 @@ function PendingDeliveryCard({ project: p, onOpen }: { project: Project; onOpen:
         <Can permission="payment:confirm" fallback={<span style={{ fontSize: 11, color: "var(--gray-400)" }}>Sales role required</span>}>
           <ConfirmDelivery key={p.version} project={p} />
         </Can>
+        <ConfigurationLink projectId={p.id} className="btn btn-secondary" />
         <button className="btn btn-secondary" style={{ fontSize: 12 }} onClick={onOpen}>
           <Icon name="eye" size={13} /> Open request — send back or reject
         </button>

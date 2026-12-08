@@ -1,17 +1,17 @@
 import { useState } from "react";
-import { useNavigate } from "@tanstack/react-router";
+import { useOpenProject } from "../requests/useOpenProject";
+import { ConfigurationLink } from "../components/ConfigurationLink";
 import { STATUS_MAP } from "../../../data/display";
 import { Icon } from "../../../components/Icon";
 import { useProjects, useUpdateProject } from "../../../queries";
 import { ProjectMeta } from "../components/ProjectMeta";
 import { useAuth } from "../../auth/useAuth";
-import type { Project, ProjectStatus } from "../../../types";
+import type { ProjectStatus } from "../../../types";
 
 /** Statuses shown on this screen, in workflow order. */
 const APPROVED_STATUSES: ProjectStatus[] = ["approved", "onboarded"];
 
 export function ApprovedView() {
-  const navigate = useNavigate();
   const allProjects = useProjects();
   const { user, can } = useAuth();
   const [failure, setFailure] = useState<string | null>(null);
@@ -23,12 +23,7 @@ export function ApprovedView() {
     onError: (error) => setFailure(error.message),
   });
 
-  // Onboarded ones open as their installation; the rest on the request's page,
-  // where DevOps can also send one back.
-  const openProject = (p: Project) =>
-    p.status === "onboarded" && p.installationId
-      ? navigate({ to: "/onboarding/installations/$id", params: { id: String(p.installationId) } })
-      : navigate({ to: "/onboarding/projects/$id", params: { id: String(p.id) } });
+  const openProject = useOpenProject();
 
   if (!canDeploy && !user?.roles?.includes("Admin")) {
     return (
@@ -96,6 +91,7 @@ export function ApprovedView() {
                   <ProjectMeta project={p} />
                 </div>
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <ConfigurationLink projectId={p.id} className="btn btn-secondary" />
                   <button className="btn btn-secondary" style={{ fontSize: 12 }} onClick={() => openProject(p)}>
                     <Icon name="eye" size={13} /> {isApproved ? "Open request" : "Open installation"}
                   </button>

@@ -820,6 +820,19 @@ async function main() {
   check("an onboarded request from before becomes an installation", [firstSync.created >= 1, Boolean((await prisma.project.findUniqueOrThrow({ where: { id: legacyLive.id } })).installationId)], [true, true]);
   check("and running it again changes nothing", (await syncInstallations()).created, 0);
 
+  // The first demo rows were seeded with no configuration at all.
+  const bareLive = await prisma.project.create({ data: {
+    name: "Bare Live Station", partner: "S&B BE", pm: "Old", step: 6, total: 6, status: "onboarded",
+    product: "smart-validation", psp: "Worldline", country: "BE", salesOrderNumber: "4500999999",
+  } });
+  await syncInstallations();
+  const bareAfter = await prisma.project.findUniqueOrThrow({ where: { id: bareLive.id }, include: { installation: true } });
+  check("an onboarded request with no configuration still becomes an installation, from its columns",
+    [bareAfter.installation?.name, bareAfter.installation?.country, (bareAfter.data as { psp?: string }).psp], ["Bare Live Station", "BE", "worldline"]);
+  if (bareAfter.installationId) await prisma.installation.delete({ where: { id: bareAfter.installationId } });
+  await removeProject(bareLive.id);
+  if (bareAfter.customerId) await prisma.customer.deleteMany({ where: { id: bareAfter.customerId, installations: { none: {} } } });
+
   // ── v1.5: several drafts per person ─────────────────────────────────────
   {
     const cust = (await login(CUSTOMER)).cookie;

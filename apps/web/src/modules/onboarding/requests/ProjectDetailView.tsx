@@ -75,6 +75,24 @@ function RequestDetail({ project: p }: { project: Project }) {
         )}
       </header>
 
+      {/* Right under the title, so the configuration is one click from anywhere
+          on the page, for every role — not below the steps and the next action. */}
+      <div className="request-tabs" role="tablist" aria-label="Request">
+        {(["overview", "configuration"] as const).map((t) => (
+          <button key={t} type="button" role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls={`panel-${t}`}
+            className={`request-tab${tab === t ? " active" : ""}`} onClick={() => setTab(t)}>
+            <Icon name={t === "overview" ? "fileText" : "copy"} size={15} />
+            <span className="request-tab-text">
+              <span>{t === "overview" ? "Overview & activity" : "Configuration"}</span>
+              <span className="request-tab-sub">{t === "overview" ? "Status, next step, files, comments" : "Every field, with Copy buttons"}</span>
+            </span>
+            {t === "overview" && (events.data?.filter((e) => e.kind === "comment").length ?? 0) > 0 && (
+              <span className="request-tab-count">{events.data!.filter((e) => e.kind === "comment").length}</span>
+            )}
+          </button>
+        ))}
+      </div>
+
       <RequestStepper project={p} closedFrom={closing?.fromStatus ?? undefined} />
 
       {p.status === "changes-requested" && lastSendBack && (
@@ -93,18 +111,6 @@ function RequestDetail({ project: p }: { project: Project }) {
 
       <NextStep project={p} actions={actions} onAction={setDialog} canDeploy={can("project:deploy")} canConfirm={can("payment:confirm")} />
 
-      <div className="request-tabs" role="tablist" aria-label="Request">
-        {(["overview", "configuration"] as const).map((t) => (
-          <button key={t} type="button" role="tab" id={`tab-${t}`} aria-selected={tab === t} aria-controls={`panel-${t}`}
-            className={`request-tab${tab === t ? " active" : ""}`} onClick={() => setTab(t)}>
-            <Icon name={t === "overview" ? "fileText" : "copy"} size={14} />
-            {t === "overview" ? "Overview & activity" : "Configuration — copy fields"}
-            {t === "overview" && (events.data?.filter((e) => e.kind === "comment").length ?? 0) > 0 && (
-              <span className="request-tab-count">{events.data!.filter((e) => e.kind === "comment").length}</span>
-            )}
-          </button>
-        ))}
-      </div>
 
       {tab === "overview" ? (
         <div className="request-grid" role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">

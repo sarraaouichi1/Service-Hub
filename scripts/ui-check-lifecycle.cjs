@@ -66,6 +66,13 @@ const draft = (name) => ({
 
   // ── The customer submits; the request has a page of its own ─────────────
   await login("customer@scheidt-bachmann.de");
+  // A run that crashed half-way leaves its requests open; withdraw them so the
+  // dashboard counts only this run's.
+  for (const p of (await (await page.request.get(`${BASE}/api/projects`)).json()).projects) {
+    if (p.name.startsWith("Lifecycle ") && !["withdrawn", "rejected", "onboarded"].includes(p.status)) {
+      await page.request.post(`${BASE}/api/projects/${p.id}/actions/withdraw`, { data: { message: "Left over from an earlier test run.", version: p.version } });
+    }
+  }
   const A = `Lifecycle Garage ${stamp}`;
   const a = await submit(A);
   check("the customer's request is submitted", a && a.status === "sales-approval", JSON.stringify(a));

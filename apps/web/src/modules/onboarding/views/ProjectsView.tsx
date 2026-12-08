@@ -1,4 +1,6 @@
 import { Fragment, useMemo, useState } from "react";
+import { useOpenProject } from "../requests/useOpenProject";
+import { ConfigurationLink } from "../components/ConfigurationLink";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import {
   DEFAULT_PROJECTS_VIEW, PROJECT_COLUMNS, PROJECT_GROUP_BY, applyProjectsView, filterOptions, parseProducts,
@@ -58,6 +60,9 @@ const route = getRouteApi("/onboarding/projects");
 const formatDate = (iso: string) =>
   iso ? new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—";
 
+/** The last column: the View button. */
+const ACTIONS_TRACK = 72;
+
 export function ProjectsView() {
   const navigate = useNavigate();
   const { status, q } = route.useSearch();
@@ -75,13 +80,7 @@ export function ProjectsView() {
     statusLabel: (s) => STATUS_MAP[s as ProjectStatus]?.label ?? s,
   }), [productById, psps.data]);
 
-  // An onboarded request lives on as its installation, so that is where it
-  // opens: what the customer has now, and where to ask for a change. Every
-  // other request opens on its own page — where it stands and what's next.
-  const openProject = (p: Project) =>
-    p.status === "onboarded" && p.installationId
-      ? navigate({ to: "/onboarding/installations/$id", params: { id: String(p.installationId) } })
-      : navigate({ to: "/onboarding/projects/$id", params: { id: String(p.id) } });
+  const openProject = useOpenProject();
 
   const all = useMemo(() => projects.data ?? [], [projects.data]);
   const needle = (q ?? "").trim().toLowerCase();
@@ -94,8 +93,10 @@ export function ProjectsView() {
   const shownCount = groups.reduce((n, g) => n + g.projects.length, 0);
 
   const columns = PROJECT_COLUMNS.filter(c => view.columns.includes(c.id));
-  const grid = `${columns.map(c => TRACK[c.id]).join(" ")} 72px`;
-  const minWidth = columns.reduce((n, c) => n + parseInt(TRACK[c.id].match(/\d+/)![0], 10), 72) + 36;
+  const grid = `${columns.map(c => TRACK[c.id]).join(" ")} ${ACTIONS_TRACK}px`;
+  // Tracks, the 8px gaps between them and the row's padding. Leaving out the
+  // gaps let rows overflow their own box, and the pinned button with them.
+  const minWidth = columns.reduce((n, c) => n + parseInt(TRACK[c.id].match(/\d+/)![0], 10), ACTIONS_TRACK) + 8 * columns.length + 36;
   const activeFilters = FILTERS.reduce((n, f) => n + view.filters[f.key].length, 0);
 
   const sortBy = (column: ProjectColumnId) => update(v => ({
@@ -113,6 +114,9 @@ export function ProjectsView() {
           <div>
             <div className="pt-name">{p.name}</div>
             {!view.columns.includes("pm") && <div className="pt-sub">PM: {p.pm}</div>}
+            {/* Here, not in the last column: the table is often wider than the
+                screen, and the way to a request's fields must never scroll away. */}
+            <ConfigurationLink projectId={p.id} className="pt-config-link" />
           </div>
         );
       case "product":
