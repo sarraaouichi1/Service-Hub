@@ -53,6 +53,8 @@ export interface ProjectFocus {
   extraFilters?: { value: StatusFilter; label: string }[];
   /** The only filter chips offered (the one in use always shows). Absent: every status present. */
   chips?: readonly StatusFilter[];
+  /** Requests that need this user's attention, listed first. */
+  first?: (p: Project) => boolean;
   /** Statuses this user sees under another name. */
   statusLabels?: Partial<Record<ProjectStatus, string>>;
   cards: FocusCard[];
@@ -85,6 +87,7 @@ const SALES: ProjectFocus = {
   // For Sales a released request is simply Approved: where DevOps has got to
   // with it (Ready for deployment, Onboarded) isn't Sales' concern.
   chips: ["all", "sales-approval", "released"],
+  first: (p) => p.status === "sales-approval",
   statusLabels: { approved: "Approved", onboarded: "Approved" },
   cards: [
     total("Waiting, approved or rejected"),

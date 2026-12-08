@@ -87,8 +87,11 @@ export function DashboardView() {
       result = result.filter(p => p.mine || matchCountry(p.country));
     }
 
-    // Sort by country, then alphabetically by project name
+    // What needs this person first (Sales' Delivery Check), then by country,
+    // then alphabetically by project name.
+    const first = focus.first;
     result.sort((a, b) => {
+      if (first && first(a) !== first(b)) return first(a) ? -1 : 1;
       const cA = (a.country || "").toUpperCase();
       const cB = (b.country || "").toUpperCase();
       if (cA !== cB) return cA.localeCompare(cB);

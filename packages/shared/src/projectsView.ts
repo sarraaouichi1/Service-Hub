@@ -141,7 +141,11 @@ export function filterOptions(projects: Project[], key: ProjectFilterKey, labels
  * through; a project with several products matches if any of them is selected.
  * Blank values sort last whichever way the column is sorted.
  */
-export function applyProjectsView(projects: Project[], view: ProjectsView, labels: ProjectLabels): ProjectGroup[] {
+/**
+ * `first`: requests that need this person's attention, put ahead of the rest
+ * whatever the sort (which still orders each part). Sales' Delivery Check.
+ */
+export function applyProjectsView(projects: Project[], view: ProjectsView, labels: ProjectLabels, first?: (p: Project) => boolean): ProjectGroup[] {
   const matches = (p: Project) => PROJECT_FILTER_KEYS.every((key) => {
     const wanted = view.filters[key];
     if (wanted.length === 0) return true;
@@ -161,6 +165,11 @@ export function applyProjectsView(projects: Project[], view: ProjectsView, label
       if (typeof ka === "number" && typeof kb === "number") return (ka - kb) * sign;
       return String(ka).localeCompare(String(kb), undefined, { numeric: true }) * sign;
     });
+  }
+
+  if (first) {
+    const urgent = rows.filter(first);
+    if (urgent.length) rows.splice(0, rows.length, ...urgent, ...rows.filter((p) => !first(p)));
   }
 
   if (view.groupBy === "none") return [{ label: "", projects: rows }];

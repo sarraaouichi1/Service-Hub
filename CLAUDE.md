@@ -346,7 +346,9 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   DevOps or live) and rejected, `project:deploy` → to set up and live.
   Dashboard cards, the recent list, All projects and its badge all use it.
   Sales' chips are only All / Delivery Check / Approved (`chips`) and its
-  released requests read "Approved" whatever DevOps' status (`statusLabels`). A
+  released requests read "Approved" whatever DevOps' status (`statusLabels`);
+  its Delivery Check requests come first in All projects and the dashboard
+  list, whatever the sort (`first`, passed to `applyProjectsView`). A
   view, not a permission — `project:read-any` still opens any request.
 - **DevOps files no requests** (no `project:create/update/submit`): it sets up
   what Sales released and applies change requests, which are listed apart on

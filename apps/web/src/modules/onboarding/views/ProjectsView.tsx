@@ -96,8 +96,8 @@ export function ProjectsView() {
     all.filter(p =>
       matchesStatus(p, status) &&
       (needle === "" || [p.name, p.partner, p.pm, p.salesOrderNumber ?? ""].some(v => v.toLowerCase().includes(needle)))),
-    view, labels,
-  ), [all, status, needle, view, labels]);
+    view, labels, focus.first,
+  ), [all, status, needle, view, labels, focus]);
   const shownCount = groups.reduce((n, g) => n + g.projects.length, 0);
 
   const columns = PROJECT_COLUMNS.filter(c => view.columns.includes(c.id));

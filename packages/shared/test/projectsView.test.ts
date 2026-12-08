@@ -147,3 +147,16 @@ test("filtering and grouping by account manager", () => {
   assert.deepEqual(only!.projects.map((p) => p.id), [1]);
   assert.deepEqual(applyProjectsView(withAm, view({ groupBy: "accountManager" }), labels).map((g) => g.label), ["Sarra Aouichi", "Not set"]);
 });
+
+test("what needs the person's attention comes first, the sort still ordering each part", () => {
+  const rows = [
+    project({ id: 1, name: "Alpha", status: "onboarded" }),
+    project({ id: 2, name: "Bravo", status: "sales-approval" }),
+    project({ id: 3, name: "Charlie", status: "approved" }),
+    project({ id: 4, name: "Delta", status: "sales-approval" }),
+  ];
+  const sorted = view({ sort: { column: "name", dir: "asc" } });
+  const names = (first?: (p: Project) => boolean) => applyProjectsView(rows, sorted, labels, first)[0]!.projects.map((p) => p.name);
+  assert.deepEqual(names(), ["Alpha", "Bravo", "Charlie", "Delta"]);
+  assert.deepEqual(names((p) => p.status === "sales-approval"), ["Bravo", "Delta", "Alpha", "Charlie"]);
+});
