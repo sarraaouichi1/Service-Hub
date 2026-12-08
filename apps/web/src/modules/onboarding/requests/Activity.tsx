@@ -7,7 +7,7 @@ import type { ProjectStatus } from "../../../types";
 
 /** What each step reads as in the history. */
 const SAYS: Record<ProjectEvent["kind"], (e: ProjectEvent) => string> = {
-  submitted: (e) => `submitted the request${e.toStatus === "approved" ? " — a technical change, straight to DevOps" : ""}`,
+  submitted: (e) => `submitted the request${e.toStatus === "approved" ? " — straight to DevOps" : ""}`,
   confirmed: () => "confirmed delivery and released it for deployment",
   deployed: () => "completed the deployment — it is live",
   "sent-back": (e) => `sent it back for changes${e.fromStatus ? ` from ${STATUS_MAP[e.fromStatus as ProjectStatus]?.label ?? e.fromStatus}` : ""}`,

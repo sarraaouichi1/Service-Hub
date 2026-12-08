@@ -134,10 +134,7 @@ function ChangeForm({ installationId, name, initial, carried }: { installationId
         <div className="icon-tile success" style={{ width: 72, height: 72 }}><Icon name="check" size={32} /></div>
         <h2>Change requested</h2>
         <p>
-          {done.commercial
-            ? "It adds a product or a car park, so Sales confirms it first; then DevOps applies it."
-            : "It is a technical change, so it goes straight to DevOps to apply."}{" "}
-          {name} changes once it has been applied.
+          It goes straight to DevOps, who apply it. {name} changes once they have, and you are notified.
         </p>
         <ul className="change-list">{done.changeSummary.map((l) => <li key={l}>{l}</li>)}</ul>
         <div className="onepage-done-actions">
@@ -201,7 +198,7 @@ function ChangeForm({ installationId, name, initial, carried }: { installationId
             <>
               <ul className="change-list">{changes.lines.map((l) => <li key={l}>{l}</li>)}</ul>
               <p className="text-muted small">
-                {changes.commercial ? "Adds a product or a car park: Sales confirms it before DevOps applies it." : "A technical change: DevOps applies it directly."}
+                DevOps receives the request and applies it to the installation.
               </p>
             </>
           )}

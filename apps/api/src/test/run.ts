@@ -729,17 +729,18 @@ async function main() {
   check("the passwords were kept", (await prisma.cellComputer.findFirstOrThrow({ where: { installationId: instId, key: "cc-medway-1" } })).uiPassword, "pw123");
   check("and the history says what changed, and who applied it", [d.history[0]!.summary.join(), d.history[0]!.appliedBy], ["Cell computer CC-North: ip 195.171.142.1 → 10.20.30.40", "DevOps Bot"]);
 
-  // Adding a car park is commercial: Sales first, but no sales order needed without a new product.
+  // Every change goes straight to DevOps — a car park too.
   const cfg2 = (await call(`/api/installations/${instId}/configuration`, { cookie: pm3 })).body as typeof cfg;
   const withPark = { ...cfg2.configuration, facilities: [...(cfg2.configuration.facilities as object[]), { id: "9001", name: "Car Park Z", city: "Gillingham", inpayEntry: 30, inpayPayment: 30, cellComputer: "cc-medway-2", services: ["smart-web-pay"] }] };
   const park = await call(`/api/installations/${instId}/changes`, { method: "POST", cookie: pm3, body: JSON.stringify({ configuration: withPark }) });
-  check("adding a car park goes to the Delivery Check", (park.body?.request as { status: string }).status, "sales-approval");
+  check("adding a car park goes straight to DevOps", (park.body?.request as { status: string }).status, "approved");
   const parkId = (park.body?.request as { id: number }).id;
-  check("Sales confirms it without a sales order", (await call(`/api/projects/${parkId}`, { method: "PATCH", cookie: sales3, body: JSON.stringify({ status: "approved" }) })).status, 200);
-  await call(`/api/projects/${parkId}`, { method: "PATCH", cookie: devops3, body: JSON.stringify({ status: "onboarded" }) });
+  await new Promise((r) => setTimeout(r, 300)); // notifications go out after the response
+  check("DevOps is notified, told to apply it to the installation", (await prisma.notification.findFirst({ where: { projectId: parkId, title: { startsWith: "Ready for deployment" } } }))?.desc.includes("apply to the installation"), true);
+  check("DevOps applies it", (await call(`/api/projects/${parkId}`, { method: "PATCH", cookie: devops3, body: JSON.stringify({ status: "onboarded" }) })).status, 200);
   check("and once applied the car park is there", ((await detail(pm3)).body?.installation as Detail).facilities.map(f => f.name).includes("Car Park Z"), true);
 
-  // Buying another product a year later: a sales order is required, and kept per product.
+  // Buying another product a year later: also straight to DevOps.
   const cfg3 = (await call(`/api/installations/${instId}/configuration`, { cookie: pm3 })).body as typeof cfg;
   const withProduct = {
     ...cfg3.configuration, product: "smart-web-pay,smart-validation",
@@ -751,11 +752,10 @@ async function main() {
   check("adding a product is accepted", buy.status, 201);
   const buyId = (buy.body?.request as { id: number })?.id;
   check("and says so first", (buy.body?.request as { changeSummary: string[] })?.changeSummary?.[0], "Adds product entervo smart validation");
-  check("Sales can't release it without a sales order", (await call(`/api/projects/${buyId}`, { method: "PATCH", cookie: sales3, body: JSON.stringify({ status: "approved" }) })).status, 422);
-  await call(`/api/projects/${buyId}`, { method: "PATCH", cookie: sales3, body: JSON.stringify({ salesOrderNumber: "4500330002", status: "approved" }) });
-  await call(`/api/projects/${buyId}`, { method: "PATCH", cookie: devops3, body: JSON.stringify({ status: "onboarded" }) });
+  check("and goes straight to DevOps", (buy.body?.request as { status: string })?.status, "approved");
+  check("DevOps applies it", (await call(`/api/projects/${buyId}`, { method: "PATCH", cookie: devops3, body: JSON.stringify({ status: "onboarded" }) })).status, 200);
   d = (await detail(pm3)).body?.installation as Detail;
-  check("both products are listed, each with its own sales order", d.products.map(p => `${p.product}:${p.salesOrderNumber}`), ["smart-web-pay:4500330001", "smart-validation:4500330002"]);
+  check("both products are listed; the first keeps its sales order", d.products.map(p => `${p.product}:${p.salesOrderNumber}`), ["smart-web-pay:4500330001", "smart-validation:"]);
 
   // Taking a product away keeps it on record as removed.
   const cfg4 = (await call(`/api/installations/${instId}/configuration`, { cookie: pm3 })).body as typeof cfg;
@@ -773,6 +773,7 @@ async function main() {
   const bad = await call(`/api/installations/${instId}/changes`, { method: "POST", cookie: pm3, body: JSON.stringify({ configuration: badChange }) });
   check("an invalid change is refused with field errors, like a submission", [bad.status, Boolean(bad.body?.fieldErrors)], [422, true]);
   check("Sales reads installations but can't request changes", (await call(`/api/installations/${instId}/changes`, { method: "POST", cookie: sales3, body: JSON.stringify({ configuration: changeIp }) })).status, 403);
+  check("nor can DevOps: it applies changes, it doesn't ask for them", (await call(`/api/installations/${instId}/changes`, { method: "POST", cookie: devops3, body: JSON.stringify({ configuration: changeIp }) })).status, 403);
 
   // The customer requests a change to its own installation.
   const medway = await prisma.installation.findFirstOrThrow({ where: { name: "Medway Hospital", customer: { users: { some: { email: CUSTOMER } } } }, include: { cellComputers: true } });

@@ -86,7 +86,7 @@ const NEW_PARK = String(8000 + stamp);
   await page.waitForTimeout(200);
   const summary = await page.locator(".change-summary").innerText();
   check("the change is described as it is typed", summary.includes(`ip 195.171.142.1 → ${NEW_IP}`) || /ip [\d.]+ → /.test(summary), summary);
-  check("as a technical change", summary.includes("DevOps applies it directly"));
+  check("going straight to DevOps", summary.includes("DevOps receives the request and applies it"));
   await shot("52-change-form");
   await page.click('button:has-text("Request this change")');
   await page.waitForSelector(".onepage-done");
@@ -115,7 +115,7 @@ const NEW_PARK = String(8000 + stamp);
   check("and the history says what changed and who applied it", (await page.locator(".inst-timeline li").first().innerText()).includes("DevOps Bot"));
   await logout();
 
-  // ── Commercial change: another car park, through Sales ───────────────
+  // ── Another car park: straight to DevOps, like every change ──────────
   await login("customer@scheidt-bachmann.de");
   await page.goto(`${BASE}/onboarding/installations/${instId}`);
   await page.click('.quick-change:has-text("Add a car park")');
@@ -132,7 +132,7 @@ const NEW_PARK = String(8000 + stamp);
   await page.waitForTimeout(200);
   const s2 = await page.locator(".change-summary").innerText();
   check("adding a car park is described", s2.includes(`Adds car park Car Park T${stamp}`), s2);
-  check("as a change Sales confirms first", s2.includes("Sales confirms it"));
+  check("the form says DevOps applies it", s2.includes("DevOps receives the request and applies it"));
   await page.click('button:has-text("Request this change")');
   await page.waitForSelector(".onepage-done, .onepage-bar .error-msg");
   const sent = await page.isVisible(".onepage-done");
@@ -142,16 +142,16 @@ const NEW_PARK = String(8000 + stamp);
 
   if (sent) {
     await login("sales@scheidt-bachmann.de");
-    const req = (await json(`/installations/${instId}`)).installation.requests.find((r) => r.status === "sales-approval");
-    check("Sales sees it in the Delivery Check", Boolean(req));
     await page.goto(`${BASE}/onboarding/review-queue`);
-    const dc = page.locator(".delivery-card", { hasText: "Medway Hospital — change" }).first();
-    await dc.waitFor();
-    check("no sales order needed for a car park", await dc.locator('button:has-text("Confirm Delivery")').isEnabled() ||
-      (await dc.locator('input[id^="son-"]').count()) === 1);
-    if (req) await advance(req.id, { status: "approved" });
+    await page.waitForTimeout(800);
+    check("it doesn't wait for Sales", (await page.locator(".delivery-card", { hasText: "Medway Hospital — change" }).count()) === 0);
     await logout();
     await login("devops@scheidt-bachmann.de");
+    const req = (await json(`/installations/${instId}`)).installation.requests.find((r) => r.status === "approved");
+    check("DevOps has it, ready to apply", Boolean(req));
+    await page.goto(`${BASE}/onboarding/installations/${instId}`);
+    await page.waitForSelector(".inst-cells");
+    check("DevOps can't request a change itself", (await page.locator('a:has-text("Request a change"), button:has-text("Request a change"), .quick-change').count()) === 0);
     if (req) await advance(req.id, { status: "onboarded" });
     await logout();
     await login("customer@scheidt-bachmann.de");

@@ -67,8 +67,8 @@ const EVENTS: Record<WorkflowEvent, EventCopy> = {
   "ready-for-deployment": {
     inApp: "project:deploy",
     title: (p) => `Ready for deployment: ${p.name}`,
-    lead: (p) => p.kind === "change" && p.status === "approved" && !p.requiresSalesOrder && !p.salesOrderNumber
-      ? "A technical change is ready for DevOps to apply."
+    lead: (p) => p.kind === "change"
+      ? `A change to ${p.name.replace(/ — change$/, "")} is ready for DevOps to apply to the installation.`
       : `Sales confirmed delivery${p.salesOrderNumber ? ` (sales order ${p.salesOrderNumber})` : ""}. The ${p.kind === "change" ? "change" : "project"} is ready for DevOps to deploy.`,
     amLead: (p, am) => `Hello ${am}, Sales confirmed delivery for ${p.name}${p.salesOrderNumber ? ` under sales order ${p.salesOrderNumber}` : ""}. It is now with DevOps for deployment.`,
     link: () => "/onboarding/approved",

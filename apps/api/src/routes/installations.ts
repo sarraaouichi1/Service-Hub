@@ -183,9 +183,10 @@ export async function installationRoutes(app: FastifyInstance) {
 
   /**
    * Asks for a change: the whole configuration as it should be. Credentials
-   * left blank keep the ones on file. Adding a product or a car park goes to
-   * Sales first (it needs a contract); anything else goes straight to DevOps.
-   * The installation itself changes only when DevOps completes the request.
+   * left blank keep the ones on file. Every change goes straight to DevOps,
+   * who applies it; the installation itself changes only then. Asking for one
+   * is the project manager's, the partner's or the customer's
+   * (`installation:change`), not DevOps'.
    */
   app.post<{ Params: { id: string } }>("/installations/:id/changes", { preHandler: requirePermission("installation:change") }, async (request, reply) => {
     const user = request.authUser!;
@@ -229,8 +230,8 @@ export async function installationRoutes(app: FastifyInstance) {
           pm: user.name,
           step: 6,
           total: 6,
-          status: change.commercial ? "sales-approval" : "approved",
-          requiresSalesOrder: change.addsProducts.length > 0,
+          status: "approved",
+          requiresSalesOrder: false,
           psp: proposed.psp ?? "",
           country: splitConfiguration(proposed).installation.country,
           product: proposed.product ?? inst.products.map((p) => p.product).join(","),
@@ -252,7 +253,7 @@ export async function installationRoutes(app: FastifyInstance) {
       }
       return created;
     });
-    announce(change.commercial ? "delivery-check" : "ready-for-deployment", project, user.id);
+    announce("ready-for-deployment", project, user.id);
     return reply.code(201).send({
       request: { id: project.id, status: project.status, changeSummary: project.changeSummary, commercial: change.commercial },
     });

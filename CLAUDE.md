@@ -315,6 +315,11 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   country defaults.** `localeForCountryChange` replaces what the previous
   country filled in and keeps what the person picked; the PSP only fills when
   empty. A template's PSP is a name ("Fiserv"); `pspIdFor` maps it to the id.
+- **Every change request goes straight to DevOps** (`approved`,
+  `requiresSalesOrder: false`), car parks and products included: the business
+  asked for Project Manager / Partner / Customer → DevOps. Only they hold
+  `installation:change`; DevOps applies changes but doesn't ask for them. A
+  product added by a change therefore carries no sales order of its own.
 - **`scripts/demo-process.mjs` loads the process through the API** for demos;
   `apps/api/prisma/remove-test-requests.ts` removes those requests by exact
   name, and `ui-check-process.cjs` uses it before each run.
@@ -340,7 +345,7 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
 - **A resubmission goes back to `sentBackFrom`**, through Sales instead if it
   would otherwise reach DevOps without a required sales order. Reopening goes
   to where the request started — the `submitted` event's `toStatus`, since a
-  car-park-only change starts at Sales without needing a sales order.
+  change request starts at DevOps, not Sales.
 - **`GET /projects/:id` checks `canSeeProject`** like the configuration
   endpoint (it used to return any project to anyone signed in).
 - **An onboarded row opens its installation**; every other row opens

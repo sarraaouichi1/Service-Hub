@@ -180,9 +180,10 @@ page shows its products, car parks, cell computers, payment provider and full
 history. **Request a change** (or a shortcut: add a product, a car park, a
 cell computer, change an IP address) opens the onboarding form pre-filled with
 the live configuration and lists what will change as it is edited. Changes
-that add a product or a car park go to Sales first; technical ones go straight
-to DevOps. The installation changes when DevOps completes the request, and the
-history records what changed and who applied it.
+are requested by the Project Manager, the Partner or the Customer, and every
+change goes straight to DevOps, who applies it to the installation (DevOps
+applies changes but doesn't request them). The installation changes when DevOps
+completes the request, and the history records what changed and who applied it.
 
 ## A request's life after submission (v1.4)
 
