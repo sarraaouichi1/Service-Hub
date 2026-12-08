@@ -344,7 +344,9 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   `projectFocusFor(can)`): `project:create` → everything, `payment:confirm` →
   Sales' queue, what it approved (the `released` filter: new onboardings with
   DevOps or live) and rejected, `project:deploy` → to set up and live.
-  Dashboard cards, the recent list, All projects and its badge all use it. A
+  Dashboard cards, the recent list, All projects and its badge all use it.
+  Sales' chips are only All / Delivery Check / Approved (`chips`) and its
+  released requests read "Approved" whatever DevOps' status (`statusLabels`). A
   view, not a permission — `project:read-any` still opens any request.
 - **DevOps files no requests** (no `project:create/update/submit`): it sets up
   what Sales released and applies change requests, which are listed apart on

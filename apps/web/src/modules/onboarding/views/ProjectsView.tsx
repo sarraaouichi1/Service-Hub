@@ -79,16 +79,16 @@ export function ProjectsView() {
   const { view, update, reset, status: saveStatus } = useProjectsTableView();
   const [exported, setExported] = useState<string | null>(null);
 
+  const { can } = useAuth();
+  const focus = projectFocusFor(can);
   const labels: ProjectLabels = useMemo(() => ({
     productName: (id) => productById[id]?.name ?? id,
     pspName: (v) => psps.data?.find((p) => p.id === v || p.name.toLowerCase() === v.toLowerCase())?.name ?? v,
-    statusLabel: (s) => STATUS_MAP[s as ProjectStatus]?.label ?? s,
-  }), [productById, psps.data]);
+    statusLabel: (s) => focus.statusLabels?.[s as ProjectStatus] ?? STATUS_MAP[s as ProjectStatus]?.label ?? s,
+  }), [productById, psps.data, focus]);
 
   const openProject = useOpenProject();
 
-  const { can } = useAuth();
-  const focus = projectFocusFor(can);
   // Sales and DevOps see what they work on, not the whole pipeline (roleFocus.ts).
   const all = useMemo(() => (projects.data ?? []).filter(focus.includes), [projects.data, focus]);
   const needle = (q ?? "").trim().toLowerCase();
@@ -138,7 +138,7 @@ export function ProjectsView() {
           </div>
         );
       case "status":
-        return <span className={`badge ${STATUS_MAP[p.status].cls}`}>{STATUS_MAP[p.status].label}</span>;
+        return <span className={`badge ${STATUS_MAP[p.status].cls}`}>{focus.statusLabels?.[p.status] ?? STATUS_MAP[p.status].label}</span>;
       case "progress":
         return (
           <div>
@@ -178,7 +178,7 @@ export function ProjectsView() {
     {/* Status chips and search */}
     <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
       {/* Only chips that can match something here: a status nobody in this list has is a dead end. */}
-      {filters.filter(f => f.value === "all" || status === f.value || all.some(p => matchesStatus(p, f.value))).map(f => (
+      {filters.filter(f => status === f.value || (focus.chips ? focus.chips.includes(f.value) : f.value === "all" || all.some(p => matchesStatus(p, f.value)))).map(f => (
         <button key={f.value} type="button"
           onClick={() => navigate({ to: "/onboarding/projects", search: { status: f.value, q } })}
           style={{ padding: "5px 14px", borderRadius: 20, border: "1px solid", borderColor: status === f.value ? "var(--navy)" : "var(--gray-200)", fontSize: 12, fontWeight: 600, cursor: "pointer", background: status === f.value ? "var(--navy)" : "var(--color-surface)", color: status === f.value ? "var(--color-surface)" : "var(--gray-600)" }}>

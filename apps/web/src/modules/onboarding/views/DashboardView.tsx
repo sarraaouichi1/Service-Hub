@@ -181,7 +181,7 @@ export function DashboardView() {
                     <div>
                       <div className="row" style={{ gap: "var(--space-3)", marginBottom: "var(--space-1)" }}>
                         <div className="project-name">{p.name}</div>
-                        <span className={`badge ${STATUS_MAP[p.status].cls}`}>{STATUS_MAP[p.status].label}</span>
+                        <span className={`badge ${STATUS_MAP[p.status].cls}`}>{focus.statusLabels?.[p.status] ?? STATUS_MAP[p.status].label}</span>
                         {p.country && (
                           <span style={{ fontSize: 11, fontWeight: 700, padding: "2px 7px", borderRadius: 4, background: "var(--color-surface-muted)", color: "var(--color-text-muted)", marginLeft: "auto" }}>
                             📍 {p.country}

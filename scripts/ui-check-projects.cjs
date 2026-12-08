@@ -74,6 +74,9 @@ const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok 
     await page.waitForSelector(".pt-row");
     return (await page.locator('.pt-row:has-text("Manchester Arena")').count()) > 0 && (await page.locator('.pt-row:has-text("Delivery Check")').count()) === 0;
   })());
+  const salesChips = await page.locator('main button:has-text("All"), main button:has-text("Delivery Check"), main button:has-text("Approved"), main button:has-text("Ready for deployment"), main button:has-text("Onboarded")').allInnerTexts();
+  check("Sales' filters are All, Delivery Check and Approved only", !salesChips.some(t => /Ready for deployment|Onboarded/.test(t)), salesChips.join(", "));
+  check("and a released request shows as Approved, not as DevOps' status", (await page.locator('.pt-row:has-text("Manchester Arena") .badge').first().innerText()) === "Approved");
   await page.goto(`${BASE}/onboarding/dashboard`);
   await page.waitForSelector(".stat-grid");
   const salesCards = await page.locator(".stat-grid").innerText();
