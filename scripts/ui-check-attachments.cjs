@@ -158,7 +158,7 @@ const PDF = Buffer.from("%PDF-1.4\n1 0 obj << >> endobj\n%%EOF\n");
   await logout();
 
   // ── The wizard: a file on a draft that was never saved ──────────────────
-  await login("manager@scheidt-bachmann.de");
+  await login("requester@scheidt-bachmann.de");
   await page.goto(`${BASE}/onboarding/drafts`);
   const before = (await (await page.request.get(`${BASE}/api/drafts`)).json()).drafts.length;
   await page.click('.page-header button:has-text("New onboarding")');

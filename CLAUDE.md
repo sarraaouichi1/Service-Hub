@@ -52,7 +52,7 @@ pnpm --filter @service-hub/api test  # needs Postgres up and migrated
 ```
 
 The app is on :8080 in containers, :5173 locally. `db:seed` creates one account
-per role — `admin@`, `manager@`, `sales@`, `reviewer@`, `devops@`, `partner@`
+per role — `admin@`, `requester@`, `sales@`, `reviewer@`, `devops@`, `partner@`
 and `customer@` at `scheidt-bachmann.de`, all sharing `SEED_PASSWORD`. The full
 table, with what each role may do, is in `README.md`. Local and demo only.
 
@@ -323,7 +323,7 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
 - **"Project Manager" is now the "Requester" role**, same rights (rename in
   `rbac.ts`, `UserRole`, and migration `20261208130000_requester_role` for
   stored roles). Customer and Partner stay separate: they see only their own
-  requests. The `manager@` demo account and `Project.pm` keep their names; the
+  requests. The `requester@` demo account and `Project.pm` keep their names; the
   screens label `pm` "Requested by".
 - **`prisma/clean-demo.ts` empties the hub of requests, installations,
   drafts, notifications and the message log, and sets
@@ -336,6 +336,21 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   has no "In progress" card and All Projects hides the Draft / In Progress /
   Pending Review chips unless a request has that status. Router devtools need
   `VITE_ROUTER_DEVTOOLS=1`, even in dev, since the hub is demoed from a dev server.
+- **Lists show what a person works on** (`apps/web/src/data/roleFocus.ts`,
+  `projectFocusFor(can)`): `project:create` → everything, `payment:confirm` →
+  Sales' queue, sent-back and rejected, `project:deploy` → to set up and live.
+  Dashboard cards, the recent list, All projects and its badge all use it. A
+  view, not a permission — `project:read-any` still opens any request.
+- **DevOps files no requests** (no `project:create/update/submit`): it sets up
+  what Sales released and applies change requests, which are listed apart on
+  Ready for deployment (*Apply change*) and notified as "Change request: …" /
+  "Change applied: …".
+- **Copy buttons on a configuration are `project:deploy`'s only** — the
+  submitter's step-6 review and Sales just read it.
+- **Phone fields (`phone`, `contactPhone`, `adminPhone`) share `PHONE_RULE`**:
+  an optional +, digits and separators, 6–15 digits.
+- **The Customer / Operator demo account is hidden on the sign-in page**
+  (`hidden` in `demoAccounts.ts`); the account and role still exist.
 - **`scripts/demo-process.mjs` loads the process through the API** for demos;
   `apps/api/prisma/remove-test-requests.ts` removes those requests by exact
   name, and `ui-check-process.cjs` uses it before each run.

@@ -225,11 +225,11 @@ function NextStep({ project: p, actions, onAction, canDeploy, canConfirm }: {
   } else if (p.status === "approved" && mine) {
     body = (
       <>
-        <p>Provision the installation from the Configuration tab below — every field has its own Copy button — then mark it live. {p.kind === "change" ? "The installation is updated in the same step." : "The installation is created in the same step."}</p>
+        <p>Provision the installation from the Configuration tab below — every field has its own Copy button — {p.kind === "change" ? "then apply the change: the installation is updated and the requester is told." : "then mark it live: the installation is created in the same step."}</p>
         <div className="next-step-actions">
           <button type="button" className="btn btn-primary btn-deploy" disabled={deploy.isPending}
             onClick={() => deploy.mutate({ id: p.id, patch: { status: "onboarded", version: p.version } })}>
-            <Icon name="check" size={13} /> {deploy.isPending ? "Completing…" : "Complete deployment"}
+            <Icon name="check" size={13} /> {deploy.isPending ? "Completing…" : p.kind === "change" ? "Apply change" : "Complete deployment"}
           </button>
           {secondary}
         </div>

@@ -66,7 +66,7 @@ const EVENTS: Record<WorkflowEvent, EventCopy> = {
   },
   "ready-for-deployment": {
     inApp: "project:deploy",
-    title: (p) => `Ready for deployment: ${p.name}`,
+    title: (p) => p.kind === "change" ? `Change request: ${p.name}` : `Ready for deployment: ${p.name}`,
     lead: (p) => p.kind === "change"
       ? `A change to ${p.name.replace(/ — change$/, "")} is ready for DevOps to apply to the installation.`
       : `Sales confirmed delivery${p.salesOrderNumber ? ` (sales order ${p.salesOrderNumber})` : ""}. The ${p.kind === "change" ? "change" : "project"} is ready for DevOps to deploy.`,
@@ -76,7 +76,7 @@ const EVENTS: Record<WorkflowEvent, EventCopy> = {
   },
   onboarded: {
     inApp: "submitter",
-    title: (p) => `Onboarded: ${p.name}`,
+    title: (p) => p.kind === "change" ? `Change applied: ${p.name}` : `Onboarded: ${p.name}`,
     lead: (p) => p.kind === "change" ? "DevOps applied the change. The installation is up to date." : "DevOps completed the deployment. The customer is live on entervo smart.",
     amLead: (p, am) => p.kind === "change"
       ? `Hello ${am}, DevOps applied the change to ${p.name.replace(/ — change$/, "")}. The installation is up to date.`

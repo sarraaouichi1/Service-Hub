@@ -60,6 +60,22 @@ const atLeastMinVersion = (value: string) => {
 export const CURRENCIES = ["GBP", "EUR", "CHF", "USD", "CAD"] as const;
 
 const digitsOnly = /^\d+$/;
+/**
+ * A phone number as people write it: an optional leading +, then digits with
+ * spaces, dashes, dots, slashes or brackets between them — and 6 to 15 digits
+ * in all (E.164 allows 15). Letters are what it exists to refuse.
+ */
+const phoneNumber = (value: string) => {
+  if (!/^\+?[0-9 ()./-]+$/.test(value)) return false;
+  const digits = value.replace(/\D/g, "").length;
+  return digits >= 6 && digits <= 15;
+};
+const PHONE_RULE = {
+  category: "Contact" as const, type: "Phone", pattern: "+, digits, spaces, - ( ) . /; 6–15 digits", severity: "error" as const, active: true,
+  description: "Digits with an optional leading +",
+  message: "Must be a phone number: digits, with an optional + and spaces, e.g. +49 2166 454 0",
+  check: phoneNumber,
+};
 
 /**
  * The web pay sheet's e-mail fields take several addresses "separated by
@@ -434,6 +450,10 @@ export const VALIDATION_RULES: RuleDefinition[] = [
     message: "Use letters, digits, - or / only (up to 30 characters), e.g. 4500123456",
     check: (value) => /^[A-Za-z0-9][A-Za-z0-9/-]{0,29}$/.test(value),
   },
+  // One rule per phone field: a rule belongs to one field, and the admin table lists each.
+  { id: 53, key: "phone", field: "Phone Number", ...PHONE_RULE },
+  { id: 54, key: "contactPhone", field: "Contact Phone (entervo connect)", ...PHONE_RULE },
+  { id: 55, key: "adminPhone", field: "Admin Phone (entervo connect)", ...PHONE_RULE },
 ];
 
 /**

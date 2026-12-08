@@ -35,7 +35,7 @@ const ADMIN = "admin@scheidt-bachmann.de";
 const CUSTOMER = "customer@scheidt-bachmann.de";
 const SALES = "sales@scheidt-bachmann.de";
 const REVIEWER = "reviewer@scheidt-bachmann.de";
-const PM = "manager@scheidt-bachmann.de";
+const PM = "requester@scheidt-bachmann.de";
 import { DEMO_ONBOARDING_DRAFT as DEMO_DRAFT_WITHOUT_SECRETS } from "../data/seed-data.js";
 
 // The demo draft holds no credentials (the seed stores none). A submission has
@@ -455,7 +455,7 @@ async function main() {
   check("and is still the original value in storage", stored.cellComputers[0].uiPassword, "old-secret");
   await call("/api/draft", { method: "DELETE", cookie: admin.cookie });
 
-  // ── Customers and DevOps file requests without the Delivery Check ──────
+  // ── Customers file requests without the Delivery Check; DevOps files none ──
   const { salesApproved: _skip, contractDate: _skip2, ...noDeliveryCheck } = { ...DEMO_ONBOARDING_DRAFT, salesApproved: true };
   void _skip; void _skip2;
   const customerNoCheck = await call("/api/projects/submit", { method: "POST", cookie: customer.cookie, body: JSON.stringify(noDeliveryCheck) });
@@ -466,7 +466,8 @@ async function main() {
   check("naming the missing contract date", (pmNoCheck.body?.fieldErrors as Record<string, string>)?.contractDate, "Contract date is required");
   const devopsUser = await login("devops@scheidt-bachmann.de");
   const devopsSubmit = await call("/api/projects/submit", { method: "POST", cookie: devopsUser.cookie, body: JSON.stringify(noDeliveryCheck) });
-  check("DevOps can create and submit an onboarding request", devopsSubmit.status, 201);
+  check("DevOps cannot submit an onboarding request", devopsSubmit.status, 403);
+  check("nor save a draft", (await call("/api/drafts", { method: "POST", cookie: devopsUser.cookie, body: JSON.stringify(noDeliveryCheck) })).status, 403);
   const expired = await call("/api/projects/submit", { method: "POST", cookie: customer.cookie, body: JSON.stringify({ ...noDeliveryCheck, contractDate: "2001-01-01" }) });
   check("a contract date that is given is still checked", expired.status, 422);
   await prisma.project.deleteMany({ where: { id: { in: [customerNoCheck.body?.project, devopsSubmit.body?.project].map(p => (p as { id: number })?.id).filter(Boolean) } } });
@@ -723,7 +724,11 @@ async function main() {
   check("the live installation is unchanged until DevOps applies it", ((await detail(pm3)).body?.installation as Detail).cellComputers[0]!.ip, "195.171.142.1");
   check("a second change waits for the first", (await call(`/api/installations/${instId}/changes`, { method: "POST", cookie: pm3, body: JSON.stringify({ configuration: changeIp }) })).status, 409);
   const techId = (tech.body?.request as { id: number }).id;
+  const techName = (await prisma.project.findUniqueOrThrow({ where: { id: (tech.body?.request as { id: number }).id } })).name;
+  const titled = async (title: string) => { await settle(); return Boolean(await prisma.notification.findFirst({ where: { projectId: (tech.body?.request as { id: number }).id, title } })); };
+  check("DevOps is told it is a change request", await titled(`Change request: ${techName}`), true);
   check("DevOps applies it", (await call(`/api/projects/${techId}`, { method: "PATCH", cookie: devops3, body: JSON.stringify({ status: "onboarded" }) })).status, 200);
+  check("and the requester is told the change was applied", await titled(`Change applied: ${techName}`), true);
   d = (await detail(pm3)).body?.installation as Detail;
   check("the installation now has the new IP", d.cellComputers[0]!.ip, "10.20.30.40");
   check("the passwords were kept", (await prisma.cellComputer.findFirstOrThrow({ where: { installationId: instId, key: "cc-medway-1" } })).uiPassword, "pw123");
@@ -736,7 +741,7 @@ async function main() {
   check("adding a car park goes straight to DevOps", (park.body?.request as { status: string }).status, "approved");
   const parkId = (park.body?.request as { id: number }).id;
   await new Promise((r) => setTimeout(r, 300)); // notifications go out after the response
-  check("DevOps is notified, told to apply it to the installation", (await prisma.notification.findFirst({ where: { projectId: parkId, title: { startsWith: "Ready for deployment" } } }))?.desc.includes("apply to the installation"), true);
+  check("DevOps is notified, told to apply it to the installation", (await prisma.notification.findFirst({ where: { projectId: parkId, title: { startsWith: "Change request" } } }))?.desc.includes("apply to the installation"), true);
   check("DevOps applies it", (await call(`/api/projects/${parkId}`, { method: "PATCH", cookie: devops3, body: JSON.stringify({ status: "onboarded" }) })).status, 200);
   check("and once applied the car park is there", ((await detail(pm3)).body?.installation as Detail).facilities.map(f => f.name).includes("Car Park Z"), true);
 

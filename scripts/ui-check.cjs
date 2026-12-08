@@ -197,17 +197,16 @@ const passDuplicateCheck = async (page) => {
   await page.click('button:has-text("Continue")');
   await page.waitForURL(/wizard\/6/);
 
-  // ── Step 06: one-page review with copy ───────────────────────────────
+  // ── Step 06: one-page review ─────────────────────────────────────────
   check("review shows the configuration view", await page.isVisible(".config-view"));
   const reviewText = await page.textContent(".config-view");
   check("review lists both cell computers", reviewText.includes("CC-North") && reviewText.includes("CC-South"));
   check("review shows each facility's cell computer", reviewText.includes("Staff deck") && reviewText.includes("Cell computer"));
   check("review has no PSP section for Validation", !reviewText.includes("Payment service provider"));
   check("review shows the generated validation URLs", reviewText.includes("smartvalidation-centralgarage@scheidt-bachmann.net"));
-  await page.click('button:has-text("Copy JSON")');
-  const json = await page.evaluate(() => navigator.clipboard.readText());
-  check("Copy JSON puts the configuration on the clipboard", json.includes("\"cellComputers\""));
-  check("and the typed UI password is not in it", !json.includes("secret1"));
+  // Copying is DevOps' job (it provisions from the configuration); the submitter only reviews.
+  check("the submitter's review has no Copy buttons", (await page.locator('.config-view button:has-text("Copy")').count()) === 0);
+  check("and the typed UI password is not shown", !reviewText.includes("secret1"));
   await shot(page, "07-review-one-page");
   await page.click('.declaration input[type="checkbox"]');
   await page.click('button:has-text("Submit for Review")');
@@ -227,9 +226,7 @@ const passDuplicateCheck = async (page) => {
   await page.click('button:has-text("Full configuration")');
   await page.waitForURL(/configuration/);
   await page.waitForSelector(".config-view");
-  await page.click('button:has-text("Copy everything")');
-  const text = await page.evaluate(() => navigator.clipboard.readText());
-  check("Copy configuration gives readable text", text.includes("## Cell computers (2)") && text.includes("CC-South"));
+  check("the partner reads the configuration, without DevOps' Copy buttons", (await page.textContent(".config-view")).includes("CC-South") && (await page.locator('.config-view button:has-text("Copy")').count()) === 0);
   await page.click('.config-section-toggle >> nth=1');
   check("sections collapse", (await page.locator(".config-section.open").count()) < (await page.locator(".config-section").count()));
   await shot(page, "08-project-configuration");
@@ -238,7 +235,7 @@ const passDuplicateCheck = async (page) => {
   await page.click('button[aria-label^="Account menu"]');
   await page.click("text=Sign out");
   await page.waitForURL(/login/);
-  await login("manager@scheidt-bachmann.de");
+  await login("requester@scheidt-bachmann.de");
   await page.goto(`${BASE}/onboarding/dashboard`);
   await page.click('.sidebar-cta button');
   if (await page.isVisible("dialog.modal[open]").catch(() => false)) await page.click('dialog.modal >> text=Start fresh');
@@ -354,9 +351,8 @@ const passDuplicateCheck = async (page) => {
   const review3 = await page.textContent(".config-view");
   check("review shows the Worldline PSP without its secrets", review3.includes("Worldline") && review3.includes("WL-778") && !review3.includes("wl-secret"));
   check("review shows the connect services", review3.includes("Yes — provider: ParkCount"));
-  await page.click('button:has-text("Copy JSON")');
-  const json3 = await page.evaluate(() => navigator.clipboard.readText());
-  check("Copy JSON leaves PSP secrets and passwords out", !json3.includes("wl-secret") && !json3.includes("wl-key") && !json3.includes("pw12345"));
+  check("nor the PSP key or passwords", !review3.includes("wl-key") && !review3.includes("pw12345"));
+  check("and a requester's review has no Copy buttons either", (await page.locator('.config-view button:has-text("Copy")').count()) === 0);
   await page.click('.declaration input[type="checkbox"]');
   await page.click('button:has-text("Submit for Review")');
   await passDuplicateCheck(page);

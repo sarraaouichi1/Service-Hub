@@ -12,6 +12,8 @@ import { Icon } from "../../../components/Icon";
 import { AsyncSection } from "../../../components/AsyncSection";
 import { useDrafts, useProductLookup, useProjects, usePsps } from "../../../queries";
 import { Can } from "../../auth/Can";
+import { useAuth } from "../../auth/useAuth";
+import { projectFocusFor } from "../../../data/roleFocus";
 import { clickable } from "../../../components/clickable";
 import { formatSavedAt } from "../context/formatSavedAt";
 import { useOnboarding } from "../context/onboardingContext";
@@ -35,7 +37,6 @@ const PROJECT_FILTERS: { value: ProjectStatus | "all"; label: string }[] = [
 ];
 
 /** Statuses only the earliest requests have; their chips show only while such a request exists. */
-const EARLY_STATUSES: (ProjectStatus | "all")[] = ["draft", "progress", "review"];
 
 const FILTERS: { key: ProjectFilterKey; label: string }[] = [
   { key: "product", label: "Product" },
@@ -86,7 +87,10 @@ export function ProjectsView() {
 
   const openProject = useOpenProject();
 
-  const all = useMemo(() => projects.data ?? [], [projects.data]);
+  const { can } = useAuth();
+  const focus = projectFocusFor(can);
+  // Sales and DevOps see what they work on, not the whole pipeline (roleFocus.ts).
+  const all = useMemo(() => (projects.data ?? []).filter(focus.includes), [projects.data, focus]);
   const needle = (q ?? "").trim().toLowerCase();
   const groups = useMemo(() => applyProjectsView(
     all.filter(p =>
@@ -109,7 +113,7 @@ export function ProjectsView() {
     sort: v.sort?.column !== column ? { column, dir: "asc" } : v.sort.dir === "asc" ? { column, dir: "desc" } : null,
   }));
 
-  const showDraftRow = drafts.length > 0 && (status === "all" || status === "draft");
+  const showDraftRow = drafts.length > 0 && can("project:create") && (status === "all" || status === "draft");
 
   const cell = (p: Project, id: ProjectColumnId) => {
     switch (id) {
@@ -161,7 +165,7 @@ export function ProjectsView() {
     <div className="page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
       <div>
         <div className="page-title">All Projects</div>
-        <div className="page-desc">Every onboarding project across all partners and products.</div>
+        <div className="page-desc">{focus.description}</div>
       </div>
       <Can permission="project:create">
         <button className="btn btn-primary" onClick={requestNewOnboarding}>
@@ -172,7 +176,8 @@ export function ProjectsView() {
 
     {/* Status chips and search */}
     <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
-      {PROJECT_FILTERS.filter(f => !EARLY_STATUSES.includes(f.value) || status === f.value || projects.data?.some(p => p.status === f.value)).map(f => (
+      {/* Only chips that can match something here: a status nobody in this list has is a dead end. */}
+      {PROJECT_FILTERS.filter(f => f.value === "all" || status === f.value || all.some(p => p.status === f.value)).map(f => (
         <button key={f.value} type="button"
           onClick={() => navigate({ to: "/onboarding/projects", search: { status: f.value, q } })}
           style={{ padding: "5px 14px", borderRadius: 20, border: "1px solid", borderColor: status === f.value ? "var(--navy)" : "var(--gray-200)", fontSize: 12, fontWeight: 600, cursor: "pointer", background: status === f.value ? "var(--navy)" : "var(--color-surface)", color: status === f.value ? "var(--color-surface)" : "var(--gray-600)" }}>

@@ -6,10 +6,15 @@ import { Icon } from "../../../components/Icon";
 import { useProjects, useUpdateProject } from "../../../queries";
 import { ProjectMeta } from "../components/ProjectMeta";
 import { useAuth } from "../../auth/useAuth";
-import type { ProjectStatus } from "../../../types";
+import type { Project } from "../../../types";
 
-/** Statuses shown on this screen, in workflow order. */
-const APPROVED_STATUSES: ProjectStatus[] = ["approved", "onboarded"];
+// New onboardings and change requests are separate queues: one creates an
+// installation, the other edits a live one, and DevOps handles them differently.
+const SECTIONS: { key: string; label: string; empty: string; match: (p: Project) => boolean }[] = [
+  { key: "new", label: "New onboardings to set up", empty: "No new onboardings waiting.", match: (p) => p.status === "approved" && p.kind !== "change" },
+  { key: "changes", label: "Change requests to apply", empty: "No change requests waiting.", match: (p) => p.status === "approved" && p.kind === "change" },
+  { key: "live", label: "Done", empty: "Nothing set up yet.", match: (p) => p.status === "onboarded" },
+];
 
 export function ApprovedView() {
   const allProjects = useProjects();
@@ -37,7 +42,7 @@ export function ApprovedView() {
           <div>
             <strong>Access Restricted</strong>
             <p style={{ margin: "4px 0 0 0", fontSize: 13 }}>
-              This section is dedicated exclusively to the <strong>DevOps Team</strong> for deploying approved customer installations. Project Managers and Sales roles do not have deployment clearance.
+              This section is dedicated exclusively to the <strong>DevOps Team</strong> for deploying approved customer installations. Requesters and Sales do not have deployment clearance.
             </p>
           </div>
         </div>
@@ -50,60 +55,55 @@ export function ApprovedView() {
       <div className="page-header">
         <div className="page-title">Ready for deployment</div>
         <div className="page-desc">
-          DevOps workspace — Deploy customer installations that have cleared Sales Delivery Confirmation, and monitor live systems.
-        </div>
-      </div>
-
-      <div className="callout callout-info" style={{ marginBottom: 20 }}>
-        <Icon name="info" size={18} />
-        <div>
-          <strong>DevOps Deployment Workspace</strong>
-          <p style={{ margin: "4px 0 0 0", fontSize: 13, color: "var(--gray-700)" }}>
-            Projects listed here have completed full sales and delivery validation. The DevOps team performs system provisioning, parameter setup, and marks installations as live and onboarded.
-          </p>
+          What Sales released and what requesters asked to change. Set it up from the configuration, then mark it done — the requester is told.
         </div>
       </div>
 
       {failure && <div className="error-msg" role="alert" style={{ marginBottom: 16 }}>⚠ {failure}</div>}
 
-      {APPROVED_STATUSES.map(status => {
-        const projects = (allProjects.data ?? []).filter(p => p.status === status);
-        const isApproved = status === "approved";
+      {SECTIONS.map(section => {
+        const projects = (allProjects.data ?? []).filter(section.match);
         return (
-          <div key={status} style={{ marginBottom: 28 }}>
-            <div style={{ fontSize: 11, fontWeight: 700, color: "var(--gray-400)", textTransform: "uppercase", letterSpacing: "1px", marginBottom: 10 }}>
-              {STATUS_MAP[status].label} ({projects.length})
+          <div key={section.key} style={{ marginBottom: 28 }}>
+            <div className="deploy-section-label" style={{ fontSize: 11, fontWeight: 700, color: "var(--gray-400)", textTransform: "uppercase", letterSpacing: "1px", marginBottom: 10 }}>
+              {section.label} ({projects.length})
             </div>
             {projects.length === 0 ? (
               <div style={{ background: "var(--color-surface)", border: "1px dashed var(--gray-200)", borderRadius: 10, padding: "24px", fontSize: 13, color: "var(--gray-400)", textAlign: "center" }}>
-                No projects in this stage yet.
+                {section.empty}
               </div>
-            ) : projects.map(p => (
-              <div key={p.id} className="project-card" style={{ marginBottom: 12, cursor: "default", borderLeft: `4px solid ${isApproved ? "var(--green)" : "var(--blue)"}` }}>
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
-                    <div className="project-name">{p.name}</div>
-                    <span className={`badge ${STATUS_MAP[p.status].cls}`}>{STATUS_MAP[p.status].label}</span>
+            ) : projects.map(p => {
+              const waiting = p.status === "approved";
+              const change = p.kind === "change";
+              return (
+                <div key={p.id} className="project-card" style={{ marginBottom: 12, cursor: "default", borderLeft: `4px solid ${waiting ? "var(--green)" : "var(--blue)"}` }}>
+                  <div style={{ flex: 1 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
+                      <div className="project-name">{p.name}</div>
+                      {change
+                        ? <span className={`badge ${waiting ? "badge-changes" : "badge-onboarded"}`}>{waiting ? "Change request" : "Change applied"}</span>
+                        : <span className={`badge ${STATUS_MAP[p.status].cls}`}>{STATUS_MAP[p.status].label}</span>}
+                    </div>
+                    <ProjectMeta project={p} />
                   </div>
-                  <ProjectMeta project={p} />
-                </div>
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <ConfigurationLink projectId={p.id} className="btn btn-secondary" />
-                  <button className="btn btn-secondary" style={{ fontSize: 12 }} onClick={() => openProject(p)}>
-                    <Icon name="eye" size={13} /> {isApproved ? "Open request" : "Open installation"}
-                  </button>
-                  {isApproved && (
-                    <button
-                      className="btn btn-primary"
-                      style={{ fontSize: 12, background: "var(--green)", borderColor: "var(--green)" }}
-                      disabled={advance.isPending}
-                      onClick={() => advance.mutate({ id: p.id, patch: { status: "onboarded", version: p.version } })}>
-                      <Icon name="check" size={13} /> {advance.isPending ? "Deploying…" : "Complete Deployment"}
+                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    <ConfigurationLink projectId={p.id} className="btn btn-secondary" />
+                    <button className="btn btn-secondary" style={{ fontSize: 12 }} onClick={() => openProject(p)}>
+                      <Icon name="eye" size={13} /> {waiting ? "Open request" : "Open installation"}
                     </button>
-                  )}
+                    {waiting && (
+                      <button
+                        className="btn btn-primary"
+                        style={{ fontSize: 12, background: "var(--green)", borderColor: "var(--green)" }}
+                        disabled={advance.isPending}
+                        onClick={() => advance.mutate({ id: p.id, patch: { status: "onboarded", version: p.version } })}>
+                        <Icon name="check" size={13} /> {advance.isPending ? "Saving…" : change ? "Apply change" : "Complete Deployment"}
+                      </button>
+                    )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         );
       })}

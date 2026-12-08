@@ -31,7 +31,7 @@ const PASSWORD = process.env.SEED_PASSWORD || "ChangeMe123!dev";
 const USERS = {
   customer: "customer@scheidt-bachmann.de",
   partner: "partner@scheidt-bachmann.de",
-  pm: "manager@scheidt-bachmann.de",
+  pm: "requester@scheidt-bachmann.de",
   sales: "sales@scheidt-bachmann.de",
   devops: "devops@scheidt-bachmann.de",
 };

@@ -47,7 +47,7 @@ function SettingsForm({ settings }: { settings: PlatformConfig }) {
           {([
             { label: "Platform Name", key: "platformName" },
             { label: "Support Email", key: "supportEmail" },
-            { label: "Default Project Manager", key: "defaultPM" },
+            { label: "Default Requester", key: "defaultPM" },
             { label: "Session Timeout (minutes)", key: "sessionTimeout" },
           ] as { label: string; key: PlatformConfigTextKey }[]).map(f => (
             <div key={f.key} style={{ marginBottom: 14 }}>

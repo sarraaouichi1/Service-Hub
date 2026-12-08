@@ -36,7 +36,7 @@ const passDuplicateCheck = async (page) => {
 
   await page.goto(`${BASE}/login`);
   await page.waitForSelector(".auth-demo-chips button");
-  check("the sign-in page offers a Customer / Operator demo account", await page.isVisible('.auth-demo-chips button:has-text("Customer / Operator")'));
+  check("the sign-in page no longer offers the Customer / Operator demo account", (await page.locator('.auth-demo-chips button:has-text("Customer / Operator")').count()) === 0);
   check("Reviewer and Partner are not offered as demo accounts", (await page.locator('.auth-demo-chips button:has-text("Reviewer"), .auth-demo-chips button:has-text("Partner")').count()) === 0);
   await page.evaluate(() => { localStorage.setItem("service-hub-theme", "dark"); });
   await page.reload();
@@ -45,8 +45,6 @@ const passDuplicateCheck = async (page) => {
   await page.evaluate(() => { localStorage.removeItem("service-hub-theme"); });
   await page.reload();
   await page.waitForSelector(".auth-demo-chips button");
-  await page.click('.auth-demo-chips button:has-text("Customer / Operator")');
-  check("its chip prefills the customer address", (await page.inputValue('input[type="email"], input[name="email"]')) === "customer@scheidt-bachmann.de");
   const logout = async () => {
     await page.click('button[aria-label^="Account menu"]');
     await page.click("text=Sign out");
@@ -108,27 +106,23 @@ const passDuplicateCheck = async (page) => {
   await shot("21-customer-submitted");
   await logout();
 
-  // ── DevOps: full one-page request ────────────────────────────────────
+  // ── DevOps opens no requests: it sets up what others send ──────────
   await login("devops@scheidt-bachmann.de");
   await page.goto(`${BASE}/onboarding/dashboard`);
-  check("DevOps sees New onboarding", await page.waitForSelector(".sidebar-cta button", { timeout: 8000 }).then(() => true, () => false));
-  await newOnboarding();
-  await page.waitForURL(/onboarding\/request/);
-  check("DevOps gets the one-page request too", true);
-  check("with every optional field (phone)", (await page.locator('input[name="phone"]').count()) === 1);
-  check("and no delivery check", !(await page.textContent(".onepage")).includes("Delivery Check"));
-  await page.click("text=entervo smart web pay");
-  await page.click("text=entervo smart validation");
-  await page.waitForTimeout(300);
-  const titles = await page.locator(".product-tab-title.stacked").allTextContents();
-  check("both products' settings are shown one under another", titles.length === 2 && (await page.locator(".product-tab").count()) === 0, titles.join("|"));
-  check("a link switches to the step-by-step wizard", await page.isVisible("text=Step-by-step instead"));
-  await shot("22-devops-one-page", true);
+  await page.waitForSelector(".stat-grid", { timeout: 8000 });
+  check("DevOps has no New onboarding", (await page.locator(".sidebar-cta button").count()) === 0 && !(await page.isVisible('button:has-text("New onboarding")')));
+  check("nor My drafts", !(await page.isVisible('.sidebar a:has-text("My drafts")')));
+  check("and its dashboard has no Delivery Check card", !(await page.textContent(".stat-grid")).includes("Delivery Check"));
+  await shot("22-devops-dashboard", true);
 
   // ── The configuration tab: every field, a Copy button on each ────────
   // (signed in as DevOps here, who works from it)
-  await page.goto(`${BASE}/onboarding/projects`);
-  await page.click("text=Quick Operator Ltd");
+  // Still with Sales, so not in DevOps' list: opened by its address, as from a notification.
+  const quickId = await page.evaluate(async () => {
+    const r = await fetch("/api/projects"); const list = await r.json();
+    return (list.projects ?? list).filter((p) => p.name === "Quick Operator Ltd").sort((a, b) => b.id - a.id)[0]?.id;
+  });
+  await page.goto(`${BASE}/onboarding/projects/${quickId}`);
   await page.waitForSelector(".request-page .config-view");
   check("for DevOps a request opens on its configuration", (await page.locator('.request-tab[aria-selected="true"]').innerText()).includes("Configuration"));
   check("the next step stays above the tabs", await page.isVisible(".next-step"));

@@ -35,7 +35,7 @@ const section = (title) => console.log(`\n── ${title} ${"─".repeat(Math.ma
 const USERS = {
   customer: "customer@scheidt-bachmann.de",
   partner: "partner@scheidt-bachmann.de",
-  pm: "manager@scheidt-bachmann.de",
+  pm: "requester@scheidt-bachmann.de",
   sales: "sales@scheidt-bachmann.de",
   devops: "devops@scheidt-bachmann.de",
   admin: "admin@scheidt-bachmann.de",
@@ -215,6 +215,9 @@ const staffDraft = (name, n) => ({ ...withSecrets({ ...demo, opName: name, opId:
   await page.fill('input[name="contactFirstname"]', "Eva");
   await page.fill('input[name="contactSurname"]', "de Vries");
   await page.fill('input[name="contactEmail"]', "eva@test-all.example");
+  await page.fill('input[name="contactPhone"]', "call me maybe");
+  await page.locator('input[name="contactPhone"]').blur();
+  check("a phone field refuses letters", (await page.locator('.field:has(input[name="contactPhone"]) .error-msg, [role="alert"]').allInnerTexts()).join(" ").includes("Must be a phone number"));
   await page.fill('input[name="contactPhone"]', "+31 10 000 0000");
   await page.fill('input[name="adminUsername"]', "test-all-admin");
   await page.fill('input[name="adminName"]', "Jan Bakker");

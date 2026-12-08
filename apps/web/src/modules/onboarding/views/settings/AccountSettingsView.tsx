@@ -27,7 +27,7 @@ export function AccountSettingsView() {
     jobTitle: currentUser.jobTitle || (currentUser.roles.includes("Admin")
       ? "Senior IT Security & Platform Admin"
       : currentUser.roles.includes("Requester")
-      ? "Lead Onboarding Manager"
+      ? "Onboarding Requester"
       : currentUser.roles.includes("Sales")
       ? "Regional Commercial Account Lead"
       : "Systems Specialist"),

@@ -2,7 +2,7 @@ import { useCatalogueNames } from "../../../queries";
 import { Icon } from "../../../design-system";
 import type { Project } from "../../../types";
 
-/** Partner, PSP, project manager, sales order and product — the line under every project's name. */
+/** Partner, PSP, requester, sales order and product — the line under every project's name. */
 export function ProjectMeta({ project }: { project: Project }) {
   const names = useCatalogueNames();
   return (

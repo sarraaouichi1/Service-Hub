@@ -2,25 +2,19 @@ import type { CSSProperties } from "react";
 import { processStage } from "@service-hub/shared";
 import { useOpenProject } from "../requests/useOpenProject";
 import { useNavigate } from "@tanstack/react-router";
-import { STATUS_COLOR, STATUS_MAP, countByStatus, progressPct } from "../../../data/display";
+import { STATUS_COLOR, STATUS_MAP, progressPct } from "../../../data/display";
 import { AsyncSection } from "../../../components/AsyncSection";
 import { useDrafts, useProjects } from "../../../queries";
 import { ProjectMeta } from "../components/ProjectMeta";
 import { Can } from "../../auth/Can";
 import { useAuth } from "../../auth/useAuth";
+import { projectFocusFor, type FocusTarget } from "../../../data/roleFocus";
 import { clickable } from "../../../components/clickable";
 import { formatSavedAt } from "../context/formatSavedAt";
 import { useOnboarding } from "../context/onboardingContext";
 import { Button, Icon, PageHeader, SectionHeader, StatCard } from "../../../design-system";
 import type { Project, ProjectStatus } from "../../../types";
 
-// One card per step of the process; clicking one opens its list. Drafts are
-// shown in the banner above (and My drafts), not as a status.
-const STATUS_CARDS: { status: ProjectStatus; note: string; targetUrl?: string }[] = [
-  { status: "sales-approval", note: "Waiting for Sales to approve", targetUrl: "/onboarding/review-queue" },
-  { status: "approved", note: "Waiting for DevOps to set up", targetUrl: "/onboarding/approved" },
-  { status: "onboarded", note: "Live on entervo smart", targetUrl: "/onboarding/projects?status=onboarded" },
-];
 
 const greeting = () => {
   const hour = new Date().getHours();
@@ -35,6 +29,16 @@ export function DashboardView() {
   const { can } = useAuth();
 
   const openProject = useOpenProject();
+  // The cards and the recent list show what this user works on (roleFocus.ts).
+  const focus = projectFocusFor(can);
+
+  // A queue page for those who act on it; everyone else gets the filtered list.
+  const goTo = (target: FocusTarget, tone: ProjectStatus | "all") => {
+    if (target.to === "/onboarding/review-queue" && can("payment:confirm")) return void navigate({ to: target.to });
+    if (target.to === "/onboarding/approved" && can("project:deploy")) return void navigate({ to: target.to });
+    const status = target.to === "/onboarding/projects" ? target.status : tone;
+    void navigate({ to: "/onboarding/projects", search: { status, q: undefined } });
+  };
 
   const startNewOnboarding = requestNewOnboarding;
 
@@ -98,9 +102,10 @@ export function DashboardView() {
     <div className="fade-in">
       <PageHeader
         title={`${greeting()}, ${currentUser.name.split(" ")[0]}`}
-        description="Where every onboarding project stands, from first draft to live."
+        description={focus.description}
       />
-      {drafts.length > 0 && (
+      {/* Drafts are the submitter's; Sales and DevOps open no requests (an old one is still on file). */}
+      {drafts.length > 0 && can("project:create") && (
         <div className="resume-banner" role="status">
           <div className="icon-tile sm"><Icon name="fileText" size={18} /></div>
           <div className="resume-banner-text">
@@ -123,7 +128,8 @@ export function DashboardView() {
       )}
       <AsyncSection query={projects} label="projects">
         {(list) => {
-          const displayProjects = filterAndSortProjects(list);
+          const focused = list.filter(focus.includes);
+          const displayProjects = filterAndSortProjects(focused);
           // The submitter's to-do: requests sent back to them.
           const toFix = list.filter((p) => p.mine && p.status === "changes-requested");
 
@@ -148,44 +154,14 @@ export function DashboardView() {
                 </div>
               )}
               <div className="stat-grid">
-                <div
-                  {...clickable(() => navigate({ to: "/onboarding/projects", search: { status: "all", q: undefined } }))}
-                  style={{ cursor: "pointer", display: "contents" }}
-                >
-                  <StatCard animated label="Total projects" value={list.length} note="Every request in the hub" tone="var(--sb-ink)" />
-                </div>
-
-                {STATUS_CARDS.map(c => (
-                  <div
-                    key={c.status}
-                    {...clickable(() => {
-                      let target = c.targetUrl;
-                      if (c.status === "sales-approval" && !can("payment:confirm")) {
-                        target = "/onboarding/projects?status=sales-approval";
-                      }
-                      if (c.status === "approved" && !can("project:deploy")) {
-                        target = "/onboarding/projects?status=approved";
-                      }
-                      if (target?.includes("?")) {
-                        const [, searchStr] = target.split("?");
-                        const params = new URLSearchParams(searchStr);
-                        const statusVal = params.get("status") as ProjectStatus;
-                        // Every status card with a query string points at the projects list.
-                        navigate({ to: "/onboarding/projects", search: { status: statusVal, q: undefined } });
-                      } else if (target) {
-                        navigate({ to: target as "/onboarding/review-queue" | "/onboarding/approved" });
-                      } else {
-                        navigate({ to: "/onboarding/projects", search: { status: c.status, q: undefined } });
-                      }
-                    })}
-                    style={{ cursor: "pointer", display: "contents" }}
-                  >
+                {focus.cards.map(c => (
+                  <div key={c.key} {...clickable(() => goTo(c.target, c.tone))} style={{ cursor: "pointer", display: "contents" }}>
                     <StatCard
                       animated
-                      label={STATUS_MAP[c.status].label}
-                      value={countByStatus(list, c.status)}
+                      label={c.label}
+                      value={focused.filter(c.match).length}
                       note={c.note}
-                      tone={STATUS_COLOR[c.status]}
+                      tone={c.tone === "all" ? "var(--sb-ink)" : STATUS_COLOR[c.tone]}
                     />
                   </div>
                 ))}
@@ -223,7 +199,7 @@ export function DashboardView() {
                     <Icon name="chevronRight" color="var(--color-text-subtle)" />
                   </div>
                 ))}
-                {displayProjects.length === 0 && <div className="async-state">No projects yet for your region or car park. Start one with New onboarding.</div>}
+                {displayProjects.length === 0 && <div className="async-state">{can("project:create") ? "No projects yet for your region or car park. Start one with New onboarding." : "Nothing waiting for you right now."}</div>}
               </div>
             </>
           );

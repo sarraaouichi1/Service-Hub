@@ -161,7 +161,7 @@ const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok 
 
   // ── Who may see what ─────────────────────────────────────────────────
   await logout();
-  await login("manager@scheidt-bachmann.de");
+  await login("requester@scheidt-bachmann.de");
   await page.goto(`${BASE}/onboarding/admin/notifications`);
   await page.waitForSelector(".am-table");
   check("a project manager sees the account managers, read-only", (await page.locator('button:has-text("Assign account manager")').count()) === 0);

@@ -116,11 +116,11 @@ export const PATCH_SEVERITY_TONE: Record<PatchSeverity, BadgeTone> = {
 
 /**
  * How "New onboarding" opens for a role. A layout choice, not a permission:
- * what a role may do is still decided by `rbac.ts`. DevOps and customers fill
- * the whole request on one page; customers also get the simple form, which
- * asks only what the selected products require.
+ * what a role may do is still decided by `rbac.ts`. Customers fill the whole
+ * request on one page, in the simple form, which asks only what the selected
+ * products require.
  */
-const ONE_PAGE_ROLES: readonly UserRole[] = ["DevOps", "Customer"];
+const ONE_PAGE_ROLES: readonly UserRole[] = ["Customer"];
 const SIMPLE_FORM_ROLES: readonly UserRole[] = ["Customer"];
 const STAFF_ROLES: readonly UserRole[] = ["Admin", "Requester", "Sales", "Reviewer", "Partner"];
 

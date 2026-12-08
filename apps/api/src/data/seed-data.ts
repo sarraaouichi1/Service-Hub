@@ -4,7 +4,7 @@
 import type { AppNotification, AuditLogEntry, CountryTemplate, PlatformConfig, Project } from "@service-hub/shared";
 
 export const PROJECTS: Project[] = [
-  { id: 1, name: "Medway Hospital", partner: "S&B UK", pm: "Manager Test", step: 4, total: 6, status: "progress", psp: "Fiserv", country: "UK", product: "smart-web-pay" },
+  { id: 1, name: "Medway Hospital", partner: "S&B UK", pm: "Requester Test", step: 4, total: 6, status: "progress", psp: "Fiserv", country: "UK", product: "smart-web-pay" },
   { id: 2, name: "Frankfurt Airport P3", partner: "S&B DE", pm: "Stefan Brandt", step: 6, total: 6, status: "review", psp: "Worldline", country: "DE", product: "econnect" },
   { id: 3, name: "Geneva Centre Mall", partner: "S&B CH", pm: "Reviewer Test", step: 2, total: 6, status: "progress", psp: "CCV", country: "CH", product: "smart-validation" },
   { id: 4, name: "Manchester Arena", partner: "S&B UK", pm: "James Hill", step: 5, total: 6, status: "sales-approval", psp: "Planet", country: "UK", product: "smart-web-pay" },
@@ -53,7 +53,7 @@ export const AUDIT_LOG: AuditLogEntry[] = [
   },
   {
     time: "Today 08:50",
-    user: "Manager Test",
+    user: "Requester Test",
     action: "Submitted",
     target: "Medway Hospital — Step 4",
     color: "var(--blue-bright)",

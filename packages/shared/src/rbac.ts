@@ -75,13 +75,12 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   // Sales sees installations to confirm what a change request adds, but doesn't request changes.
   Sales: ["project:read", "project:read-any", "payment:confirm", "project:reject", "account-manager:read", "installation:read"],
   Reviewer: ["project:read", "project:read-any", "project:review", "project:approve", "rule:read", "audit:read"],
-  // DevOps also opens onboarding requests itself, on the one-page form. It
-  // applies change requests but doesn't ask for them: changes come from the
-  // project manager, the partner or the customer.
+  // DevOps sets up what Sales released and applies change requests; it neither
+  // opens requests nor asks for changes — those come from requesters, partners
+  // and customers.
   DevOps: [
     "project:read", "project:read-any", "project:deploy", "patch:read", "patch:schedule",
-    "project:create", "project:update", "project:submit", "template:read",
-    "installation:read",
+    "template:read", "installation:read",
   ],
   // Everyone who fills in the wizard reads the country templates: choosing a
   // country prefills its locale from them.

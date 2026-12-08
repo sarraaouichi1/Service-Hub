@@ -104,9 +104,9 @@ const NEW_PARK = String(8000 + stamp);
   await page.goto(`${BASE}/onboarding/approved`);
   // Completed changes from earlier runs are listed too; this one is the card still waiting for DevOps.
   const card = page.locator(".project-card", { hasText: "Medway Hospital — change" })
-    .filter({ has: page.locator('button:has-text("Complete Deployment")') });
+    .filter({ has: page.locator('button:has-text("Apply change")') });
   await card.waitFor();
-  await card.locator('button:has-text("Complete Deployment")').click();
+  await card.locator('button:has-text("Apply change")').click();
   await card.waitFor({ state: "detached", timeout: 10000 }).catch(() => {});
   await page.goto(`${BASE}/onboarding/installations/${instId}`);
   // The page may first show what it had cached, then the refetched installation.

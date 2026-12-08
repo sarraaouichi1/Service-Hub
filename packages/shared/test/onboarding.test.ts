@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   createOnboardingSchemas, needsPaymentProvider, normalizeDraft, parseProducts,
-  permissionsFor, ROLE_PERMISSIONS,
+  permissionsFor, ROLE_PERMISSIONS, VALIDATION_RULES,
 } from "../src/index.js";
 import type { OnboardingForm } from "../src/index.js";
 
@@ -149,9 +149,10 @@ test("the delivery check is required only of roles that do it", () => {
   assert.equal(expired.success, false, "a given contract date is still checked");
 });
 
-test("DevOps can file a request; only staff who do the delivery check have it", () => {
+test("DevOps deploys but files no requests; only staff who do the delivery check have it", () => {
   const devops = permissionsFor(["DevOps"]);
-  for (const p of ["project:create", "project:update", "project:submit", "project:deploy"] as const) assert.ok(devops.includes(p), p);
+  assert.ok(devops.includes("project:deploy"));
+  for (const p of ["project:create", "project:update", "project:submit", "installation:change"] as const) assert.ok(!devops.includes(p), p);
   assert.ok(!devops.includes("project:delivery-check"));
   assert.ok(!permissionsFor(["Customer"]).includes("project:delivery-check"));
   assert.ok(permissionsFor(["Requester"]).includes("project:delivery-check"));
@@ -182,4 +183,12 @@ test("an administrator's toggles decide what warns and what blocks", () => {
   const badIp = complete({ cellComputers: [cell({ ip: "999.1.1.1", port: "8410" })] } as Partial<OnboardingForm>);
   assert.equal(lenient.isDraftComplete(badIp), true, "an error lowered to a warning stops blocking…");
   assert.equal(lenient.draftWarnings(badIp).some((w) => w.ruleId === 1), true, "…and is reported instead");
+});
+
+test("phone numbers are checked: digits with an optional +, never letters", () => {
+  const phone = VALIDATION_RULES.find((r) => r.key === "contactPhone")!;
+  for (const ok of ["+49 2166 454 0", "+31 (10) 123-4567", "0044 1634.833.988", "123456"]) assert.equal(phone.check!(ok), true, ok);
+  for (const bad of ["abcdef", "+49 2166 CALL", "12345", "+1234567890123456", "++49 123456"]) assert.equal(phone.check!(bad), false, bad);
+  assert.deepEqual(["phone", "contactPhone", "adminPhone"].map((k) => VALIDATION_RULES.some((r) => r.key === k)), [true, true, true]);
+  assert.ok(errorsOf(complete({ phone: "call me" } as Partial<OnboardingForm>)).phone, "the operator's phone is checked too");
 });

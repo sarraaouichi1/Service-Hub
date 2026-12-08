@@ -7,6 +7,7 @@ import { AccountMenu, AppHeader, Button, Icon, ThemeMenu, useDismiss, useSidebar
 import { OnboardingProvider } from "./context/OnboardingProvider";
 import { useOnboarding } from "./context/onboardingContext";
 import { useAuth } from "../auth/useAuth";
+import { projectFocusFor } from "../../data/roleFocus";
 import type { Permission } from "@service-hub/shared";
 import type { IconName, RouteStaticData } from "../../types";
 import "../../styles/onboarding.css";
@@ -52,7 +53,7 @@ function OnboardingShell() {
   const mainNav: NavLink[] = [
     { to: "/onboarding/dashboard", icon: "grid", label: "Dashboard" },
     { to: "/onboarding/drafts", icon: "fileText", label: "My drafts", badge: drafts.length, permission: "project:create" },
-    { to: "/onboarding/projects", icon: "list", label: "All projects", badge: projects.length },
+    { to: "/onboarding/projects", icon: "list", label: "All projects", badge: projects.filter(projectFocusFor(can).includes).length },
     { to: "/onboarding/installations", icon: "server", label: "Installations", fuzzy: true, permission: "installation:read" },
   ];
   const reviewNav: NavLink[] = [
@@ -129,7 +130,7 @@ function OnboardingShell() {
           )}
           <div className="sidebar-section">
             <div className="sidebar-section-label">Projects</div>
-            {renderNav(mainNav)}
+            {renderNav(allowed(mainNav))}
           </div>
           {allowed(reviewNav).length > 0 && (
             <div className="sidebar-section">

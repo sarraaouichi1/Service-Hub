@@ -1,4 +1,5 @@
 import { useMemo, useRef, useState } from "react";
+import { useAuth } from "../../auth/useAuth";
 import { PSP_DEFINITIONS } from "@service-hub/shared";
 import type { OnboardingForm } from "../../../types";
 import { Icon } from "../../../components/Icon";
@@ -58,6 +59,10 @@ function useClipboard() {
 type Clip = ReturnType<typeof useClipboard>;
 
 export function ConfigurationView({ data, title }: { data: OnboardingForm; title: string }) {
+  // Copying is DevOps' way of working: they paste each value into the systems
+  // they set up. Anyone else reads the configuration to check it, and a Copy
+  // button on every line is noise for them.
+  const canCopy = useAuth().can("project:deploy");
   const products = useProducts().data;
   const psps = usePsps().data;
   const sections = useMemo(() => buildConfigurationSections(data, {
@@ -106,12 +111,14 @@ export function ConfigurationView({ data, title }: { data: OnboardingForm; title
           </span>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCollapsed(new Set())}>Expand all</button>
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCollapsed(new Set(sections.map(s => s.id)))}>Collapse all</button>
-          <button type="button" className="btn btn-secondary btn-sm" onClick={() => void clip.copy("JSON", JSON.stringify(withoutCredentials(data), null, 2))}>
-            <Icon name="fileText" size={14} /> Copy JSON
-          </button>
-          <button type="button" className="btn btn-primary btn-sm" onClick={() => void clip.copy("the whole configuration", sectionsToText(title, sections))}>
-            <Icon name="copy" size={14} /> Copy everything
-          </button>
+          {canCopy && <>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => void clip.copy("JSON", JSON.stringify(withoutCredentials(data), null, 2))}>
+              <Icon name="fileText" size={14} /> Copy JSON
+            </button>
+            <button type="button" className="btn btn-primary btn-sm" onClick={() => void clip.copy("the whole configuration", sectionsToText(title, sections))}>
+              <Icon name="copy" size={14} /> Copy everything
+            </button>
+          </>}
         </div>
       </div>
 
@@ -129,18 +136,18 @@ export function ConfigurationView({ data, title }: { data: OnboardingForm; title
                 <span id={`config-h-${section.id}`}>{section.title}</span>
                 <Icon name="chevronDown" size={14} />
               </button>
-              <CopyBlockButton label={section.title} text={rowsToText(section)} clip={clip} />
+              {canCopy && <CopyBlockButton label={section.title} text={rowsToText(section)} clip={clip} />}
             </div>
             {open && (
               <div className="config-section-body" id={bodyId}>
-                {section.rows.map(([k, v]) => <CopyRow key={k} label={k} value={v} context={section.title} clip={clip} />)}
+                {section.rows.map(([k, v]) => <CopyRow key={k} label={k} value={v} context={section.title} clip={clip} canCopy={canCopy} />)}
                 {section.groups?.map(group => (
                   <div className="config-group" key={group.title}>
                     <div className="config-group-head">
                       <div className="config-group-title">{group.title}</div>
-                      <CopyBlockButton label={group.title} text={rowsToText(group)} clip={clip} />
+                      {canCopy && <CopyBlockButton label={group.title} text={rowsToText(group)} clip={clip} />}
                     </div>
-                    {group.rows.map(([k, v]) => <CopyRow key={k} label={k} value={v} context={group.title} clip={clip} />)}
+                    {group.rows.map(([k, v]) => <CopyRow key={k} label={k} value={v} context={group.title} clip={clip} canCopy={canCopy} />)}
                   </div>
                 ))}
                 {section.rows.length === 0 && !section.groups?.length && <div className="review-row"><div className="review-key">Nothing added</div><div className="review-val">—</div></div>}
@@ -167,9 +174,9 @@ function CopyBlockButton({ label, text, clip }: { label: string; text: string; c
  * for pasting an IP or a store ID straight into where it goes. The value
  * itself copies on click too. Empty values get no button.
  */
-function CopyRow({ label, value, context, clip }: { label: string; value: string; context: string; clip: Clip }) {
+function CopyRow({ label, value, context, clip, canCopy }: { label: string; value: string; context: string; clip: Clip; canCopy: boolean }) {
   const [done, setDone] = useState<"done" | "failed" | null>(null);
-  const copyable = hasValue(value);
+  const copyable = canCopy && hasValue(value);
   const name = `${label} (${context})`;
 
   const copy = async () => {
@@ -179,11 +186,11 @@ function CopyRow({ label, value, context, clip }: { label: string; value: string
   };
 
   return (
-    <div className={`review-row copyable${done === "done" ? " just-copied" : ""}`}>
+    <div className={`review-row${canCopy ? " copyable" : ""}${done === "done" ? " just-copied" : ""}`}>
       <div className="review-key">{label}</div>
       {copyable
         ? <button type="button" className="review-val copy-value" onClick={() => void copy()} title="Click to copy" tabIndex={-1}>{value}</button>
-        : <div className="review-val empty">{value}</div>}
+        : <div className={`review-val${hasValue(value) ? "" : " empty"}`}>{value}</div>}
       {copyable ? (
         <button type="button" className={`copy-cell${done ? ` ${done}` : ""}`} onClick={() => void copy()}
           aria-label={`Copy ${name}`} title={done === "failed" ? "Your browser blocked clipboard access" : `Copy ${label}`}>

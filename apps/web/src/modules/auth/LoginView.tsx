@@ -2,7 +2,7 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "@tanstack/react-router";
-import { DEMO_ACCOUNTS, DEMO_PASSWORD, loginSchema, type LoginInput } from "@service-hub/shared";
+import { SHOWN_DEMO_ACCOUNTS, DEMO_PASSWORD, loginSchema, type LoginInput } from "@service-hub/shared";
 import { ApiError, signIn } from "../../api";
 import { Field } from "../../components/Field";
 import { Icon } from "../../components/Icon";
@@ -127,7 +127,7 @@ export function LoginView() {
               Click any role to prefill credentials (all use the same demo password):
             </p>
             <div className="auth-demo-chips">
-              {DEMO_ACCOUNTS.map(account => (
+              {SHOWN_DEMO_ACCOUNTS.map(account => (
                 <button
                   key={account.email}
                   type="button"

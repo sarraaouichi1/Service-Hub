@@ -51,12 +51,12 @@ All seven share the password in `SEED_PASSWORD` (`ChangeMe123!dev` by default).
 | Role | Email | Can do |
 |---|---|---|
 | Admin | `admin@scheidt-bachmann.de` | everything |
-| Requester (formerly Project Manager) | `manager@scheidt-bachmann.de` | create, edit and submit projects; read templates, rules and users |
-| Sales | `sales@scheidt-bachmann.de` | read projects; confirm payment |
+| Requester (formerly Project Manager) | `requester@scheidt-bachmann.de` | create, edit and submit projects; read templates, rules and users |
+| Sales | `sales@scheidt-bachmann.de` | confirms delivery; sees what waits for them, what they sent back and what was rejected |
 | Reviewer | `reviewer@scheidt-bachmann.de` | read projects; review, approve; read rules and the audit log |
-| DevOps | `devops@scheidt-bachmann.de` | read projects; read and schedule patches; files onboarding requests on the one-page form |
+| DevOps | `devops@scheidt-bachmann.de` | sets up released onboardings and applies change requests; read and schedule patches; files no requests |
 | Partner | `partner@scheidt-bachmann.de` | create, edit and submit projects; see the configurations they submitted |
-| Customer / Operator | `customer@scheidt-bachmann.de` | files their own onboarding request on the simple one-page form (only required fields); Sales confirms the delivery check afterwards; sees the configurations they submitted |
+| Customer / Operator (not offered on the sign-in page for now) | `customer@scheidt-bachmann.de` | files their own onboarding request on the simple one-page form (only required fields); Sales confirms the delivery check afterwards; sees the configurations they submitted |
 
 The addresses are role-based so they're easy to remember; the display names stay
 human so the demo data reads naturally. One shared domain keeps them uniform —
@@ -84,10 +84,20 @@ table above summarises it.
 - A submitted project keeps its full configuration; `GET /api/projects/:id/configuration`
   serves it without credentials for the one-page view and its copy buttons.
 
+## What each role is shown
+
+Lists show what a person works on (`apps/web/src/data/roleFocus.ts`, decided by
+permission): whoever may create requests sees the whole pipeline; Sales sees
+what waits for its Delivery Check, what it sent back and what was rejected;
+DevOps sees new onboardings and change requests to set up, and what is live —
+no Delivery Check. The dashboard cards, the recent list, All projects and its
+sidebar count follow it. It is a view, not a permission: a request sent to
+someone by notification still opens.
+
 ## One-page onboarding request
 
 `/onboarding/request` shows every wizard step on one page with a single
-Submit. "New onboarding" opens it for DevOps and Customer / Operator; other
+Submit. "New onboarding" opens it for Customer / Operator; other
 roles keep the step-by-step wizard (and can switch). For the Customer /
 Operator role it runs in *simple* mode: optional fields are hidden and only
 what the selected products' sheets require is asked. The Delivery Check is
@@ -130,8 +140,8 @@ Each workflow step tells the people concerned:
 | Step | Account manager | In the hub | Teams |
 |---|---|---|---|
 | Delivery Check (request submitted) | email | Sales | card |
-| Ready for deployment (Sales confirmed) | email | DevOps | card |
-| Onboarded (DevOps deployed) | email | whoever submitted it | card |
+| Ready for deployment (Sales confirmed) — *Change request* for a change | email | DevOps | card |
+| Onboarded (DevOps deployed) — *Change applied* for a change | email | whoever submitted it | card |
 
 Whoever caused the step isn't notified of it, and an Account Manager with a
 hub account also gets the in-hub notification. Sending happens after the
@@ -265,8 +275,10 @@ longer silent: they are listed on the review step, put to the person in a
    order number** and the **contract end date** — an expired or missing
    contract can't be released — and presses *Confirm delivery & pass to DevOps*.
 3. **DevOps** is notified and finds it under *Ready for deployment*. The
-   *Configuration* button shows every field with a Copy button. *Complete
-   deployment* makes it **Onboarded** and creates its installation.
+   *Configuration* button shows every field with a Copy button (Copy buttons
+   are DevOps' only — submitters and Sales just read). *Complete deployment*
+   makes it **Onboarded** and creates its installation; a change request is
+   listed separately and *Apply change* updates the installation.
 4. **The submitter** is notified that it is live. Its row in All projects now
    opens the installation.
 

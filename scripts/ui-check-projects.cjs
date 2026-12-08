@@ -69,7 +69,12 @@ const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok 
   await card.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
   check("confirming releases the project from the queue", (await page.locator(".delivery-card", { hasText: "Manchester Arena" }).count()) === 0);
 
-  // ── All Projects: the number, search, filters ────────────────────────
+  check("and, now with DevOps, it leaves Sales' All projects", await (async () => { await openProjects(); return (await page.locator('.pt-row:has-text("Manchester Arena")').count()) === 0; })());
+  await logout();
+
+  // ── All Projects: the number, search, filters (a requester sees the whole pipeline) ──
+  await login("requester@scheidt-bachmann.de");
+  await page.request.delete(`${BASE}/api/me/projects-view`);
   await openProjects();
   check("the table has a Sales order no. column by default", (await headers()).some((h) => h.startsWith("SALES ORDER")));
   await page.fill('input[aria-label="Search projects"]', SON);
@@ -165,7 +170,7 @@ const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok 
   await logout();
 
   // ── Where a row goes ────────────────────────────────────────────────────
-  await login("sales@scheidt-bachmann.de");
+  await login("requester@scheidt-bachmann.de");
   await page.goto(`${BASE}/onboarding/projects?status=onboarded`);
   // Brussels was seeded with no configuration; it is live all the same.
   await page.locator('.pt-row:has-text("Brussels Central Station")').first().click();

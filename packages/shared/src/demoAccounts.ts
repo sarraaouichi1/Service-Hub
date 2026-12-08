@@ -13,9 +13,14 @@
 export const DEMO_PASSWORD = "ChangeMe123!dev";
 
 export const DEMO_ACCOUNTS = [
-  { label: "Requester", email: "manager@scheidt-bachmann.de" },
+  { label: "Requester", email: "requester@scheidt-bachmann.de" },
   { label: "Sales Team", email: "sales@scheidt-bachmann.de" },
   { label: "DevOps", email: "devops@scheidt-bachmann.de" },
   { label: "Admin", email: "admin@scheidt-bachmann.de" },
-  { label: "Customer / Operator", email: "customer@scheidt-bachmann.de" },
+  // Kept as an account (its password is still reset with the others) but not
+  // offered on the sign-in page: the demo presents one Requester role.
+  { label: "Customer / Operator", email: "customer@scheidt-bachmann.de", hidden: true },
 ] as const;
+
+/** The accounts the sign-in page shows. */
+export const SHOWN_DEMO_ACCOUNTS = DEMO_ACCOUNTS.filter((a) => !("hidden" in a && a.hidden));
