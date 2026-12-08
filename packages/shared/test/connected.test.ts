@@ -8,7 +8,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  CONNECT_SERVICES, PRODUCT_REQUIRED_FIELDS, PSP_DEFINITIONS, combineSheetImports, createOnboardingSchemas,
+  CONNECT_SERVICES, PRODUCT_REQUIRED_FIELDS, PSP_DEFINITIONS, askedFor, combineSheetImports, createOnboardingSchemas,
   hasOnboardingSheet, pspIdFor, readOnboardingSheet,
 } from "../src/index.js";
 import type { OnboardingForm, ProductId, SheetImport } from "../src/index.js";
@@ -134,7 +134,7 @@ test("a filled smart web pay sheet, plus the operator e-mail, password and PSP s
 test("a filled entervo connect sheet, with its ticked boxes, is a complete request without a provider ID or language", () => {
   const r = sheet(CONNECT, { checkboxes: BOXES });
   assert.deepEqual([r.form.onlineAuth, r.form.customerMedia, r.form.counting, r.form.deviceControl], [true, false, false, true]);
-  assert.equal(r.form.onlineAuthProvider, "Provider A");
+  assert.equal(r.form.onlineAuthProvider, undefined, "the services are YES/NO only");
   assert.equal(r.form.providerId, undefined);
   assert.equal(r.form.lang, undefined);
   assert.deepEqual(r.form.facilities?.map((f) => f.carparkType), ["MSCP", "UGCP"]);
@@ -174,4 +174,54 @@ test("every PSP a country template can name maps to a PSP the form offers", () =
     assert.equal(pspIdFor(psp.id), psp.id);
   }
   assert.equal(pspIdFor("Telecash"), "fiserv");
+});
+
+// ── What the form asks: each sheet's fields, and only those ────────────────
+
+test("the form asks only what a selected product's sheet has; products without a sheet keep the hub's fields", () => {
+  const asks = (products: ProductId[], key: string) => askedFor(products, key);
+  // No sheet has these hub fields.
+  for (const key of ["opEmail", "techEmail", "version", "reachable", "forwarding"]) {
+    assert.ok(!asks(["smart-validation", "smart-web-pay", "entervo-connect"], key), key);
+    assert.ok(asks(["mobility-connect"], key), `${key} stays for sheetless products`);
+  }
+  // Per sheet.
+  assert.deepEqual(["smart-validation", "smart-web-pay", "entervo-connect"].map((p) => asks([p as ProductId], "cell.ip")), [true, true, false]);
+  assert.deepEqual(["smart-validation", "smart-web-pay", "entervo-connect"].map((p) => asks([p as ProductId], "lang")), [true, true, false]);
+  assert.deepEqual(["smart-validation", "smart-web-pay", "entervo-connect"].map((p) => asks([p as ProductId], "cell.name")), [true, false, false]);
+  assert.deepEqual(["smart-validation", "smart-web-pay", "entervo-connect"].map((p) => asks([p as ProductId], "facility.city")), [false, true, false]);
+  assert.ok(asks(["smart-validation", "entervo-connect"], "cell.ip"), "any selected sheet having it is enough");
+  assert.ok(asks([], "opEmail"), "before a product is chosen, nothing is hidden");
+});
+
+test("every field a sheet requires is one the form asks for that product", () => {
+  for (const [product, required] of Object.entries(PRODUCT_REQUIRED_FIELDS) as [ProductId, readonly { key: string }[]][]) {
+    for (const { key } of required) assert.ok(askedFor([product], key), `${product}: ${key}`);
+  }
+});
+
+test("hub fields no sheet has aren't required for sheet products, and are for sheetless ones", () => {
+  const sheetOnly = errorsOf({ product: "smart-web-pay" });
+  assert.equal(sheetOnly.opEmail, undefined);
+  const sheetless = errorsOf({ product: "mobility-connect" });
+  assert.equal(sheetless.opEmail, "Operator email is required");
+});
+
+test("cell computers, as each sheet says: name and cashier device only for smart validation; the user is any name", () => {
+  const cell = { key: "k", name: "", cellId: "7020", url: "", ip: "203.0.113.10", port: "8443", uiUserId: "sv-user", uiPassword: "", deviceId: "", sshPort: "", hostName: "Host" };
+  const cellsError = (product: string, over = {}) => errorsOf({ product, cellComputers: [{ ...cell, ...over }] }).cellComputers;
+  assert.equal(cellsError("entervo-connect"), undefined, "connect: no name, no address, a text user is fine");
+  assert.equal(cellsError("smart-web-pay"), undefined, "web pay: no name or cashier device needed");
+  assert.match(cellsError("smart-validation") ?? "", /cell computer name is required/);
+  assert.match(cellsError("smart-validation", { name: "CC North" }) ?? "", /cashier device is required/);
+  assert.equal(cellsError("smart-validation", { name: "CC North", deviceId: "799" }), undefined);
+  assert.match(cellsError("smart-web-pay", { uiUserId: "sv user" }) ?? "", /No spaces/);
+});
+
+test("the password rule is the smart validation sheet's: max 9 characters, no @ or spaces — only there", () => {
+  const cell = { key: "k", name: "CC", cellId: "7020", url: "", ip: "203.0.113.10", port: "8443", uiUserId: "u", uiPassword: "a-long-password@1", deviceId: "799", sshPort: "", hostName: "Host" };
+  assert.equal(errorsOf({ product: "smart-web-pay", cellComputers: [cell] }).cellComputers, undefined);
+  assert.equal(errorsOf({ product: "entervo-connect", cellComputers: [cell] }).cellComputers, undefined);
+  assert.match(errorsOf({ product: "smart-validation", cellComputers: [cell] }).cellComputers ?? "", /Max 9 characters/);
+  assert.equal(errorsOf({ product: "smart-validation", cellComputers: [{ ...cell, uiPassword: "pw12345" }] }).cellComputers, undefined);
 });

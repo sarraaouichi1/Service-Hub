@@ -1,5 +1,5 @@
 import { useFieldArray, useFormContext } from "react-hook-form";
-import { FACILITY_TIMEZONES, VALIDATION_MEDIA_TYPES, parseProducts, validationLocationId } from "@service-hub/shared";
+import { FACILITY_TIMEZONES, VALIDATION_MEDIA_TYPES, askedFor, parseProducts, validationLocationId } from "@service-hub/shared";
 import type { OnboardingForm, ProductId } from "../../../types";
 import { Icon } from "../../../components/Icon";
 import { Field } from "../../../components/Field";
@@ -82,21 +82,26 @@ export function FacilitiesStep() {
               <Field label="Facility name" required>
                 <input className="form-input" placeholder="e.g. Parking Area 1" {...register(`facilities.${i}.name`)} />
               </Field>
-              <Field label="City">
-                <input className="form-input" placeholder="e.g. London" {...register(`facilities.${i}.city`)} />
-              </Field>
-              <Field label="InPay entry (min)">
-                <input className="form-input mono" placeholder="e.g. 15" {...register(`facilities.${i}.inpayEntry`)} />
-              </Field>
-              <Field label="InPay payment (min)">
-                <input className="form-input mono" placeholder="e.g. 15" {...register(`facilities.${i}.inpayPayment`)} />
-              </Field>
+              {/* The web pay sheet's car park rows; no other sheet has them. */}
+              {askedFor(selectedList, "facility.city") && (
+                <>
+                  <Field label="City">
+                    <input className="form-input" placeholder="e.g. London" {...register(`facilities.${i}.city`)} />
+                  </Field>
+                  <Field label="In-pay time after entry (min)">
+                    <input className="form-input mono" placeholder="0" {...register(`facilities.${i}.inpayEntry`)} />
+                  </Field>
+                  <Field label="In-pay time after payment (min)">
+                    <input className="form-input mono" placeholder="0" {...register(`facilities.${i}.inpayPayment`)} />
+                  </Field>
+                </>
+              )}
               <Field label="Cell computer" required hint="The one this facility is connected to">
                 <select className="form-select" {...register(`facilities.${i}.cellComputer`)}>
                   <option value="">Select cell computer…</option>
                   {cellComputers.map((c, n) => (
                     <option key={c.key} value={c.key}>
-                      {c.name || `Cell computer ${n + 1}`}{c.ip ? ` — ${c.ip}` : ""}
+                      {c.name || (c.cellId ? `Cell computer ${c.cellId}` : `Cell computer ${n + 1}`)}{c.ip ? ` — ${c.ip}` : ""}
                     </option>
                   ))}
                 </select>

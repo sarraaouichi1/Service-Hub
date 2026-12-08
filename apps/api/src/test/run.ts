@@ -974,7 +974,7 @@ async function main() {
     const cd = (await prisma.draft.findUniqueOrThrow({ where: { id: connDraft.id } })).data as Record<string, unknown> & { facilities: { carparkType: string }[]; cellComputers: { uiUserId: string }[] };
     check("connect: the ticked YES/NO boxes switch their services on, in order",
       [cd.onlineAuth, cd.customerMedia, cd.counting, cd.deviceControl], [true, false, false, true]);
-    check("connect: each service keeps its provider", [cd.onlineAuthProvider, cd.deviceControlProvider], ["Provider A", "Provider D"]);
+    check("connect: the services are YES/NO only — a provider name beside one isn't taken", [cd.onlineAuthProvider, cd.deviceControlProvider], [undefined, undefined]);
     check("connect: contact, administrator, cell participant and car park types are read",
       [cd.salutation, cd.contactFirstname, cd.adminName, cd.cellComputers[0]!.uiUserId, cd.facilities.map(f => f.carparkType)],
       ["Mr", "Max", "Anna Admin", "9001", ["MSCP", "PA"]]);

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { FormErrors, FormTextKey, OnboardingForm } from "../domain.js";
 import { needsPaymentProvider, parseProducts } from "../products.js";
-import { CELL_REQUIREMENTS, PRODUCT_REQUIRED_FIELDS, hasOnboardingSheet } from "../productSheets.js";
+import { CELL_REQUIREMENTS, PRODUCT_REQUIRED_FIELDS, SHEETLESS_REQUIRED, hasOnboardingSheet } from "../productSheets.js";
 import { pspDefinition } from "../psp.js";
 import { blockingRulesFor, enforcedRules, type RuleOverrides } from "./rules.js";
 
@@ -123,14 +123,13 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
       }
       const seenIds = new Set<string>();
       for (const [i, row] of rows.entries()) {
-        const label = row.name?.trim() || `Cell computer ${i + 1}`;
+        const label = row.name?.trim() || (row.cellId?.trim() ? `Cell computer ${row.cellId.trim()}` : `Cell computer ${i + 1}`);
+        // The name is only the validation sheet's (A16); that is checked with the products, below.
         const problem =
-          (row.name?.trim() ? undefined : `Cell computer ${i + 1}: name is required`) ??
           rowValueError(row.cellId, "cellId", `${label} — Cell computer ID`, true) ??
           rowValueError(row.ip, "ip", `${label} — Static public IP`, false) ??
           rowValueError(row.port, "port", `${label} — Port`, false) ??
           rowValueError(row.uiUserId, "uiUserId", `${label} — UI user ID`, false) ??
-          rowValueError(row.uiPassword, "uiPassword", `${label} — UI password`, false) ??
           rowValueError(row.sshPort, "sshPort", `${label} — SSH port`, false);
         if (problem) {
           ctx.addIssue({ code: "custom", message: problem });
@@ -203,7 +202,8 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
   const operatorStep = z.object({
     opName: text("opName", "Operator name is required"),
     opId: text("opId"),
-    opEmail: text("opEmail", "Operator email is required"),
+    // No sheet has an operator e-mail: required only with a sheetless product (`crossStepChecks`).
+    opEmail: text("opEmail"),
     techEmail: text("techEmail"),
     phone: text("phone"),
     version: text("version"),
@@ -360,8 +360,12 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
       }
     }
 
-    if (products.some((p) => !hasOnboardingSheet(p)) && !reported.has("lang") && !filled(draft.lang)) {
-      ctx.addIssue({ code: "custom", path: ["lang"], message: "Language tag is required" });
+    if (products.some((p) => !hasOnboardingSheet(p))) {
+      for (const { key, message } of SHEETLESS_REQUIRED) {
+        if (reported.has(key) || filled(draft[key])) continue;
+        reported.add(key);
+        ctx.addIssue({ code: "custom", path: [key], message });
+      }
     }
 
     if (needsPaymentProvider(products)) {
@@ -384,12 +388,18 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
 
     // Cell computers: what the selected products need from each one.
     const cellRows = Array.isArray(draft.cellComputers)
-      ? (draft.cellComputers as { key?: string; name?: string; ip?: string; port?: string; url?: string; uiUserId?: string; uiPassword?: string; hostName?: string }[])
+      ? (draft.cellComputers as { key?: string; name?: string; cellId?: string; ip?: string; port?: string; url?: string; uiUserId?: string; uiPassword?: string; hostName?: string; deviceId?: string }[])
       : [];
     const wants = (list: readonly string[]) => products.some((p) => list.includes(p));
+    const passwordRules = blockingRulesFor("uiPassword", overrides);
     for (const [i, row] of cellRows.entries()) {
-      const label = row.name?.trim() || `Cell computer ${i + 1}`;
+      const label = row.name?.trim() || (row.cellId?.trim() ? `Cell computer ${row.cellId.trim()}` : `Cell computer ${i + 1}`);
+      const shortPassword = wants(CELL_REQUIREMENTS.shortPassword) && filled(row.uiPassword)
+        ? passwordRules.find((rule) => !rule.check!(row.uiPassword!.trim())) : undefined;
       const problem =
+        (wants(CELL_REQUIREMENTS.needsName) && !filled(row.name) ? `Cell computer ${i + 1}: the cell computer name is required (smart validation)` : undefined) ??
+        (wants(CELL_REQUIREMENTS.needsCashierDevice) && !filled(row.deviceId) ? `${label}: the cashier device is required (smart validation, usually 799)` : undefined) ??
+        (shortPassword ? `${label} — Password: ${shortPassword.message}` : undefined) ??
         (wants(CELL_REQUIREMENTS.needsAddress) && !filled(row.url) && !(filled(row.ip) && filled(row.port))
           ? `${label}: enter its public IP and port, or a URL`
           : undefined) ??

@@ -70,7 +70,7 @@ const passDuplicateCheck = async (page) => {
 
   await page.click("text=entervo smart validation");
   await page.fill('input[name="opName"]', "Quick Operator Ltd");
-  await page.fill('input[name="opEmail"]', "ops@quick.example");
+  check("opEmail isn't asked: it isn't on the selected products' sheets", (await page.locator('input[name="opEmail"]').count()) === 0);
   await page.fill('input[name="opId"]', "61001");
   await page.locator(".onepage-section >> nth=1").locator("select").first().selectOption("GB");
   await page.waitForTimeout(300);

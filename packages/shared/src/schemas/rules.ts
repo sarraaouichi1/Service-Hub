@@ -124,7 +124,7 @@ export const VALIDATION_RULES: RuleDefinition[] = [
   {
     id: 6, key: "uiPassword", field: "UI Password", category: "Security", type: "Regex",
     pattern: "^[^@ ]{1,9}$", severity: "error", active: true,
-    description: "Max 9 chars, no @ or spaces",
+    description: "smart validation sheet: max 9 chars, no @ or spaces",
     message: "Max 9 characters, with no @ or spaces",
     check: (value) => /^[^@ ]{1,9}$/.test(value),
   },
@@ -163,11 +163,13 @@ export const VALIDATION_RULES: RuleDefinition[] = [
     check: (value) => digitsOnly.test(value),
   },
   {
-    id: 12, key: "uiUserId", field: "UI User ID", category: "Security", type: "Digits",
-    pattern: "^\\d+$", severity: "error", active: true,
-    description: "Digits only",
-    message: "Must be digits only",
-    check: (value) => digitsOnly.test(value),
+    // The sheets say "Username" (validation, web pay) and "Participant ID"
+    // (connect) and set no format; only a space, which no user name has, is refused.
+    id: 12, key: "uiUserId", field: "Username / Participant ID", category: "Security", type: "Regex",
+    pattern: "^\\S+$", severity: "error", active: true,
+    description: "As on the sheets: any user name, no spaces",
+    message: "No spaces",
+    check: (value) => /^\S+$/.test(value),
   },
   {
     id: 13, key: "vat", field: "VAT Percentage", category: "Finance", type: "Range",

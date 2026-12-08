@@ -84,6 +84,16 @@ table above summarises it.
 - A submitted project keeps its full configuration; `GET /api/projects/:id/configuration`
   serves it without credentials for the one-page view and its copy buttons.
 
+## The form follows the S&B sheets
+
+For entervo connect v3.0, smart validation v4.4 and smart web pay v3.1 the
+form asks exactly what each product's onboarding sheet has, with the sheet's
+asterisks as required fields (`packages/shared/src/productSheets.ts`). Fields
+no sheet has (operator e-mail, technical support e-mail, parking system
+version, the network checks) are asked only for products without a sheet.
+Values S&B provides (connect provider ID, web pay location ID, ITOPS keys) are
+never asked. The operator name is always asked, since it names the request.
+
 ## What each role is shown
 
 Lists show what a person works on (`apps/web/src/data/roleFocus.ts`, decided by

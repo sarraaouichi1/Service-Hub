@@ -21,7 +21,7 @@ export const PRODUCTS: ProductDefinition[] = [
     icon: "🔗",
     color: "#7C3AED",
     bg: "#EDE9FE",
-    fields: ["Business partner & contact person", "Administrator & cell participant", "Services & providers", "Facilities & carpark type"],
+    fields: ["Business partner & contact person", "Administrator & cell participant", "Services (YES / NO)", "Facilities & carpark type"],
   },
   {
     id: "smart-validation",

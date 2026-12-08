@@ -357,11 +357,18 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   approves, or rejects. Sending back is DevOps' (at Ready for deployment).
 - **Installations are an overview**: one "Request a change" button, no
   per-kind shortcuts (the change form still takes `?focus=`).
-- **Required-ness follows the sheets**: the connect Provider ID is "provided
-  by PS ITOPS" and is never asked; the language tag is required by the
-  validation sheet and by products without a sheet (`hasOnboardingSheet`),
-  not by connect or web pay. `test/connected.test.ts` lays the three sheets out
-  at the real templates' coordinates and checks sheet → import → schema.
+- **The form follows the sheets**: `SHEET_FIELDS` (productSheets.ts) lists
+  every field each sheet has; `askedFor(products, key)` decides whether the
+  form shows it (and the configuration view, unless a stored value exists).
+  A product without a sheet keeps every hub field, and `SHEETLESS_REQUIRED`
+  (operator e-mail, language) stays required only then. The operator name is
+  always asked: it names the request. The connect Provider ID (PS ITOPS') and
+  the services' provider names aren't asked — services are YES/NO only.
+  Cell computer: name and cashier device are the validation sheet's (required
+  there only); the user is free text (no spaces); the 9-character password
+  rule applies with smart validation only (`CELL_REQUIREMENTS`).
+  `test/connected.test.ts` lays the three sheets out at the real templates'
+  coordinates and checks sheet → import → schema, and what each product asks.
 - **Phone fields (`phone`, `contactPhone`, `adminPhone`) share `PHONE_RULE`**:
   an optional +, digits and separators, 6–15 digits.
 - **The Customer / Operator demo account is hidden on the sign-in page**

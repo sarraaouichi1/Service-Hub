@@ -1,4 +1,4 @@
-import { CURRENCIES, LANGUAGE_TAGS, ONBOARDING_COUNTRIES, PRODUCT_REQUIRED_FIELDS, hasOnboardingSheet, localeForCountryChange, parseProducts } from "@service-hub/shared";
+import { CURRENCIES, LANGUAGE_TAGS, ONBOARDING_COUNTRIES, PRODUCT_REQUIRED_FIELDS, SHEETLESS_REQUIRED, askedFor, hasOnboardingSheet, localeForCountryChange, parseProducts } from "@service-hub/shared";
 import type { FormTextKey } from "../../../types";
 import { Icon } from "../../../components/Icon";
 import { Field } from "../../../components/Field";
@@ -10,7 +10,11 @@ export function OperatorStep() {
   const selectedList = parseProducts(values.product);
   const templates = useTemplates().data ?? [];
   // Asterisks follow the selected products' onboarding sheets.
-  const needs = (key: FormTextKey) => selectedList.some(p => (PRODUCT_REQUIRED_FIELDS[p] ?? []).some(f => f.key === key));
+  const sheetless = selectedList.some(p => !hasOnboardingSheet(p));
+  const needs = (key: FormTextKey) => selectedList.some(p => (PRODUCT_REQUIRED_FIELDS[p] ?? []).some(f => f.key === key))
+    || (sheetless && SHEETLESS_REQUIRED.some(f => f.key === key));
+  // Only what the selected products' sheets have (SHEET_FIELDS); the operator name always.
+  const asks = (key: string) => askedFor(selectedList, key);
   const needsCity = needs("city");
   const needsOpId = needs("opId");
   const needsCurrency = needs("currency");
@@ -30,30 +34,44 @@ export function OperatorStep() {
         Fields marked with a red asterisk are required before you can advance to the next step. Numeric fields must contain valid numbers.
       </div>
       <div className="form-grid">
-        <Field label={selectedList.includes("entervo-connect") ? "Operator / business partner name" : "Operator Name"} required error={message("opName")} hint="Shared across all products">
+        <Field label={selectedList.includes("entervo-connect") ? "Operator / business partner name" : "Operator Name"} required error={message("opName")} hint={asks("opName") ? "Shared across all products" : "Names the request in the hub (the smart validation sheet has no operator name)"}>
           <input {...input("opName")} placeholder="e.g. Medway Hospital NHS Trust" />
         </Field>
-        <Field label="Operator ID" required={needsOpId} hint="Unique operator number, 5 digits, e.g. 55555" error={message("opId")}>
+        {asks("opId") && (
+          <Field label="Operator ID" required={needsOpId} hint="Unique operator number, 5 digits, e.g. 55555" error={message("opId")}>
           <input {...input("opId", "mono")} placeholder="e.g. 46722" />
         </Field>
-        <Field label="Operator Email" required error={message("opEmail")} hint="Shared primary email">
+        )}
+        {asks("opEmail") && (
+          <Field label="Operator Email" required={needs("opEmail")} error={message("opEmail")} hint="Shared primary email">
           <input {...input("opEmail")} type="email" placeholder="name@organisation.com" />
         </Field>
-        <Field label="Technical Support Email" error={message("techEmail")}>
+        )}
+        {asks("techEmail") && (
+          <Field label="Technical Support Email" error={message("techEmail")}>
           <input {...input("techEmail")} type="email" placeholder="it-support@organisation.com" />
         </Field>
-        <Field label="Phone Number" error={message("phone")}>
+        )}
+        {asks("phone") && (
+          <Field label="Phone Number" error={message("phone")}>
           <input {...input("phone")} placeholder="+44 1634 833 988" />
         </Field>
-        <Field label="Parking System Version" hint="Minimum: V2R5M5" error={message("version")}>
+        )}
+        {asks("version") && (
+          <Field label="Parking System Version" hint="Minimum: V2R5M5" error={message("version")}>
           <input {...input("version", "mono")} placeholder="e.g. V3R0M4" />
         </Field>
-        <Field label="Operator Address" span2 error={message("address")} hint="Also used for the smart pay API">
+        )}
+        {asks("address") && (
+          <Field label="Operator Address" span2 error={message("address")} hint="Also used for the smart pay API">
           <input {...input("address")} placeholder="Street, postcode, city" />
         </Field>
-        <Field label="City" required={needsCity} error={message("city")} hint="Location city — smart web pay and entervo connect">
+        )}
+        {asks("city") && (
+          <Field label="City" required={needsCity} error={message("city")} hint="Location city — smart web pay and entervo connect">
           <input {...input("city")} placeholder="e.g. London" />
         </Field>
+        )}
 
         <div className="form-section-title span-2">
           Locale &amp; finance
@@ -69,24 +87,32 @@ export function OperatorStep() {
             {ONBOARDING_COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name} ({c.code})</option>)}
           </select>
         </Field>
-        <Field label="Language Tag" required={needs("lang") || selectedList.some(p => !hasOnboardingSheet(p))} hint="ISO 639-1 + country code" error={message("lang")}>
+        {asks("lang") && (
+          <Field label="Language Tag" required={needs("lang")} hint="ISO 639-1 + country code" error={message("lang")}>
           <select {...select("lang")}>
             <option value="">Select language…</option>
             {LANGUAGE_TAGS.map((tag) => <option key={tag}>{tag}</option>)}
           </select>
         </Field>
-        <Field label="Currency Code" required={needsCurrency} hint="ISO 4217" error={message("currency")}>
+        )}
+        {asks("currency") && (
+          <Field label="Currency Code" required={needsCurrency} hint="ISO 4217" error={message("currency")}>
           <select {...select("currency")}>
             <option value="">Select currency…</option>
             {CURRENCIES.map((code) => <option key={code}>{code}</option>)}
           </select>
         </Field>
-        <Field label="Decimal Places in Currency" required={needs("decimals")} hint="Default 2" error={message("decimals")}>
+        )}
+        {asks("decimals") && (
+          <Field label="Decimal Places in Currency" required={needs("decimals")} hint="Default 2" error={message("decimals")}>
           <input {...input("decimals", "mono")} placeholder="2" />
         </Field>
-        <Field label="VAT Percentage" hint="Whole number 0–100" error={message("vat")}>
+        )}
+        {asks("vat") && (
+          <Field label="VAT Percentage" hint="Whole number 0–100" error={message("vat")}>
           <input {...input("vat", "mono")} placeholder="e.g. 20" />
         </Field>
+        )}
 
       </div>
     </div>

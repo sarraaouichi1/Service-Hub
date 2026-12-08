@@ -69,6 +69,59 @@ export const PRODUCT_REQUIRED_FIELDS: Partial<Record<ProductId, readonly Require
 };
 
 /**
+ * Every field each sheet has, starred or not, by form key — "cell.<key>" for a
+ * cell computer's, "facility.<key>" for a car park's. The form shows a field
+ * only when a selected product's sheet has it (or a selected product has no
+ * sheet, which keeps the hub's own fields): what isn't on the sheet isn't asked.
+ * The operator name is the exception — it names the request in the hub, so it
+ * is always asked (the validation sheet has a tenant description instead).
+ * Sheet rows beside each line, as in PRODUCT_REQUIRED_FIELDS.
+ */
+export const SHEET_FIELDS: Partial<Record<ProductId, readonly string[]>> = {
+  "smart-validation": [
+    "tenantShortname", "tenantDescription", "country", "currency", "lang", "opId",          // A4–A9
+    "subtechEmail", "incidentEmail", "showLpnInReport",                                       // A10–A12
+    "cell.cellId", "cell.name", "cell.ip", "cell.port", "cell.url", "cell.uiUserId",          // A15–A20
+    "cell.uiPassword", "lfk", "cell.deviceId",                                                // A21–A23
+    "facility.timezone", "facility.mediaTypes",                                               // A26 table
+  ],
+  "smart-web-pay": [
+    "city", "opId", "opName", "opDescription", "address", "contactUsEmails", "incidentEmail", // A5–A13
+    "receiptEmails", "phone", "tocUrl", "country", "pgsLocationDescription", "psp",           // A14–A23
+    "cell.cellId", "cell.hostName", "cell.ip", "cell.port", "cell.url", "cell.uiUserId",      // A28–A34
+    "cell.uiPassword", "lpr", "barcode", "cell.deviceId", "cell.cashierContractId",           // A35–A40
+    "cell.cashierConsumerId", "tariff", "cell.address", "financialInfo", "lang", "currency",  // A41–A48
+    "decimals", "vat", "lfk", "prepay", "latePayment", "shiftHandlingTime",                   // A49–A56
+    "inPayAfterEntry", "inPayAfterPayment", "showInPayTime", "serviceFeeType", "serviceFee",   // A57–A60
+    "facility.parentId", "facility.address", "facility.city", "facility.inpayEntry", "facility.inpayPayment", // A63 blocks
+  ],
+  "entervo-connect": [
+    "opName", "country", "city", "currency", "opId",                                          // A4–A9 (A8 is PS ITOPS')
+    "salutation", "contactTitle", "contactFirstname", "contactSurname", "contactStreet",      // A12–A16
+    "contactCity", "contactEmail", "contactPhone",                                            // A17–A19
+    "adminUsername", "adminEmail", "adminName", "adminPhone",                                 // A22–A25
+    "cell.cellId", "cell.uiUserId", "cell.uiPassword",                                        // A28–A30
+    "onlineAuth", "customerMedia", "counting", "deviceControl",                               // A33–A36 (YES/NO only)
+    "facility.carparkType",                                                                   // A39 table
+  ],
+};
+
+/** Whether the form asks this field for these products: on one of their sheets, or one of them has no sheet. */
+export function askedFor(products: readonly ProductId[], field: string): boolean {
+  if (products.length === 0) return true;
+  return products.some((p) => !hasOnboardingSheet(p) || (SHEET_FIELDS[p] ?? []).includes(field));
+}
+
+/**
+ * Hub fields no sheet has, still required when a product without a sheet is
+ * selected (as they always were). With only sheet products they aren't asked.
+ */
+export const SHEETLESS_REQUIRED: readonly RequiredField[] = [
+  { key: "opEmail", message: "Operator email is required" },
+  { key: "lang", message: "Language tag is required" },
+];
+
+/**
  * Per cell computer: web pay and validation need the cell computer reachable
  * (IP + port, or a URL — the sheets offer either, URL taking priority) and a
  * user on it; web pay also names the host shown to customers; connect needs
@@ -78,9 +131,17 @@ export const CELL_REQUIREMENTS = {
   needsAddress: ["smart-web-pay", "smart-validation"] as readonly ProductId[],
   needsUser: ["smart-web-pay", "smart-validation", "entervo-connect"] as readonly ProductId[],
   needsHostName: ["smart-web-pay"] as readonly ProductId[],
+  /** Validation A16 "cell computer name *" and A23 "Cashier Device *" (default 799). */
+  needsName: ["smart-validation"] as readonly ProductId[],
+  needsCashierDevice: ["smart-validation"] as readonly ProductId[],
+  /** Validation A21: "max. 9 characters, no "@", no spaces" — the other sheets set no rule. */
+  shortPassword: ["smart-validation"] as readonly ProductId[],
 };
 
-/** The connect sheet's services, each a YES/NO with the provider's name. */
+/**
+ * The connect sheet's services, each a YES/NO. The provider keys are kept so
+ * requests stored with a provider name still show it; the form no longer asks.
+ */
 export const CONNECT_SERVICES = [
   { toggle: "onlineAuth", provider: "onlineAuthProvider", label: "Online Authorization" },
   { toggle: "customerMedia", provider: "customerMediaProvider", label: "Customer & Media" },

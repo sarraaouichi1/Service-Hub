@@ -93,7 +93,7 @@ const passDuplicateCheck = async (page) => {
 
   // ── Step 01: operator + locale ───────────────────────────────────────
   await page.fill('input[name="opName"]', "Central Garage Ltd");
-  await page.fill('input[name="opEmail"]', "ops@centralgarage.example");
+  check("opEmail isn't asked: it isn't on the selected products' sheets", (await page.locator('input[name="opEmail"]').count()) === 0);
   await page.fill('input[name="opId"]', "4321");
   await page.locator("select").first().selectOption("GB");
   await page.click('button:has-text("Continue")');
@@ -114,7 +114,7 @@ const passDuplicateCheck = async (page) => {
   check("and the list says why", await page.isVisible("text=Add at least one cell computer"));
   await page.click('button:has-text("Add cell computer")');
   await page.click('button:has-text("Add cell computer")');
-  await page.fill('input[name="cellComputers.0.name"]', "CC-North");
+  if (await page.isVisible('input[name=\"cellComputers.0.name\"]')) await page.fill('input[name=\"cellComputers.0.name\"]', "CC-North");
   await page.fill('input[name="cellComputers.0.cellId"]', "4438");
   await page.fill('input[name="cellComputers.0.ip"]', "195.171.142.1");
   await page.fill('input[name="cellComputers.0.port"]', "8443");
@@ -245,7 +245,7 @@ const passDuplicateCheck = async (page) => {
   await page.click('button:has-text("Continue")');
   await page.waitForURL(/wizard\/1/);
   await page.fill('input[name="opName"]', "Harbour Parking BV");
-  await page.fill('input[name="opEmail"]', "ops@harbour.example");
+  // opEmail: not on the sheets, so not asked.
   await page.fill('input[name="opId"]', "77001");
   await page.locator("select").first().selectOption("NL");
   await page.waitForTimeout(300);
@@ -260,7 +260,7 @@ const passDuplicateCheck = async (page) => {
   await page.waitForURL(/wizard\/2/);
 
   await page.click('button:has-text("Add cell computer")');
-  await page.fill('input[name="cellComputers.0.name"]', "CC-Harbour");
+  if (await page.isVisible('input[name=\"cellComputers.0.name\"]')) await page.fill('input[name=\"cellComputers.0.name\"]', "CC-Harbour");
   await page.fill('input[name="cellComputers.0.cellId"]', "7020");
   await page.fill('input[name="cellComputers.0.url"]', "harbour-cc.example.com");
   await page.fill('input[name="cellComputers.0.uiUserId"]', "1234567890");
@@ -333,8 +333,8 @@ const passDuplicateCheck = async (page) => {
   // the page, and a click mid-move lands on nothing.
   await page.locator('input[name="adminEmail"]').blur();
   await page.waitForTimeout(200);
-  await page.locator('.connect-service:has-text("Counting") button.toggle').click();
-  await page.fill('input[aria-label="Counting provider"]', "ParkCount");
+  await page.locator('.toggle-row:has-text("Counting") button.toggle').click();
+  check("connect services are YES/NO only, with no provider box", (await page.locator('input[aria-label$=" provider"]').count()) === 0);
   await shot(page, "17-connect-settings");
   // validation
   await page.click('.product-tab:has-text("smart validation")');
@@ -349,7 +349,7 @@ const passDuplicateCheck = async (page) => {
   await page.waitForURL(/wizard\/6/);
   const review3 = await page.textContent(".config-view");
   check("review shows the Worldline PSP without its secrets", review3.includes("Worldline") && review3.includes("WL-778") && !review3.includes("wl-secret"));
-  check("review shows the connect services", review3.includes("Yes — provider: ParkCount"));
+  check("review shows the connect services", /Counting\s*Yes/.test(review3));
   check("nor the PSP key or passwords", !review3.includes("wl-key") && !review3.includes("pw12345"));
   check("and a requester's review has no Copy buttons either", (await page.locator('.config-view button:has-text("Copy")').count()) === 0);
   await page.click('.declaration input[type="checkbox"]');

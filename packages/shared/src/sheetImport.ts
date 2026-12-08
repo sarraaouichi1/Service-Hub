@@ -376,9 +376,8 @@ const READERS: Record<SheetTemplateId, (r: Reader) => OnboardingForm> = {
     const boxes = r.checkboxes.filter((c) => c.row >= 32 && c.row <= 37);
     const ticks = boxes.length === services.length ? boxes.map((c) => c.checked) : null;
     if (r.checkboxes.length && !ticks) r.note("warning", "The services' YES/NO boxes couldn't be matched to their rows — switch the services on in the form.", "B33");
-    for (const [i, [row, toggle, provider, label]] of services.entries()) {
+    for (const [i, [row, toggle, , label]] of services.entries()) {
       r.set(form, toggle, r.yesNo(`B${row}`, label) ?? (ticks ? ticks[i] : undefined));
-      r.set(form, provider, r.text(`D${row}`) || r.text(`E${row}`));
     }
 
     const cellId = r.text("C28");

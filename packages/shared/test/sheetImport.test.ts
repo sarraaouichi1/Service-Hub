@@ -96,7 +96,8 @@ test("entervo connect: contact, services, car park types", () => {
     A40: "4401", B40: "P1", C40: "Multi Storey Car Park", D40: "api-key", A41: "4402", B41: "P2", C41: "Roof",
   });
   const f = r.form;
-  assert.deepEqual([f.country, f.salutation, f.contactFirstname, f.onlineAuth, f.onlineAuthProvider, f.counting], ["NL", "Ms", "Anna", true, "S&B", false]);
+  // The services are YES/NO only: a provider name beside one is not taken.
+  assert.deepEqual([f.country, f.salutation, f.contactFirstname, f.onlineAuth, f.onlineAuthProvider, f.counting], ["NL", "Ms", "Anna", true, undefined, false]);
   assert.deepEqual(f.cellComputers!.map((c) => [c.name, c.uiUserId, c.uiPassword]), [["CC-5131", "9001", ""]]);
   assert.deepEqual(f.facilities!.map((x) => x.carparkType), ["MSCP", "PA"]);
   assert.ok(r.notes.some((n) => n.cell === "C41" && n.level === "warning"), "an unknown car park type is flagged");

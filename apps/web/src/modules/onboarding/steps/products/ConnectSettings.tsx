@@ -1,7 +1,7 @@
 import { CONNECT_SERVICES } from "@service-hub/shared";
 import { Field } from "../../../../components/Field";
 import { Toggle } from "../../../../components/Toggle";
-import type { FormBoolKey, FormTextKey } from "../../../../types";
+import type { FormBoolKey } from "../../../../types";
 import { useStepFields } from "../useStepFields";
 import { requiredBy } from "./useProductRequired";
 
@@ -16,7 +16,7 @@ const req = requiredBy("entervo-connect");
  * asked here.
  */
 export function ConnectSettings() {
-  const { input, select, toggle, message, values } = useStepFields();
+  const { input, select, toggle, message } = useStepFields();
 
   return (
     <div className="slide-in">
@@ -67,18 +67,11 @@ export function ConnectSettings() {
         </Field>
       </div>
 
-      <div className="form-section-title">Services <span>Switch on each service used and name its provider</span></div>
-      <div className="connect-services">
-        {CONNECT_SERVICES.map(service => {
-          const on = Boolean(values[service.toggle as FormBoolKey]);
-          return (
-            <div className="connect-service" key={service.toggle}>
-              <Toggle label={service.label} {...toggle(service.toggle as FormBoolKey)} />
-              <input {...input(service.provider as FormTextKey)} placeholder="Provider" disabled={!on}
-                aria-label={`${service.label} provider`} />
-            </div>
-          );
-        })}
+      <div className="form-section-title">Services <span>YES / NO, as on the sheet</span></div>
+      <div className="toggle-grid cols-2">
+        {CONNECT_SERVICES.map(service => (
+          <Toggle key={service.toggle} label={service.label} {...toggle(service.toggle as FormBoolKey)} />
+        ))}
       </div>
     </div>
   );

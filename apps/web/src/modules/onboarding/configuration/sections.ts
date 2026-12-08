@@ -1,5 +1,5 @@
 import {
-  CONNECT_SERVICES, PAYMENT_METHOD_LABELS, SERVICE_FEE_TYPES, needsPaymentProvider, parseProducts, pspDefinition,
+  CONNECT_SERVICES, PAYMENT_METHOD_LABELS, SERVICE_FEE_TYPES, askedFor, needsPaymentProvider, parseProducts, pspDefinition,
   validationGeneratedUrls, validationLocationId,
 } from "@service-hub/shared";
 import type { IconName, OnboardingForm } from "../../../types";
@@ -29,6 +29,10 @@ export function buildConfigurationSections(
 ): ConfigSection[] {
   const products = parseProducts(data.product);
   const has = (id: string) => products.includes(id as never);
+  // A row for a field the products' sheets don't have shows only if the
+  // request holds a value anyway (one made before the form followed the sheets).
+  const shown = (key: string, row: [string, string]): [string, string][] =>
+    askedFor(products, key) || (row[1] !== "—" && row[1] !== "No" && row[1] !== "— / —") ? [row] : [];
   const cells = data.cellComputers ?? [];
   const cellName = (key?: string) => {
     const index = cells.findIndex(c => c.key === key);
@@ -48,36 +52,36 @@ export function buildConfigurationSections(
         ["Operator name", dash(data.opName)],
         ["Operator ID", dash(data.opId)],
         ...(has("smart-web-pay") ? [["Description", dash(data.opDescription)] as [string, string]] : []),
-        ["Operator email", dash(data.opEmail)],
-        ["Technical support email", dash(data.techEmail)],
-        ["Phone", dash(data.phone)],
-        ["Parking system version", dash(data.version)],
-        ["Address", dash(data.address)],
-        ["City", dash(data.city)],
+        ...shown("opEmail", ["Operator email", dash(data.opEmail)] as [string, string]),
+        ...shown("techEmail", ["Technical support email", dash(data.techEmail)] as [string, string]),
+        ...shown("phone", ["Phone", dash(data.phone)] as [string, string]),
+        ...shown("version", ["Parking system version", dash(data.version)] as [string, string]),
+        ...shown("address", ["Address", dash(data.address)] as [string, string]),
+        ...shown("city", ["City", dash(data.city)] as [string, string]),
         ["Country", dash(data.country)],
-        ["Language tag", dash(data.lang)],
-        ["Currency", dash(data.currency)],
-        ["Decimal places", dash(data.decimals)],
-        ["VAT %", dash(data.vat)],
+        ...shown("lang", ["Language tag", dash(data.lang)] as [string, string]),
+        ...shown("currency", ["Currency", dash(data.currency)] as [string, string]),
+        ...shown("decimals", ["Decimal places", dash(data.decimals)] as [string, string]),
+        ...shown("vat", ["VAT %", dash(data.vat)] as [string, string]),
       ],
     },
     {
       id: "cells", title: `Cell computers (${cells.length})`, icon: "server",
       rows: [
-        ["Reachable from outside", yesNo(data.reachable)],
-        ["Port forwarding set", yesNo(data.forwarding)],
-        ["LPR / Barcode / LFK", [data.lpr && "LPR", data.barcode && "Barcode", data.lfk && "LFK"].filter(Boolean).join(", ") || "—"],
+        ...shown("reachable", ["Reachable from outside", yesNo(data.reachable)] as [string, string]),
+        ...shown("forwarding", ["Port forwarding set", yesNo(data.forwarding)] as [string, string]),
+        ...shown("lfk", ["LPR / Barcode / LFK", [data.lpr && "LPR", data.barcode && "Barcode", data.lfk && "LFK"].filter(Boolean).join(", ") || "—"] as [string, string]),
       ],
       groups: cells.map((c, i) => ({
-        title: c.name || `Cell computer ${i + 1}`,
+        title: c.name || (c.cellId ? `Cell computer ${c.cellId}` : `Cell computer ${i + 1}`),
         rows: [
           ["Cell computer ID", dash(c.cellId)],
           ...(has("smart-web-pay") ? [["Host name", dash(c.hostName)] as [string, string]] : []),
-          ["Public IP", dash(c.ip)],
-          ["Public port", dash(c.port)],
-          ["Public URL", dash(c.url)],
+          ...shown("cell.ip", ["Public IP", dash(c.ip)] as [string, string]),
+          ...shown("cell.port", ["Public port", dash(c.port)] as [string, string]),
+          ...shown("cell.url", ["Public URL", dash(c.url)] as [string, string]),
           [has("entervo-connect") ? "Username / participant ID" : "Username", dash(c.uiUserId)],
-          ["Cashier device ID", dash(c.deviceId)],
+          ...shown("cell.deviceId", ["Cashier device ID", dash(c.deviceId)] as [string, string]),
           ...(has("smart-web-pay") ? [
             ["Cell computer address", dash(c.address)],
             ["Cashier contract ID", dash(c.cashierContractId)],
@@ -92,10 +96,10 @@ export function buildConfigurationSections(
       groups: (data.facilities ?? []).map((f, i) => ({
         title: `${dash(f.id)} — ${f.name || `Facility ${i + 1}`}`,
         rows: [
-          ["City", dash(f.city)],
+          ...shown("facility.city", ["City", dash(f.city)] as [string, string]),
           ["Cell computer", cellName(f.cellComputer)],
           ["Services", (f.services ?? []).map(lookups.productName).join(", ") || "—"],
-          ["InPay entry / payment (min)", `${dash(f.inpayEntry)} / ${dash(f.inpayPayment)}`],
+          ...shown("facility.inpayEntry", ["InPay entry / payment (min)", `${dash(f.inpayEntry)} / ${dash(f.inpayPayment)}`] as [string, string]),
           ...((f.services ?? []).includes("smart-validation") ? [
             ["Time zone", dash(f.timezone)],
             ["Media types", (f.mediaTypes ?? []).join(", ") || "—"],
@@ -159,7 +163,7 @@ export function buildConfigurationSections(
         ["Administrator e-mail / phone", `${dash(data.adminEmail)} / ${dash(data.adminPhone)}`],
         ...CONNECT_SERVICES.map(svc => [
           svc.label,
-          data[svc.toggle] ? `Yes — provider: ${dash(data[svc.provider])}` : "No",
+          data[svc.toggle] ? (data[svc.provider] ? `Yes — provider: ${data[svc.provider]}` : "Yes") : "No",
         ] as [string, string]),
       ],
     });

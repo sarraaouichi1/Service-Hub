@@ -445,11 +445,6 @@
 .inline-pair { display: flex; gap: var(--space-2); }
 .inline-pair > * { flex: 1; min-width: 0; }
 
-.connect-services { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); margin-top: var(--space-3); }
-.connect-service { display: flex; flex-direction: column; gap: var(--space-2); }
-.connect-service input { padding: 8px 12px; border: 1.5px solid var(--color-border); border-radius: var(--radius-sm); font: inherit; font-size: var(--text-small); background: var(--color-surface); color: var(--color-text); }
-.connect-service input:disabled { opacity: 0.5; }
-@media (max-width: 760px) { .connect-services { grid-template-columns: 1fr; } }
 
 .facility-product-fields { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
 .facility-product-block { border-left: 3px solid var(--color-accent-line); padding: var(--space-2) 0 var(--space-2) var(--space-4); }

@@ -129,10 +129,10 @@ const staffDraft = (name, n) => ({ ...withSecrets({ ...demo, opName: name, opId:
 
   await page.fill('input[name="opName"]', "Test ALL");
   await page.fill('input[name="opId"]', opId(1));
-  await page.fill('input[name="opEmail"]', "ops@test-all.example");
-  await page.fill('input[name="techEmail"]', "it@test-all.example");
+  check("opEmail isn't asked: it isn't on the selected products' sheets", (await page.locator('input[name="opEmail"]').count()) === 0);
+  // techEmail: not on the sheets, so not asked.
   await page.fill('input[name="phone"]', "+31 10 123 4567");
-  await page.fill('input[name="version"]', "V3R0M4");
+  // version: not on the sheets, so not asked.
   await page.fill('input[name="address"]', "Kade 1, 3011 Rotterdam");
   await page.fill('input[name="city"]', "Rotterdam");
 
@@ -169,7 +169,7 @@ const staffDraft = (name, n) => ({ ...withSecrets({ ...demo, opName: name, opId:
   await page.waitForURL(/wizard\/2/);
 
   await page.click('button:has-text("Add cell computer")');
-  await page.fill('input[name="cellComputers.0.name"]', "CC-TestAll");
+  if (await page.isVisible('input[name=\"cellComputers.0.name\"]')) await page.fill('input[name=\"cellComputers.0.name\"]', "CC-TestAll");
   await page.fill('input[name="cellComputers.0.cellId"]', "7020");
   await page.fill('input[name="cellComputers.0.url"]', "test-all-cc.example.com");
   await page.fill('input[name="cellComputers.0.ip"]', "198.51.100.20");
@@ -223,8 +223,8 @@ const staffDraft = (name, n) => ({ ...withSecrets({ ...demo, opName: name, opId:
   await page.fill('input[name="adminEmail"]', "jan@test-all.example");
   await page.locator('input[name="adminEmail"]').blur();
   await page.waitForTimeout(200);
-  await page.locator('.connect-service:has-text("Counting") button.toggle').click();
-  await page.fill('input[aria-label="Counting provider"]', "ParkCount");
+  await page.locator('.toggle-row:has-text("Counting") button.toggle').click();
+  check("connect services are YES/NO only, with no provider box", (await page.locator('input[aria-label$=" provider"]').count()) === 0);
   await page.click('.product-tab:has-text("smart validation")');
   await page.fill('input[name="tenantShortname"]', "testall");
   await page.fill('input[name="tenantDescription"]', "Test ALL validation");
