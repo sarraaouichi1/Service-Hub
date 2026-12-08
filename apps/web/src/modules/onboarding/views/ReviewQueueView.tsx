@@ -36,7 +36,7 @@ export function ReviewQueueView() {
           <div>
             <strong>Access Restricted</strong>
             <p style={{ margin: "4px 0 0 0", fontSize: 13 }}>
-              This page is dedicated exclusively to the <strong>Sales Team</strong> to verify customer payment and contract validity. Project Managers and other roles cannot confirm delivery.
+              This page is dedicated exclusively to the <strong>Sales Team</strong> to verify customer payment and contract validity. Requesters and other roles cannot confirm delivery.
             </p>
           </div>
         </div>
@@ -112,7 +112,7 @@ function PendingDeliveryCard({ project: p, onOpen }: { project: Project; onOpen:
           <span><strong>Partner:</strong> {p.partner}</span>
           <span><strong>Country:</strong> {p.country || "—"}</span>
           <span><strong>PSP:</strong> {names.psp(p.psp) || "—"}</span>
-          <span><strong>PM:</strong> {p.pm}</span>
+          <span><strong>Requested by:</strong> {p.pm}</span>
         </div>
       </div>
       <div className="delivery-card-actions">

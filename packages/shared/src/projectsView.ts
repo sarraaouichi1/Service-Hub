@@ -22,7 +22,7 @@ export const PROJECT_COLUMNS = [
   { id: "salesOrderNumber", label: "Sales order no." },
   { id: "status", label: "Status" },
   { id: "progress", label: "Progress" },
-  { id: "pm", label: "Project manager" },
+  { id: "pm", label: "Requested by" },
   { id: "createdAt", label: "Submitted" },
   { id: "onboardedAt", label: "Onboarded on" },
   { id: "contractValidUntil", label: "Contract valid until" },

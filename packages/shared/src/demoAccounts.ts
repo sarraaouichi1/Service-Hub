@@ -13,7 +13,7 @@
 export const DEMO_PASSWORD = "ChangeMe123!dev";
 
 export const DEMO_ACCOUNTS = [
-  { label: "Project Manager", email: "manager@scheidt-bachmann.de" },
+  { label: "Requester", email: "manager@scheidt-bachmann.de" },
   { label: "Sales Team", email: "sales@scheidt-bachmann.de" },
   { label: "DevOps", email: "devops@scheidt-bachmann.de" },
   { label: "Admin", email: "admin@scheidt-bachmann.de" },

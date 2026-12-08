@@ -8,7 +8,7 @@ import { requirePermission } from "../rbac/guard.js";
 import { issueActivationLink } from "../auth/activation.js";
 
 const ROLE_VALUES = [
-  "Admin", "Project Manager", "Sales", "Reviewer", "DevOps", "Partner", "Customer",
+  "Admin", "Requester", "Sales", "Reviewer", "DevOps", "Partner", "Customer",
 ] as const;
 
 const rolesSchema = z.array(z.enum(ROLE_VALUES)).min(1, "Give the user at least one role");

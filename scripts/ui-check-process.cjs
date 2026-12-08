@@ -2,7 +2,7 @@
  * The whole New Onboarding process, end to end, as each role does it in the
  * browser:
  *
- *   submitter (Project Manager, Partner or Customer) → Sales checks the sales
+ *   submitter (Requester, Partner or Customer) → Sales checks the sales
  *   order and the contract date and releases it → DevOps sets it up → Onboarded,
  *   with an installation.
  *
@@ -11,7 +11,7 @@
  *                          field by field, taken all the way to Onboarded
  *   Test Customer          submitted by the customer — waits for Sales
  *   Test Partner           submitted by the partner — waits for Sales
- *   Test Project manager   submitted by the project manager — waits for Sales
+ *   Test Requester   submitted by the requester — waits for Sales
  *   Test Sales team        released by Sales — waits for DevOps
  *   Test Devops team       set up by DevOps — Onboarded
  *
@@ -116,7 +116,7 @@ const staffDraft = (name, n) => ({ ...withSecrets({ ...demo, opName: name, opId:
   const countrySelect = () => page.locator('select:has(option[value="GB"])').first();
 
   // ═══════════════════════════════════════════════════════════════════════
-  section("Test ALL — Project Manager fills in everything, field by field");
+  section("Test ALL — Requester fills in everything, field by field");
   await login(USERS.pm);
   await page.goto(`${BASE}/onboarding/dashboard`);
   await page.click(".sidebar-cta button");
@@ -321,7 +321,7 @@ const staffDraft = (name, n) => ({ ...withSecrets({ ...demo, opName: name, opId:
 
   section("Test ALL — the submitter hears it is live");
   await login(USERS.pm);
-  check("the project manager is notified it is onboarded", await notified("Onboarded: Test ALL"));
+  check("the requester is notified it is onboarded", await notified("Onboarded: Test ALL"));
   const history = (await api("GET", `/projects/${all.id}/events`)).body.events.map((e) => e.kind);
   check("the history has every step", ["submitted", "confirmed", "deployed"].every((k) => history.includes(k)), history.join(","));
   await logout();
@@ -373,20 +373,20 @@ const staffDraft = (name, n) => ({ ...withSecrets({ ...demo, opName: name, opId:
   await shot("test-partner");
   await logout();
 
-  section("Test Project manager — the project manager submits in the wizard");
+  section("Test Requester — the requester submits in the wizard");
   await login(USERS.pm);
-  await api("POST", "/drafts", staffDraft("Test Project manager", 4));
-  await openDraft("Test Project manager");
+  await api("POST", "/drafts", staffDraft("Test Requester", 4));
+  await openDraft("Test Requester");
   await page.click(".wizard-step-item >> nth=6");
   await page.waitForURL(/wizard\/6/);
   await page.click('.declaration input[type="checkbox"]');
   await page.click('button:has-text("Submit for Review")');
   await passDuplicateCheck();
   await page.waitForSelector("text=Submitted for Review", { timeout: 10000 }).catch(() => {});
-  const pmReq = await projectNamed("Test Project manager");
-  check("Test Project manager stops with Sales (Awaiting Sales Confirmation)", pmReq?.status === "sales-approval", pmReq?.status);
+  const pmReq = await projectNamed("Test Requester");
+  check("Test Requester stops with Sales (Awaiting Sales Confirmation)", pmReq?.status === "sales-approval", pmReq?.status);
   await openRequest(pmReq.id);
-  check("a project manager can't release it", (await page.locator('button:has-text("Confirm delivery")').count()) === 0);
+  check("a requester can't release it", (await page.locator('button:has-text("Confirm delivery")').count()) === 0);
   await shot("test-project-manager");
   await logout();
 
@@ -446,7 +446,7 @@ const staffDraft = (name, n) => ({ ...withSecrets({ ...demo, opName: name, opId:
   check("Test ALL: a Teams post at each step", ["Delivery Check", "Ready for deployment", "Onboarded"].every((s) => steps("Test ALL").includes(s)), steps("Test ALL").join(","));
   check("Test ALL: the account manager is emailed at each step", ["Delivery Check", "Ready for deployment", "Onboarded"].every((s) => about("Test ALL").some((m) => m.channel === "email" && m.subject.includes(`${s}: Test ALL`))),
     about("Test ALL").map((m) => `${m.channel}:${m.subject}`).join(" | "));
-  const summary = ["Test Customer", "Test Partner", "Test Project manager", "Test Sales team", "Test Devops team"]
+  const summary = ["Test Customer", "Test Partner", "Test Requester", "Test Sales team", "Test Devops team"]
     .map((n) => `${n}: ${about(n).filter((m) => m.channel === "email").length} emails, ${steps(n).length} Teams posts`);
   console.log("      " + summary.join("\n      "));
   await page.goto(`${BASE}/onboarding/projects`);

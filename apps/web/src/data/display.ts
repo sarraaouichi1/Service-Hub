@@ -61,7 +61,7 @@ export const RULE_CATEGORY_TONE: Record<RuleCategory, Tone> = {
 };
 
 export const USER_ROLES: UserRole[] = [
-  "Admin", "Project Manager", "Sales", "Reviewer", "DevOps", "Partner", "Customer",
+  "Admin", "Requester", "Sales", "Reviewer", "DevOps", "Partner", "Customer",
 ];
 
 /**
@@ -69,14 +69,14 @@ export const USER_ROLES: UserRole[] = [
  * key permissions and existing accounts); only the wording people see changes.
  */
 export const ROLE_LABELS: Record<UserRole, string> = {
-  Admin: "Admin", "Project Manager": "Project Manager", Sales: "Sales", Reviewer: "Reviewer",
+  Admin: "Admin", Requester: "Requester", Sales: "Sales", Reviewer: "Reviewer",
   DevOps: "DevOps", Partner: "Partner", Customer: "Customer / Operator",
 };
 export const roleLabel = (role: UserRole | string) => ROLE_LABELS[role as UserRole] ?? role;
 
 export const ROLE_COLORS: Record<UserRole, Tone> = {
   Admin: TONE.ink,
-  "Project Manager": TONE.info,
+  Requester: TONE.info,
   Sales: TONE.plum,
   Reviewer: TONE.warning,
   DevOps: TONE.teal,
@@ -122,7 +122,7 @@ export const PATCH_SEVERITY_TONE: Record<PatchSeverity, BadgeTone> = {
  */
 const ONE_PAGE_ROLES: readonly UserRole[] = ["DevOps", "Customer"];
 const SIMPLE_FORM_ROLES: readonly UserRole[] = ["Customer"];
-const STAFF_ROLES: readonly UserRole[] = ["Admin", "Project Manager", "Sales", "Reviewer", "Partner"];
+const STAFF_ROLES: readonly UserRole[] = ["Admin", "Requester", "Sales", "Reviewer", "Partner"];
 
 export function onboardingLayoutFor(roles: readonly UserRole[] = []) {
   const prefersStepByStep = roles.some((r) => STAFF_ROLES.includes(r));

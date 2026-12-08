@@ -117,7 +117,7 @@ export function ProjectsView() {
         return (
           <div>
             <div className="pt-name">{p.name}</div>
-            {!view.columns.includes("pm") && <div className="pt-sub">PM: {p.pm}</div>}
+            {!view.columns.includes("pm") && <div className="pt-sub">Requested by {p.pm}</div>}
             {/* Here, not in the last column: the table is often wider than the
                 screen, and the way to a request's fields must never scroll away. */}
             <ConfigurationLink projectId={p.id} className="pt-config-link" />

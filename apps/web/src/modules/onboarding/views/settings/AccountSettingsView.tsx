@@ -26,7 +26,7 @@ export function AccountSettingsView() {
     phone: currentUser.phone || "+49 2166 454-0",
     jobTitle: currentUser.jobTitle || (currentUser.roles.includes("Admin")
       ? "Senior IT Security & Platform Admin"
-      : currentUser.roles.includes("Project Manager")
+      : currentUser.roles.includes("Requester")
       ? "Lead Onboarding Manager"
       : currentUser.roles.includes("Sales")
       ? "Regional Commercial Account Lead"

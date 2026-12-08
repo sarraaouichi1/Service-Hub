@@ -51,7 +51,7 @@ All seven share the password in `SEED_PASSWORD` (`ChangeMe123!dev` by default).
 | Role | Email | Can do |
 |---|---|---|
 | Admin | `admin@scheidt-bachmann.de` | everything |
-| Project Manager | `manager@scheidt-bachmann.de` | create, edit and submit projects; read templates, rules and users |
+| Requester (formerly Project Manager) | `manager@scheidt-bachmann.de` | create, edit and submit projects; read templates, rules and users |
 | Sales | `sales@scheidt-bachmann.de` | read projects; confirm payment |
 | Reviewer | `reviewer@scheidt-bachmann.de` | read projects; review, approve; read rules and the audit log |
 | DevOps | `devops@scheidt-bachmann.de` | read projects; read and schedule patches; files onboarding requests on the one-page form |
@@ -122,7 +122,7 @@ in the bundle.
 **Administration → Notifications** assigns each partner / country
 organisation its Account Manager (name and email; matched to projects by the
 project's partner) and shows them in the projects table as a column, filter
-and grouping. Project managers and Sales can read the list; only
+and grouping. Requesters and Sales can read the list; only
 administrators change it.
 
 Each workflow step tells the people concerned:
@@ -180,7 +180,7 @@ page shows its products, car parks, cell computers, payment provider and full
 history. **Request a change** (or a shortcut: add a product, a car park, a
 cell computer, change an IP address) opens the onboarding form pre-filled with
 the live configuration and lists what will change as it is edited. Changes
-are requested by the Project Manager, the Partner or the Customer, and every
+are requested by the Requester, the Partner or the Customer, and every
 change goes straight to DevOps, who applies it to the installation (DevOps
 applies changes but doesn't request them). The installation changes when DevOps
 completes the request, and the history records what changed and who applied it.
@@ -257,7 +257,7 @@ longer silent: they are listed on the review step, put to the person in a
 
 ## The New Onboarding process, end to end
 
-1. **Submit** — a Project Manager or Partner (step-by-step wizard) or a
+1. **Submit** — a Requester or Partner (step-by-step wizard) or a
    Customer (one-page form) fills in the request and submits it. A Project
    Manager or Partner gives the contract end date; a customer doesn't.
 2. **Sales** is notified (bell, email to the Account Manager, Teams) and finds
@@ -275,7 +275,7 @@ country template, or the built-in defaults in `packages/shared/src/locale.ts`).
 Changing it again updates what it filled in, never what the person chose.
 
 To load the process into a running hub for a demo — six requests named
-*Test ALL*, *Test Customer*, *Test Partner*, *Test Project manager*, *Test Sales
+*Test ALL*, *Test Customer*, *Test Partner*, *Test Requester*, *Test Sales
 team* and *Test Devops team*, each taken as far as that role takes it — run
 `demo-process.bat` on Windows, or `node scripts/demo-process.mjs`, while the app
 is running. Running it again replaces them.

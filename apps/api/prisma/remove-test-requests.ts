@@ -8,7 +8,9 @@
 import { prisma } from "../src/db.js";
 
 export const TEST_REQUEST_NAMES = [
-  "Test ALL", "Test Customer", "Test Partner", "Test Project manager", "Test Sales team", "Test Devops team",
+  "Test ALL", "Test Customer", "Test Partner", "Test Requester", "Test Sales team", "Test Devops team",
+  // The name before the role was renamed, so older demo data is cleared too.
+  "Test Project manager",
 ];
 
 async function main() {

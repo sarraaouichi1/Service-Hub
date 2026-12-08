@@ -320,6 +320,11 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   asked for Project Manager / Partner / Customer → DevOps. Only they hold
   `installation:change`; DevOps applies changes but doesn't ask for them. A
   product added by a change therefore carries no sales order of its own.
+- **"Project Manager" is now the "Requester" role**, same rights (rename in
+  `rbac.ts`, `UserRole`, and migration `20261208130000_requester_role` for
+  stored roles). Customer and Partner stay separate: they see only their own
+  requests. The `manager@` demo account and `Project.pm` keep their names; the
+  screens label `pm` "Requested by".
 - **`prisma/clean-demo.ts` empties the hub of requests, installations,
   drafts, notifications and the message log, and sets
   `PlatformSetting.exampleDataRemoved`**; the seed (which `run-service-hub.bat`

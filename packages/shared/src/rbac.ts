@@ -65,7 +65,10 @@ export type Permission = (typeof PERMISSIONS)[number];
 /** What each role may do. The single source for both sides of the wire. */
 export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   Admin: PERMISSIONS,
-  "Project Manager": [
+  // S&B staff who open onboarding requests (formerly "Project Manager"; the
+  // rename is migration 20261208130000_requester_role). Customers and
+  // partners stay separate roles: they see only their own requests.
+  Requester: [
     "project:read", "project:read-any", "project:delivery-check", "project:create", "project:update", "project:submit",
     "template:read", "rule:read", "account-manager:read", "installation:read", "installation:change",
   ],

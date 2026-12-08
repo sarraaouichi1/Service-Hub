@@ -10,7 +10,7 @@
  *   Test ALL               all three products, every field — Onboarded, with an installation
  *   Test Customer          submitted by the customer        — waiting for Sales
  *   Test Partner           submitted by the partner         — waiting for Sales
- *   Test Project manager   submitted by the project manager — waiting for Sales
+ *   Test Requester   submitted by the requester — waiting for Sales
  *   Test Sales team        released by Sales                — waiting for DevOps
  *   Test Devops team       set up by DevOps                 — Onboarded
  *
@@ -93,18 +93,18 @@ async function main() {
   let p = await submit(pm, "Test ALL", 1);
   p = await release(sales, p.id, "4500200001");
   p = await deploy(devops, p.id);
-  note(p, "Project manager submitted → Sales released → DevOps set up");
+  note(p, "Requester submitted → Sales released → DevOps set up");
 
   note(await submit(customer, "Test Customer", 2, { customer: true }), "Customer submitted");
   note(await submit(partner, "Test Partner", 3), "Partner submitted");
-  note(await submit(pm, "Test Project manager", 4), "Project manager submitted");
+  note(await submit(pm, "Test Requester", 4), "Requester submitted");
 
   p = await submit(customer, "Test Sales team", 5, { customer: true });
   note(await release(sales, p.id, "4500200005"), "Customer submitted → Sales entered contract date + sales order, released");
 
   p = await submit(pm, "Test Devops team", 6);
   p = await release(sales, p.id, "4500200006");
-  note(await deploy(devops, p.id), "Project manager submitted → Sales released → DevOps set up");
+  note(await deploy(devops, p.id), "Requester submitted → Sales released → DevOps set up");
 
   console.log("\nNew Onboarding process loaded:\n");
   for (const r of rows) {
@@ -117,7 +117,7 @@ async function main() {
   const show = async (label, who, pattern) => console.log(`  ${label.padEnd(16)} ${(await titles(who)).filter((t) => pattern.test(t)).join(" · ")}`);
   await show("Sales", sales, /^Delivery Check: Test /);
   await show("DevOps", devops, /^Ready for deployment: Test /);
-  await show("Project manager", pm, /^Onboarded: Test /);
+  await show("Requester", pm, /^Onboarded: Test /);
   console.log("\nSign in with any of the demo accounts (password as in run-service-hub.bat) to see each role's view.");
 }
 

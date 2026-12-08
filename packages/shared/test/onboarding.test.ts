@@ -154,7 +154,7 @@ test("DevOps can file a request; only staff who do the delivery check have it", 
   for (const p of ["project:create", "project:update", "project:submit", "project:deploy"] as const) assert.ok(devops.includes(p), p);
   assert.ok(!devops.includes("project:delivery-check"));
   assert.ok(!permissionsFor(["Customer"]).includes("project:delivery-check"));
-  assert.ok(permissionsFor(["Project Manager"]).includes("project:delivery-check"));
+  assert.ok(permissionsFor(["Requester"]).includes("project:delivery-check"));
 });
 
 test("a PSP field registered but never filled in doesn't block submission", () => {
