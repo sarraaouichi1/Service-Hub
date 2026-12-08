@@ -9,7 +9,11 @@ import { crc32 } from "@service-hub/shared";
  */
 export function makeWorkbook(
   cells: Record<string, string | number | boolean>,
-  options: { stored?: boolean; extraParts?: Record<string, Buffer>; declaredSize?: number } = {},
+  options: {
+    stored?: boolean; extraParts?: Record<string, Buffer>; declaredSize?: number;
+    /** Form-control check boxes with no linked cell, as the connect sheet has: zero-based anchor row, its offset, ticked. */
+    checkboxes?: { row: number; rowOff?: number; checked: boolean }[];
+  } = {},
 ): Buffer {
   const strings: string[] = [];
   const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -22,15 +26,26 @@ export function makeWorkbook(
     else { strings.push(value); xml = `<c r="${ref}" t="s"><v>${strings.length - 1}</v></c>`; }
     rows.set(row, [...(rows.get(row) ?? []), xml]);
   }
-  const sheetXml = `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${
+  // Excel's own shape: each control inside mc:AlternateContent, anchored with xdr: coordinates.
+  const boxes = options.checkboxes ?? [];
+  const controls = boxes.length ? `<controls>${boxes.map((b, i) =>
+    `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="x14"><control shapeId="${1052 + i}" r:id="rIdC${i}" name="Check Box ${i}"><controlPr locked="0"><anchor moveWithCells="1"><from><xdr:col>1</xdr:col><xdr:colOff>933450</xdr:colOff><xdr:row>${b.row}</xdr:row><xdr:rowOff>${b.rowOff ?? 0}</xdr:rowOff></from><to><xdr:col>2</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>${b.row + 1}</xdr:row><xdr:rowOff>0</xdr:rowOff></to></anchor></controlPr></control></mc:Choice></mc:AlternateContent>`).join("")}</controls>` : "";
+  const sheetXml = `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"><sheetData>${
     [...rows.entries()].sort((a, b) => a[0] - b[0]).map(([r, c]) => `<row r="${r}">${c.join("")}</row>`).join("")
-  }</sheetData></worksheet>`;
+  }</sheetData>${controls}</worksheet>`;
+  const controlParts: Record<string, Buffer> = boxes.length ? {
+    "xl/worksheets/_rels/sheet1.xml.rels": Buffer.from(`<?xml version="1.0"?><Relationships>${boxes.map((_, i) =>
+      `<Relationship Id="rIdC${i}" Type="http://schemas.microsoft.com/office/2006/relationships/ctrlProp" Target="../ctrlProps/ctrlProp${i + 1}.xml"/>`).join("")}</Relationships>`),
+    ...Object.fromEntries(boxes.map((b, i) => [`xl/ctrlProps/ctrlProp${i + 1}.xml`,
+      Buffer.from(`<?xml version="1.0"?><formControlPr xmlns="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main" objectType="CheckBox"${b.checked ? ' checked="Checked"' : ""} lockText="1" noThreeD="1"/>`)])),
+  } : {};
   const parts: Record<string, Buffer> = {
     "[Content_Types].xml": Buffer.from(`<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`),
     "xl/workbook.xml": Buffer.from(`<?xml version="1.0"?><workbook xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="new tenant" sheetId="1" r:id="rId1"/></sheets></workbook>`),
     "xl/_rels/workbook.xml.rels": Buffer.from(`<?xml version="1.0"?><Relationships><Relationship Id="rId1" Type="worksheet" Target="worksheets/sheet1.xml"/></Relationships>`),
     "xl/sharedStrings.xml": Buffer.from(`<?xml version="1.0"?><sst>${strings.map((s) => `<si><t xml:space="preserve">${esc(s)}</t></si>`).join("")}</sst>`),
     "xl/worksheets/sheet1.xml": Buffer.from(sheetXml),
+    ...controlParts,
     ...options.extraParts,
   };
 

@@ -8,12 +8,12 @@ import { useDrafts, useProjects } from "../../../queries";
 import { ProjectMeta } from "../components/ProjectMeta";
 import { Can } from "../../auth/Can";
 import { useAuth } from "../../auth/useAuth";
-import { projectFocusFor, type FocusTarget } from "../../../data/roleFocus";
+import { projectFocusFor, type FocusTarget, type StatusFilter } from "../../../data/roleFocus";
 import { clickable } from "../../../components/clickable";
 import { formatSavedAt } from "../context/formatSavedAt";
 import { useOnboarding } from "../context/onboardingContext";
 import { Button, Icon, PageHeader, SectionHeader, StatCard } from "../../../design-system";
-import type { Project, ProjectStatus } from "../../../types";
+import type { Project } from "../../../types";
 
 
 const greeting = () => {
@@ -33,7 +33,7 @@ export function DashboardView() {
   const focus = projectFocusFor(can);
 
   // A queue page for those who act on it; everyone else gets the filtered list.
-  const goTo = (target: FocusTarget, tone: ProjectStatus | "all") => {
+  const goTo = (target: FocusTarget, tone: StatusFilter) => {
     if (target.to === "/onboarding/review-queue" && can("payment:confirm")) return void navigate({ to: target.to });
     if (target.to === "/onboarding/approved" && can("project:deploy")) return void navigate({ to: target.to });
     const status = target.to === "/onboarding/projects" ? target.status : tone;

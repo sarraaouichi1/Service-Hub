@@ -210,7 +210,6 @@ const staffDraft = (name, n) => ({ ...withSecrets({ ...demo, opName: name, opId:
   await page.fill('input[name="pspConfig.fields.secretApiKey"]', "wl-secret");
   await page.locator('.product-panel label:has-text("iDEAL") input').check();
   await page.click('.product-tab:has-text("entervo connect")');
-  await page.fill('input[name="providerId"]', "101");
   await page.selectOption('select[name="salutation"]', "Ms");
   await page.fill('input[name="contactFirstname"]', "Eva");
   await page.fill('input[name="contactSurname"]', "de Vries");
@@ -336,14 +335,14 @@ const staffDraft = (name, n) => ({ ...withSecrets({ ...demo, opName: name, opId:
   await openDraft("Test Customer");
   check("a customer gets the one-page form", /onboarding\/request/.test(page.url()));
   check("without the Delivery Check (no contract date to enter)", (await page.locator('input[type="date"]').count()) === 0);
+  // The simple form shows only what the selected products' sheets require;
+  // the web pay sheet stars neither language nor currency, so changing the
+  // country fills them in without showing them (checked on the stored request below).
+  check("language and currency aren't asked of the customer here", (await page.locator('select[name="lang"], select[name="currency"]').count()) === 0);
   await countrySelect().selectOption("DE");
   await page.waitForTimeout(150);
-  // The simple form shows only what the selected products require; currency
-  // isn't, for this product, so it is filled in without being shown.
-  check("on this form too, changing the country changes the language", (await lang()) === "de-DE", await lang());
   await countrySelect().selectOption("GB");
   await page.waitForTimeout(150);
-  check("and back again", (await lang()) === "en-GB");
   await page.click(".onepage-submit input[type=checkbox]");
   await page.click('button:has-text("Submit request")');
   await passDuplicateCheck();
@@ -351,7 +350,7 @@ const staffDraft = (name, n) => ({ ...withSecrets({ ...demo, opName: name, opId:
   check("the customer submits", await page.isVisible("text=Request submitted"));
   const cust = await projectNamed("Test Customer");
   const custCfg = (await api("GET", `/projects/${cust.id}/configuration`)).body.configuration;
-  check("the hidden currency followed the country too", custCfg.country === "GB" && custCfg.lang === "en-GB" && custCfg.currency === "GBP", `${custCfg.country} ${custCfg.lang} ${custCfg.currency}`);
+  check("the hidden language and currency followed the country there and back", custCfg.country === "GB" && custCfg.lang === "en-GB" && custCfg.currency === "GBP", `${custCfg.country} ${custCfg.lang} ${custCfg.currency}`);
   check("Test Customer stops with Sales (Awaiting Sales Confirmation)", cust?.status === "sales-approval", cust?.status);
   await openRequest(cust.id);
   check("the customer sees where it is", (await page.textContent(".request-stepper")).length > 0);

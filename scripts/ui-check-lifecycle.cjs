@@ -85,21 +85,36 @@ const draft = (name) => ({
   await shot("70-request-customer");
   await logout();
 
-  // ── Sales opens it from All Projects and sends it back ──────────────────
+  // ── Sales opens it from All Projects: approve or reject, no sending back ──
   await login("sales@scheidt-bachmann.de");
   await page.goto(`${BASE}/onboarding/projects?q=${encodeURIComponent(A)}`);
   await page.click(`.pt-row:has-text("${A}")`);
   await page.waitForURL(new RegExp(`/onboarding/projects/${a.id}$`));
   check("a row in All Projects opens the request's page", true);
   await page.waitForSelector(".next-step .confirm-delivery");
-  check("Sales' next step: sales order, confirm, send back, reject",
-    (await page.isVisible(".next-step .son-field")) && (await page.isVisible('.next-step button:has-text("Send back for changes")')) && (await page.isVisible('.next-step button:has-text("Reject")')));
+  check("Sales' next step: sales order, confirm or reject",
+    (await page.isVisible(".next-step .son-field")) && (await page.isVisible('.next-step button:has-text("Reject")')));
+  check("Sales doesn't send requests back — it corrects and approves, or rejects", !(await page.isVisible('.next-step button:has-text("Send back for changes")')));
   check("Sales can't withdraw someone else's request", !(await page.isVisible(".request-withdraw")));
   await shot("71-request-sales");
+  await page.fill(".next-step .son-field input", `45009${String(stamp).padStart(5, "0")}`);
+  await page.click('.next-step button:has-text("Confirm delivery")');
+  await page.waitForFunction(() => document.querySelector(".request-title-row .badge")?.textContent === "Ready for deployment");
+  check("Sales confirms delivery from the request's page", true);
+  await logout();
+
+  // ── DevOps sends it back ──────────────────────────────────────────────────
+  await login("devops@scheidt-bachmann.de");
+  await page.goto(`${BASE}/onboarding/approved`);
+  await page.click(`.project-card:has-text("${A}") button:has-text("Open request")`);
+  await page.waitForURL(new RegExp(`/onboarding/projects/${a.id}$`));
+  await page.waitForSelector('.next-step button:has-text("Complete deployment")');
+  check("DevOps' next step: complete deployment, or send back", await page.isVisible('.next-step button:has-text("Send back for changes")'));
+  check("but not reject — that's Sales'", !(await page.isVisible('.next-step button:has-text("Reject")')));
   await page.click('.next-step button:has-text("Send back for changes")');
   await page.waitForSelector("dialog.action-dialog[open]");
   check("the dialog says who it goes back to", (await page.locator("#action-title").innerText()).startsWith("Send back to"));
-  await page.click('dialog.action-dialog button:has-text("Send back")');
+  await page.click('dialog.action-dialog .modal-actions button:has-text("Send back")');
   check("sending back without saying why is stopped", await page.isVisible('dialog.action-dialog .error-msg[role="alert"]'));
   await page.fill("#action-message", "CC-South: 195.171.142.2 is the temporary IP. Please enter the final one.");
   await page.click('.section-chip:has-text("Cell computers")');
@@ -109,8 +124,8 @@ const draft = (name) => ({
   await page.waitForSelector("dialog.action-dialog", { state: "detached" });
   await page.waitForFunction(() => document.querySelector(".request-title-row .badge")?.textContent === "Changes requested");
   check("the request shows Changes requested", (await badge()) === "Changes requested");
-  check("with Sales' note on the page", (await page.locator(".request-banner.changes").innerText()).includes("temporary IP"));
-  check("and the stepper marks the detour at the Delivery Check", (await page.locator(".request-stepper li.off").innerText()).includes("Changes requested"));
+  check("with DevOps' note on the page", (await page.locator(".request-banner.changes").innerText()).includes("temporary IP"));
+  check("and the stepper marks the detour at Ready for deployment", (await page.locator(".request-stepper li.off").innerText()).includes("Ready for deployment"));
   await logout();
 
   // ── The customer sees it, corrects it and resubmits ─────────────────────
@@ -129,7 +144,7 @@ const draft = (name) => ({
   await page.waitForURL(new RegExp(`/onboarding/projects/${a.id}/resubmit$`));
   await page.waitForSelector('input[name="cellComputers.1.ip"]');
   check("the form opens with the request as submitted", (await page.inputValue('input[name="opName"]')) === A);
-  check("Sales' note is at the top", (await page.locator(".resubmit-form .request-banner").innerText()).includes("temporary IP"));
+  check("DevOps' note is at the top", (await page.locator(".resubmit-form .request-banner").innerText()).includes("temporary IP"));
   check("only the marked part is highlighted", (await page.locator(".onepage-section.flagged").count()) === 1 &&
     (await page.locator(".onepage-section.flagged h3").innerText()) === "Cell Computers");
   await page.fill('input[name="cellComputers.1.ip"]', "195.171.142.31");
@@ -140,41 +155,9 @@ const draft = (name) => ({
   await shot("73-resubmit-form");
   await page.click('.onepage-bar button:has-text("Resubmit")');
   await page.waitForURL(new RegExp(`/onboarding/projects/${a.id}$`));
-  await page.waitForFunction(() => document.querySelector(".request-title-row .badge")?.textContent === "Delivery Check");
-  check("resubmitted, it is back in the Delivery Check", (await badge()) === "Delivery Check");
+  await page.waitForFunction(() => document.querySelector(".request-title-row .badge")?.textContent === "Ready for deployment");
+  check("the fix goes back to DevOps, not through Sales again", (await badge()) === "Ready for deployment");
   check("the history tells the story", (await page.locator(".activity-item").allInnerTexts()).join(" | ").includes("made the changes and resubmitted it"));
-  await logout();
-
-  // ── Sales releases it; DevOps sends it back; the fix returns to DevOps ──
-  await login("sales@scheidt-bachmann.de");
-  await open(a.id);
-  await page.fill(".next-step .son-field input", `45009${String(stamp).padStart(5, "0")}`);
-  await page.click('.next-step button:has-text("Confirm delivery")');
-  await page.waitForFunction(() => document.querySelector(".request-title-row .badge")?.textContent === "Ready for deployment");
-  check("Sales confirms delivery from the request's page", true);
-  await logout();
-
-  await login("devops@scheidt-bachmann.de");
-  await page.goto(`${BASE}/onboarding/approved`);
-  await page.click(`.project-card:has-text("${A}") button:has-text("Open request")`);
-  await page.waitForURL(new RegExp(`/onboarding/projects/${a.id}$`));
-  await page.waitForSelector('.next-step button:has-text("Complete deployment")');
-  check("DevOps' next step: complete deployment, or send back", await page.isVisible('.next-step button:has-text("Send back for changes")'));
-  check("but not reject — that's Sales'", !(await page.isVisible('.next-step button:has-text("Reject")')));
-  await page.click('.next-step button:has-text("Send back for changes")');
-  await page.fill("#action-message", "Port 8443 is closed on site; please confirm the port.");
-  await page.click('dialog.action-dialog .modal-actions button:has-text("Send back")');
-  await page.waitForFunction(() => document.querySelector(".request-title-row .badge")?.textContent === "Changes requested");
-  check("DevOps sends it back", (await page.locator(".request-stepper li.off").innerText()).includes("Ready for deployment"));
-  await logout();
-
-  await login("customer@scheidt-bachmann.de");
-  await page.goto(`${BASE}/onboarding/projects/${a.id}/resubmit`);
-  await page.waitForSelector(".onepage-bar");
-  await page.click('.onepage-bar button:has-text("Resubmit")');
-  await page.waitForURL(new RegExp(`/onboarding/projects/${a.id}$`));
-  await page.waitForFunction(() => document.querySelector(".request-title-row .badge")?.textContent === "Ready for deployment");
-  check("the fix goes back to DevOps, not through Sales again", true);
 
   // ── Withdrawing ──────────────────────────────────────────────────────────
   await page.click(".request-withdraw");
@@ -210,9 +193,9 @@ const draft = (name) => ({
   await open(c.id);
   // Meanwhile, in another tab, the sales order number is entered.
   await page.request.patch(`${BASE}/api/projects/${c.id}`, { data: { salesOrderNumber: STALE_SON } });
-  await page.click('.next-step button:has-text("Send back for changes")');
+  await page.click('.next-step button:has-text("Reject")');
   await page.fill("#action-message", "Please check the facilities.");
-  await page.click('dialog.action-dialog .modal-actions button:has-text("Send back")');
+  await page.click('dialog.action-dialog .modal-actions button:has-text("Reject request")');
   await page.waitForSelector('dialog.action-dialog .error-msg:has-text("Someone else changed this request")');
   check("a stale page is refused instead of overwriting the other change", true);
   await page.click('dialog.action-dialog button:has-text("Reload")');

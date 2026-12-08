@@ -14,18 +14,11 @@ const route = getRouteApi("/onboarding/installations/$id");
 const date = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "—");
 const OPEN: readonly string[] = OPEN_STATUSES;
 
-/** Shortcuts into the change form, each opening at the section it is about. */
-const QUICK_CHANGES = [
-  { focus: "products", icon: "package", label: "Add a product" },
-  { focus: "facilities", icon: "mapPin", label: "Add a car park" },
-  { focus: "cells", icon: "cpu", label: "Add a cell computer" },
-  { focus: "cells", icon: "globe", label: "Change an IP address" },
-] as const;
-
 /**
  * One installation as it is live now: what was bought, the car parks and cell
  * computers, the payment provider, and every request and change since it was
- * onboarded. Changing it goes through a change request.
+ * onboarded. An overview: changing it goes through one "Request a change"
+ * button, not shortcuts per kind of change.
  */
 export function InstallationDetailView() {
   const { id } = route.useParams();
@@ -76,16 +69,6 @@ function Detail({ inst }: { inst: InstallationDetail }) {
             <ul>{open.changeSummary.map((line) => <li key={line}>{line}</li>)}</ul>
             The installation below changes when DevOps applies it.
           </div>
-        </div>
-      )}
-
-      {canChange && !open && (
-        <div className="quick-changes" aria-label="Quick changes">
-          {QUICK_CHANGES.map((q) => (
-            <Link key={q.label} to="/onboarding/installations/$id/change" params={{ id: String(inst.id) }} search={{ focus: q.focus }} className="quick-change">
-              <Icon name={q.icon} size={15} /> {q.label}
-            </Link>
-          ))}
         </div>
       )}
 

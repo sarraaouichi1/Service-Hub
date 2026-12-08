@@ -15,19 +15,26 @@ import type { FormTextKey, ProductId } from "./domain.js";
  * they are rules in `schemas/rules.ts`, which an administrator can switch.
  *
  * Fields the sheets mark "provided by PS ITOPS" or "will be set by ITOPS"
- * (web pay Location ID, validation App ID, connect facility API key/username/
- * password) are deliberately absent: S&B fills them in, not the customer.
+ * (web pay Location ID, validation App ID, connect provider ID and facility
+ * API key/username/password) are deliberately absent: S&B fills them in, not the customer.
  */
 export interface RequiredField {
   key: FormTextKey;
   message: string;
 }
 
+/**
+ * Products without an S&B sheet keep the hub's own requirements (the language
+ * tag, among others), since there is no sheet to say otherwise.
+ */
+export const hasOnboardingSheet = (product: ProductId) => PRODUCT_REQUIRED_FIELDS[product] !== undefined;
+
 export const PRODUCT_REQUIRED_FIELDS: Partial<Record<ProductId, readonly RequiredField[]>> = {
   "smart-validation": [
     { key: "tenantShortname", message: "Tenant shortname is required" },             // A4
     { key: "tenantDescription", message: "Tenant description is required" },         // A5
     { key: "currency", message: "Currency is required for smart validation" },        // A7
+    { key: "lang", message: "Language tag is required for smart validation" },        // A8
     { key: "opId", message: "Operator ID is required for smart validation" },         // A9
     { key: "subtechEmail", message: "SUBtech e-mail is required" },                   // A10
   ],
@@ -48,7 +55,7 @@ export const PRODUCT_REQUIRED_FIELDS: Partial<Record<ProductId, readonly Require
   "entervo-connect": [
     { key: "city", message: "City is required for entervo connect" },                 // A6
     { key: "currency", message: "Currency is required for entervo connect" },         // A7
-    { key: "providerId", message: "Provider ID is required" },                        // A8
+    // A8 Provider ID is "provided by PS ITOPS": S&B assigns it, not the customer.
     { key: "opId", message: "Operator ID is required for entervo connect" },          // A9
     { key: "salutation", message: "Contact person's salutation is required" },        // A12
     { key: "contactFirstname", message: "Contact person's first name is required" },  // A14

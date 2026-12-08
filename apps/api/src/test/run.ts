@@ -960,6 +960,30 @@ async function main() {
     check("it is listed in My drafts", ((await call("/api/drafts", { cookie: cust })).body as { drafts: { id: number; origin: string }[] }).drafts.some(d => d.id === created.id && d.origin.includes("webpay")), true);
     await prisma.draft.delete({ where: { id: created.id } });
 
+    // entervo connect: the service ticks are check boxes with no linked cell,
+    // anchored roughly (the template's fourth box starts on the third's row).
+    const CONNECT = {
+      A1: "entervo connect\nONBOARDING SHEET (Version 3.0)", A4: "Partner Name *", A9: "Operator ID *", A12: "Salutation *", A28: "cell ID *", A39: "facility ID *",
+      C4: "Partner GmbH", C5: "Germany", C6: "Berlin", C7: "EUR", C8: 101, C9: "55555", B12: "Herr", B14: "Max", B15: "Muster", B18: "max@example.com", B19: "+49 30 123456",
+      B22: "admin1", B23: "admin@example.com", B24: "Anna Admin", C28: 7020, C29: 9001, C30: "do-not-import", D33: "Provider A", D36: "Provider D",
+      A40: 3001, B40: "Garage One", C40: "Multi Storey", A41: 3002, B41: "Garage Two",
+    };
+    const ticks = [{ row: 32, checked: true }, { row: 34, checked: false }, { row: 34, rowOff: 3143, checked: false }, { row: 34, rowOff: 190000, checked: true }];
+    const conn = await imp(cust, { files: [file("connect.xlsm", CONNECT, { checkboxes: ticks })], create: true });
+    const connDraft = (conn.body as unknown as Preview).created!;
+    const cd = (await prisma.draft.findUniqueOrThrow({ where: { id: connDraft.id } })).data as Record<string, unknown> & { facilities: { carparkType: string }[]; cellComputers: { uiUserId: string }[] };
+    check("connect: the ticked YES/NO boxes switch their services on, in order",
+      [cd.onlineAuth, cd.customerMedia, cd.counting, cd.deviceControl], [true, false, false, true]);
+    check("connect: each service keeps its provider", [cd.onlineAuthProvider, cd.deviceControlProvider], ["Provider A", "Provider D"]);
+    check("connect: contact, administrator, cell participant and car park types are read",
+      [cd.salutation, cd.contactFirstname, cd.adminName, cd.cellComputers[0]!.uiUserId, cd.facilities.map(f => f.carparkType)],
+      ["Mr", "Max", "Anna Admin", "9001", ["MSCP", "PA"]]);
+    check("connect: the provider ID is PS ITOPS's, so it isn't taken", [cd.providerId, JSON.stringify(cd).includes("do-not-import")], [undefined, false]);
+    await prisma.draft.delete({ where: { id: connDraft.id } });
+    const oddBoxes = await imp(cust, { files: [file("connect.xlsm", CONNECT, { checkboxes: ticks.slice(0, 3) })] });
+    check("connect: boxes that don't match the four services aren't guessed at",
+      /couldn't be matched/.test(JSON.stringify(oddBoxes.body)), true);
+
     // What isn't an onboarding sheet is said to be so, file by file.
     const junk3 = await imp(cust, { files: [
       { name: "notes.xlsx", data: Buffer.from("just text").toString("base64") },
@@ -1131,21 +1155,29 @@ async function main() {
     check("someone who can't see the request can't read its history", (await call(`/api/projects/${a.id}/events`, { cookie: partnerL })).status, 404);
     check("nor the request itself", (await call(`/api/projects/${a.id}`, { cookie: partnerL })).status, 404);
 
-    // Sales sends it back.
+    // Sales doesn't send back: it corrects and approves, or rejects.
     check("the submitter can't send their own request back", (await post(`/api/projects/${a.id}/actions/send-back`, cust, { message: "x" })).status, 403);
-    check("sending back needs a reason", (await post(`/api/projects/${a.id}/actions/send-back`, salesL, { sections: ["cells"] })).status, 422);
-    check("an unknown section is refused", (await post(`/api/projects/${a.id}/actions/send-back`, salesL, { message: "x", sections: ["kitchen"] })).status, 422);
-    const back = await post(`/api/projects/${a.id}/actions/send-back`, salesL, { message: "CC-South IP is temporary", sections: ["cells"], version: a.version });
+    check("nor can Sales: it approves or rejects", (await post(`/api/projects/${a.id}/actions/send-back`, salesL, { message: "x", version: a.version })).status, 403);
+    const confirmed = await call(`/api/projects/${a.id}`, { method: "PATCH", cookie: salesL, body: JSON.stringify({ status: "approved", salesOrderNumber: "4500999001", version: a.version }) });
+    const confirmedP = confirmed.body?.project as P;
+    check("Sales confirms it", confirmed.status, 200);
+    check("every write bumps the version", confirmedP?.version, a.version + 1);
+    check("Sales can no longer reject it once released", (await post(`/api/projects/${a.id}/actions/reject`, salesL, { message: "no" })).status, 403);
+    check("DevOps can't reject either", (await post(`/api/projects/${a.id}/actions/reject`, devopsL, { message: "no" })).status, 403);
+
+    // DevOps sends it back.
+    check("sending back needs a reason", (await post(`/api/projects/${a.id}/actions/send-back`, devopsL, { sections: ["cells"] })).status, 422);
+    check("an unknown section is refused", (await post(`/api/projects/${a.id}/actions/send-back`, devopsL, { message: "x", sections: ["kitchen"] })).status, 422);
+    const back = await post(`/api/projects/${a.id}/actions/send-back`, devopsL, { message: "CC-South IP is temporary", sections: ["cells"], version: confirmedP.version });
     const backP = back.body?.project as P;
-    check("Sales sends it back for changes", [back.status, backP?.status, backP?.sentBackFrom], [200, "changes-requested", "sales-approval"]);
-    check("every write bumps the version", backP?.version, a.version + 1);
-    check("Sales can't send it back twice", (await post(`/api/projects/${a.id}/actions/send-back`, salesL, { message: "again" })).status, 403);
+    check("DevOps sends it back for changes", [back.status, backP?.status, backP?.sentBackFrom], [200, "changes-requested", "approved"]);
+    check("DevOps can't send it back twice", (await post(`/api/projects/${a.id}/actions/send-back`, devopsL, { message: "again" })).status, 403);
     const sentBack = (await events(a.id)).at(-1)!;
     check("the history keeps the reason and the marked part", [sentBack.kind, sentBack.message, sentBack.sections], ["sent-back", "CC-South IP is temporary", ["cells"]]);
     await settle();
     const custNotes = (await call("/api/notifications", { cookie: cust })).body?.notifications as { title: string; desc: string; link: string }[];
     const note = custNotes.find(n => n.title === `Changes requested: ${DEMO_ONBOARDING_DRAFT.opName}` && n.link === `/onboarding/projects/${a.id}`);
-    check("the submitter is told, with Sales' words and a link to the request", Boolean(note?.desc.includes("CC-South IP is temporary")), true);
+    check("the submitter is told, with DevOps' words and a link to the request", Boolean(note?.desc.includes("CC-South IP is temporary")), true);
 
     // A conversation on it.
     check("an empty comment is refused", (await post(`/api/projects/${a.id}/comments`, cust, { message: "  " })).status, 422);
@@ -1153,10 +1185,10 @@ async function main() {
     check("the submitter comments", [comment.status, (comment.body?.event as { mine: boolean })?.mine], [201, true]);
     check("someone who can't see the request can't comment on it", (await post(`/api/projects/${a.id}/comments`, partnerL, { message: "hi" })).status, 404);
     await settle();
-    const salesNotes = (await call("/api/notifications", { cookie: salesL })).body?.notifications as { title: string }[];
-    check("whoever holds the step hears about the submitter's comment", salesNotes.some(n => n.title === `New comment: ${DEMO_ONBOARDING_DRAFT.opName}`), true);
+    const devopsNotes = (await call("/api/notifications", { cookie: devopsL })).body?.notifications as { title: string }[];
+    check("whoever holds the step hears about the submitter's comment", devopsNotes.some(n => n.title === `New comment: ${DEMO_ONBOARDING_DRAFT.opName}`), true);
 
-    // The submitter fixes it and resubmits.
+    // The submitter fixes it and resubmits; the fix returns to DevOps.
     const cfgA = (await call(`/api/projects/${a.id}/configuration`, { cookie: cust })).body as { configuration: typeof DEMO_ONBOARDING_DRAFT };
     const fixed = structuredClone(cfgA.configuration);
     fixed.cellComputers[1]!.ip = "83.161.20.31";
@@ -1168,21 +1200,12 @@ async function main() {
     check("a resubmission is checked like a submission", [badRes.status, Boolean(badRes.body?.fieldErrors)], [422, true]);
     const resub = await post(`/api/projects/${a.id}/resubmit`, cust, { configuration: fixed, message: "Fixed", version: backP.version });
     const resubP = resub.body?.project as P;
-    check("the corrected request goes back to Sales", [resub.status, resubP?.status, resubP?.sentBackFrom], [200, "sales-approval", ""]);
+    check("the corrected request goes back to DevOps, not to Sales", [resub.status, resubP?.status, resubP?.sentBackFrom], [200, "approved", ""]);
     const storedA = (await prisma.project.findUniqueOrThrow({ where: { id: a.id } })).data as typeof DEMO_ONBOARDING_DRAFT;
     check("with the correction stored", storedA.cellComputers[1]!.ip, "83.161.20.31");
     check("and the passwords on file kept, though the browser never had them", storedA.cellComputers.map(c => c.uiPassword), ["pw123", "pw123"]);
-
-    // On to DevOps, who sends it back too; the fix returns to DevOps.
-    check("Sales confirms it", (await call(`/api/projects/${a.id}`, { method: "PATCH", cookie: salesL, body: JSON.stringify({ status: "approved", salesOrderNumber: "4500999001", version: resubP.version }) })).status, 200);
-    check("Sales can no longer reject it once released", (await post(`/api/projects/${a.id}/actions/reject`, salesL, { message: "no" })).status, 403);
-    check("DevOps can't reject either", (await post(`/api/projects/${a.id}/actions/reject`, devopsL, { message: "no" })).status, 403);
-    const devBack = await post(`/api/projects/${a.id}/actions/send-back`, devopsL, { message: "Port 8443 is blocked on site", sections: ["cells"] });
-    check("DevOps sends it back", [devBack.status, (devBack.body?.project as P)?.sentBackFrom], [200, "approved"]);
-    const resub2 = await post(`/api/projects/${a.id}/resubmit`, cust, { configuration: fixed });
-    check("and the fix returns to DevOps, not to Sales", (resub2.body?.project as P)?.status, "approved");
     check("the history reads in order", (await events(a.id, salesL)).map(e => e.kind),
-      ["submitted", "sent-back", "comment", "resubmitted", "confirmed", "sent-back", "resubmitted"]);
+      ["submitted", "confirmed", "sent-back", "comment", "resubmitted"]);
     check("statuses outside the workflow can't be set by a PATCH", (await call(`/api/projects/${a.id}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ status: "withdrawn" }) })).status, 422);
 
     // Reject, reopen, withdraw.

@@ -52,7 +52,7 @@ All seven share the password in `SEED_PASSWORD` (`ChangeMe123!dev` by default).
 |---|---|---|
 | Admin | `admin@scheidt-bachmann.de` | everything |
 | Requester (formerly Project Manager) | `requester@scheidt-bachmann.de` | create, edit and submit projects; read templates, rules and users |
-| Sales | `sales@scheidt-bachmann.de` | confirms delivery; sees what waits for them, what they sent back and what was rejected |
+| Sales | `sales@scheidt-bachmann.de` | confirms delivery (correcting the sales order number or contract date itself) or rejects; sees what waits for them, what they approved and what was rejected |
 | Reviewer | `reviewer@scheidt-bachmann.de` | read projects; review, approve; read rules and the audit log |
 | DevOps | `devops@scheidt-bachmann.de` | sets up released onboardings and applies change requests; read and schedule patches; files no requests |
 | Partner | `partner@scheidt-bachmann.de` | create, edit and submit projects; see the configurations they submitted |
@@ -88,7 +88,8 @@ table above summarises it.
 
 Lists show what a person works on (`apps/web/src/data/roleFocus.ts`, decided by
 permission): whoever may create requests sees the whole pipeline; Sales sees
-what waits for its Delivery Check, what it sent back and what was rejected;
+what waits for its Delivery Check, what it approved (*Approved*: with DevOps or
+live) and what was rejected;
 DevOps sees new onboardings and change requests to set up, and what is live —
 no Delivery Check. The dashboard cards, the recent list, All projects and its
 sidebar count follow it. It is a view, not a permission: a request sent to
@@ -207,7 +208,7 @@ Besides moving forward, a request can be:
 
 | Step | Who | Leaves it |
 |---|---|---|
-| **Sent back for changes** — with a note, optionally marking the parts to fix | whoever holds the step: Sales at the Delivery Check, DevOps when Ready for deployment | *Changes requested* |
+| **Sent back for changes** — with a note, optionally marking the parts to fix | DevOps when Ready for deployment (Sales corrects and approves, or rejects, instead) | *Changes requested* |
 | **Resubmitted** after the changes | the submitter | back at the step that sent it back |
 | **Rejected** — with a reason | Sales (Delivery Check or Changes requested) | *Rejected* |
 | **Reopened** | Sales | where it started |

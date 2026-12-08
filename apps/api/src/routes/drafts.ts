@@ -111,7 +111,8 @@ export async function draftRoutes(app: FastifyInstance) {
       const bytes = Buffer.from(file.data, "base64");
       if (bytes.length > MAX_FILE_BYTES) { sheets.push({ file: file.name, error: "Larger than 5 MB — that isn't an onboarding sheet." }); continue; }
       try {
-        const result = readOnboardingSheet(readWorkbook(bytes).cells);
+        const workbook = readWorkbook(bytes);
+        const result = readOnboardingSheet(workbook.cells, { checkboxes: workbook.checkboxes });
         if ("error" in result) { sheets.push({ file: file.name, error: result.error }); continue; }
         if (read.some((r) => r.template === result.template)) {
           sheets.push({ file: file.name, error: `A second ${result.title} sheet: import one sheet per product.` });

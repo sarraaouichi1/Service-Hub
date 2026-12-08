@@ -1,5 +1,6 @@
 // Route definitions. Kept separate from the router instance so the tree can
 // be imported (by tests, or a render harness) without creating browser history.
+import type { StatusFilter } from "./data/roleFocus";
 import {
   createRootRoute,
   createRoute,
@@ -139,9 +140,9 @@ const projectsRoute = createRoute({
   component: ProjectsView,
   staticData: { title: "All Projects" } satisfies RouteStaticData,
   validateSearch: (search: Record<string, unknown>) => {
-    const status = search.status as ProjectStatus | "all" | undefined;
+    const status = search.status as StatusFilter | undefined;
     return {
-      status: status && PROJECT_STATUSES.includes(status) ? status : ("all" as const),
+      status: status && (PROJECT_STATUSES.includes(status as ProjectStatus) || status === "released") ? status : ("all" as StatusFilter),
       q: typeof search.q === "string" && search.q !== "" ? search.q : undefined,
     };
   },

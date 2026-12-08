@@ -38,7 +38,8 @@ export type LocaleDefaults = Record<LocaleField, string>;
 export function pspIdFor(value: string | undefined): string {
   const v = (value ?? "").trim().toLowerCase();
   if (!v) return "";
-  const match = PSP_DEFINITIONS.find((p) => p.id === v || p.name.toLowerCase() === v || p.name.toLowerCase().startsWith(`${v} `) || p.name.toLowerCase().startsWith(`${v}/`));
+  // "Fiserv / Telecash" answers to either name: the web pay sheet heads its block "Telecash".
+  const match = PSP_DEFINITIONS.find((p) => p.id === v || p.name.toLowerCase() === v || p.name.toLowerCase().split("/").some((n) => n.trim() === v));
   return match?.id ?? "";
 }
 

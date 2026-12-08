@@ -13,7 +13,7 @@ import { AsyncSection } from "../../../components/AsyncSection";
 import { useDrafts, useProductLookup, useProjects, usePsps } from "../../../queries";
 import { Can } from "../../auth/Can";
 import { useAuth } from "../../auth/useAuth";
-import { projectFocusFor } from "../../../data/roleFocus";
+import { matchesStatus, projectFocusFor, type StatusFilter } from "../../../data/roleFocus";
 import { clickable } from "../../../components/clickable";
 import { formatSavedAt } from "../context/formatSavedAt";
 import { useOnboarding } from "../context/onboardingContext";
@@ -23,7 +23,7 @@ import { useProjectsTableView } from "../projects/useProjectsTableView";
 import type { Project, ProjectStatus } from "../../../types";
 
 /** Status chips. `value` is the `status` search param written to the URL, so dashboard links can land on one. */
-const PROJECT_FILTERS: { value: ProjectStatus | "all"; label: string }[] = [
+const PROJECT_FILTERS: { value: StatusFilter; label: string }[] = [
   { value: "all", label: "All" },
   { value: "draft", label: "Draft" },
   { value: "progress", label: "In Progress" },
@@ -94,7 +94,7 @@ export function ProjectsView() {
   const needle = (q ?? "").trim().toLowerCase();
   const groups = useMemo(() => applyProjectsView(
     all.filter(p =>
-      (status === "all" || p.status === status) &&
+      matchesStatus(p, status) &&
       (needle === "" || [p.name, p.partner, p.pm, p.salesOrderNumber ?? ""].some(v => v.toLowerCase().includes(needle)))),
     view, labels,
   ), [all, status, needle, view, labels]);
@@ -114,6 +114,7 @@ export function ProjectsView() {
   }));
 
   const showDraftRow = drafts.length > 0 && can("project:create") && (status === "all" || status === "draft");
+  const filters = [...PROJECT_FILTERS.slice(0, 1), ...(focus.extraFilters ?? []), ...PROJECT_FILTERS.slice(1)];
 
   const cell = (p: Project, id: ProjectColumnId) => {
     switch (id) {
@@ -177,7 +178,7 @@ export function ProjectsView() {
     {/* Status chips and search */}
     <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
       {/* Only chips that can match something here: a status nobody in this list has is a dead end. */}
-      {PROJECT_FILTERS.filter(f => f.value === "all" || status === f.value || all.some(p => p.status === f.value)).map(f => (
+      {filters.filter(f => f.value === "all" || status === f.value || all.some(p => matchesStatus(p, f.value))).map(f => (
         <button key={f.value} type="button"
           onClick={() => navigate({ to: "/onboarding/projects", search: { status: f.value, q } })}
           style={{ padding: "5px 14px", borderRadius: 20, border: "1px solid", borderColor: status === f.value ? "var(--navy)" : "var(--gray-200)", fontSize: 12, fontWeight: 600, cursor: "pointer", background: status === f.value ? "var(--navy)" : "var(--color-surface)", color: status === f.value ? "var(--color-surface)" : "var(--gray-600)" }}>

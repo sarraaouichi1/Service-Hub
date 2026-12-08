@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { FormErrors, FormTextKey, OnboardingForm } from "../domain.js";
 import { needsPaymentProvider, parseProducts } from "../products.js";
-import { CELL_REQUIREMENTS, PRODUCT_REQUIRED_FIELDS } from "../productSheets.js";
+import { CELL_REQUIREMENTS, PRODUCT_REQUIRED_FIELDS, hasOnboardingSheet } from "../productSheets.js";
 import { pspDefinition } from "../psp.js";
 import { blockingRulesFor, enforcedRules, type RuleOverrides } from "./rules.js";
 
@@ -212,7 +212,9 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
     zipCode: text("zipCode"),
     // Locale is the operator's, shared by every cell computer it runs.
     country: text("country", "Country is required"),
-    lang: text("lang", "Language tag is required"),
+    // Required by the smart validation sheet and by products without a sheet —
+    // see `crossStepChecks`. The connect sheet has no language at all.
+    lang: text("lang"),
     currency: text("currency"),
     decimals: text("decimals"),
     vat: text("vat"),
@@ -356,6 +358,10 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
         reported.add(key);
         ctx.addIssue({ code: "custom", path: [key], message });
       }
+    }
+
+    if (products.some((p) => !hasOnboardingSheet(p)) && !reported.has("lang") && !filled(draft.lang)) {
+      ctx.addIssue({ code: "custom", path: ["lang"], message: "Language tag is required" });
     }
 
     if (needsPaymentProvider(products)) {

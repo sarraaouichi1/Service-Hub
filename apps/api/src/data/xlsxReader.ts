@@ -6,8 +6,9 @@ import { inflateRawSync } from "node:zlib";
  * needs values and nothing else, so a dependency that also evaluates formulas
  * or styles would be all risk and no use.
  *
- * Only four parts of the zip are opened — the workbook, its relationships, the
- * shared strings and the first sheet. Macros (vbaProject.bin) are never read,
+ * Only the parts that hold values are opened — the workbook, its
+ * relationships, the shared strings, the first sheet, and that sheet's
+ * check-box properties. Macros (vbaProject.bin) are never read,
  * let alone run. Every part is size-capped before and after decompression, so
  * a small file that inflates to gigabytes (a zip bomb) is refused.
  *
@@ -76,6 +77,37 @@ export interface Workbook {
   /** The first sheet's name, as Excel shows it. */
   sheet: string;
   cells: Map<string, string>;
+  /**
+   * The sheet's check boxes (form controls), top to bottom. The connect
+   * sheet's YES/NO boxes have no linked cell, so their ticks are only here.
+   */
+  checkboxes: { row: number; checked: boolean }[];
+}
+
+/**
+ * Form-control check boxes: each <control> in the sheet points, through the
+ * sheet's relationships, at a ctrlProp part whose `checked` says whether it is
+ * ticked. Their anchors are only approximate (Excel lets them drift), so they
+ * are returned in on-screen order with the row they start on.
+ */
+function checkboxes(sheet: string, sheetPath: string, part: (name: string) => string | null): Workbook["checkboxes"] {
+  const relsPath = sheetPath.replace(/([^/]+)$/, "_rels/$1.rels");
+  const rels = part(relsPath) ?? "";
+  const found: { top: number; row: number; checked: boolean }[] = [];
+  for (const m of sheet.matchAll(/<control\b([^>]*)>([\s\S]*?)<\/control>/g)) {
+    const id = /\br:id="([^"]+)"/.exec(m[1]!)?.[1];
+    const from = /<from>([\s\S]*?)<\/from>/.exec(m[2]!)?.[1] ?? "";
+    const row = Number(/<xdr:row>(\d+)<\/xdr:row>/.exec(from)?.[1] ?? NaN);
+    const rowOff = Number(/<xdr:rowOff>(\d+)<\/xdr:rowOff>/.exec(from)?.[1] ?? 0);
+    const target = id && (new RegExp(`<Relationship\\b[^>]*\\bId="${id}"[^>]*\\bTarget="([^"]+)"`).exec(rels)?.[1]
+      ?? new RegExp(`<Relationship\\b[^>]*\\bTarget="([^"]+)"[^>]*\\bId="${id}"`).exec(rels)?.[1]);
+    if (!target || !Number.isFinite(row)) continue;
+    const propPath = target.startsWith("/") ? target.slice(1) : `xl/${target.replace(/^\.\.\//, "")}`;
+    const prop = part(propPath) ?? "";
+    if (!/objectType="CheckBox"/i.test(prop)) continue;
+    found.push({ top: row * 1e8 + rowOff, row: row + 1, checked: /\bchecked="Checked"/i.test(prop) });
+  }
+  return found.sort((a, b) => a.top - b.top).map(({ row, checked }) => ({ row, checked }));
 }
 
 export function readWorkbook(file: Buffer): Workbook {
@@ -122,5 +154,5 @@ export function readWorkbook(file: Buffer): Workbook {
     }
     if (value !== "") cells.set(ref, value);
   }
-  return { sheet: decode(sheetName), cells };
+  return { sheet: decode(sheetName), cells, checkboxes: checkboxes(sheet, sheetPath, part) };
 }

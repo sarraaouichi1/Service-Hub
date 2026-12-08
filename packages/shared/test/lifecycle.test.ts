@@ -9,7 +9,9 @@ import { actionTarget, availableActions, permissionsFor, type UserRole } from ".
 const as = (role: UserRole) => permissionsFor([role]);
 
 test("whoever holds a step may send it back", () => {
-  assert.deepEqual(availableActions({ status: "sales-approval" }, as("Sales")), ["send-back", "reject"]);
+  // Sales corrects and approves, or rejects: it doesn't send requests back.
+  assert.deepEqual(availableActions({ status: "sales-approval" }, as("Sales")), ["reject"]);
+  assert.deepEqual(availableActions({ status: "sales-approval" }, as("Admin")), ["reject", "withdraw"]);
   assert.deepEqual(availableActions({ status: "approved" }, as("DevOps")), ["send-back"]);
   assert.deepEqual(availableActions({ status: "approved" }, as("Sales")), []);
   assert.deepEqual(availableActions({ status: "sales-approval" }, as("DevOps")), []);

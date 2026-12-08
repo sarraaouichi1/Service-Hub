@@ -10,13 +10,29 @@ import type { Project, ProjectStatus } from "../types";
  * Decided by permission, never role, like everything else:
  *  - may create requests (requester, partner, customer, administrator): everything;
  *  - may confirm sales delivery (Sales): what waits for their approval, what they
- *    sent back, and what was rejected;
+ *    approved, and what was rejected;
  *  - may deploy (DevOps): what waits to be set up or changed, and what is live.
  */
+/**
+ * All projects' status filter: one status, everything, or "released" — the
+ * new onboardings Sales has approved, wherever they are now (with DevOps or live).
+ */
+export type StatusFilter = ProjectStatus | "all" | "released";
+export const STATUS_FILTERS_EXTRA = ["released"] as const;
+
+export const releasedBySales = (p: Project) => (p.status === "approved" || p.status === "onboarded") && p.kind !== "change";
+
+/** Whether a request passes All projects' status filter. */
+export function matchesStatus(p: Project, status: StatusFilter): boolean {
+  if (status === "all") return true;
+  if (status === "released") return releasedBySales(p);
+  return p.status === status;
+}
+
 export type FocusTarget =
   | { to: "/onboarding/review-queue" }
   | { to: "/onboarding/approved" }
-  | { to: "/onboarding/projects"; status: ProjectStatus | "all" };
+  | { to: "/onboarding/projects"; status: StatusFilter };
 
 export interface FocusCard {
   key: string;
@@ -33,6 +49,8 @@ export interface ProjectFocus {
   includes: (p: Project) => boolean;
   /** All projects' heading line for this user. */
   description: string;
+  /** Filters beyond single statuses that this user's All projects offers. */
+  extraFilters?: { value: StatusFilter; label: string }[];
   cards: FocusCard[];
 }
 
@@ -54,13 +72,16 @@ const EVERYTHING: ProjectFocus = {
   ],
 };
 
+// Sales corrects and approves, or rejects; it doesn't send requests back
+// (lifecycle.ts), so there is no "sent back" pile to show.
 const SALES: ProjectFocus = {
-  includes: (p) => p.status === "sales-approval" || p.status === "rejected" || sentBackFrom(p, "sales-approval"),
-  description: "Requests waiting for your approval, the ones you sent back, and the rejected ones.",
+  includes: (p) => p.status === "sales-approval" || p.status === "rejected" || releasedBySales(p),
+  description: "Requests waiting for your approval, the ones you approved, and the rejected ones.",
+  extraFilters: [{ value: "released", label: "Approved" }],
   cards: [
-    total("Waiting, sent back or rejected"),
+    total("Waiting, approved or rejected"),
     { key: "waiting", label: "Delivery Check", note: "Waiting for your approval", tone: "sales-approval", match: (p) => p.status === "sales-approval", target: { to: "/onboarding/review-queue" } },
-    { key: "sent-back", label: "Sent back", note: "With the requester to correct", tone: "changes-requested", match: (p) => sentBackFrom(p, "sales-approval"), target: { to: "/onboarding/projects", status: "changes-requested" } },
+    { key: "approved", label: "Approved", note: "Approved by Sales — with DevOps or live", tone: "approved", match: releasedBySales, target: { to: "/onboarding/projects", status: "released" } },
     { key: "rejected", label: "Rejected", note: "Closed without onboarding", tone: "rejected", match: (p) => p.status === "rejected", target: { to: "/onboarding/projects", status: "rejected" } },
   ],
 };

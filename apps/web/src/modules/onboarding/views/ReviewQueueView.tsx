@@ -90,8 +90,8 @@ export function ReviewQueueView() {
 }
 
 /**
- * One request waiting for Sales: release it here, or open it to send it back,
- * reject it or ask a question first.
+ * One request waiting for Sales: release it here (correcting the sales order
+ * number or contract date first if needed), or open it to reject it.
  */
 function PendingDeliveryCard({ project: p, onOpen }: { project: Project; onOpen: () => void }) {
   const names = useCatalogueNames();
@@ -121,7 +121,7 @@ function PendingDeliveryCard({ project: p, onOpen }: { project: Project; onOpen:
         </Can>
         <ConfigurationLink projectId={p.id} className="btn btn-secondary" />
         <button className="btn btn-secondary" style={{ fontSize: 12 }} onClick={onOpen}>
-          <Icon name="eye" size={13} /> Open request — send back or reject
+          <Icon name="eye" size={13} /> View request
         </button>
       </div>
     </div>

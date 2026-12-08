@@ -65,11 +65,14 @@ export function identifySheet(cells: SheetCells): { template: SheetTemplateId; v
   return { template: known.template, version };
 }
 
+/** A form-control check box, as the file reader finds it: the row it starts on, ticked or not. */
+export interface SheetCheckbox { row: number; checked: boolean }
+
 /** Reads one sheet. A sheet it doesn't recognise, or whose layout has changed, is an error, not a guess. */
-export function readOnboardingSheet(cells: SheetCells): SheetImport | { error: string } {
+export function readOnboardingSheet(cells: SheetCells, extras: { checkboxes?: readonly SheetCheckbox[] } = {}): SheetImport | { error: string } {
   const id = identifySheet(cells);
   if ("error" in id) return id;
-  const reader = new Reader(cells);
+  const reader = new Reader(cells, extras.checkboxes ?? []);
   const layoutError = reader.checkLabels(LABELS[id.template]);
   if (layoutError) return { error: layoutError };
   const form = READERS[id.template](reader);
@@ -82,7 +85,7 @@ export function readOnboardingSheet(cells: SheetCells): SheetImport | { error: s
 class Reader {
   notes: ImportNote[] = [];
   filled = 0;
-  constructor(private readonly cells: SheetCells) {}
+  constructor(private readonly cells: SheetCells, readonly checkboxes: readonly SheetCheckbox[] = []) {}
 
   raw(cell: string): string {
     return (this.cells.get(cell) ?? "").trim();
@@ -340,7 +343,8 @@ const READERS: Record<SheetTemplateId, (r: Reader) => OnboardingForm> = {
     r.set(form, "country", r.country("C5"));
     r.set(form, "city", r.text("C6"));
     r.set(form, "currency", r.currency("C7"));
-    r.set(form, "providerId", r.text("C8"));
+    // "provided by PS ITOPS": S&B assigns it, so it isn't asked of the customer.
+    if (r.raw("C8")) r.note("info", "Provider ID is assigned by PS ITOPS, so it wasn't imported.", "C8");
     r.set(form, "opId", r.text("C9"));
     // Contact rows keep their values in column B (merged across to D).
     const b = (row: number) => r.text(`B${row}`) || r.text(`C${row}`);
@@ -366,8 +370,14 @@ const READERS: Record<SheetTemplateId, (r: Reader) => OnboardingForm> = {
       [35, "counting", "countingProvider", "Counting"],
       [36, "deviceControl", "deviceControlProvider", "Device Control"],
     ] as const;
-    for (const [row, toggle, provider, label] of services) {
-      r.set(form, toggle, r.yesNo(`B${row}`, label));
+    // The YES/NO boxes are check boxes with no linked cell, so the cell is
+    // empty and the tick is only on the control. The template has exactly one
+    // box per service, in order; anything else and the ticks aren't trusted.
+    const boxes = r.checkboxes.filter((c) => c.row >= 32 && c.row <= 37);
+    const ticks = boxes.length === services.length ? boxes.map((c) => c.checked) : null;
+    if (r.checkboxes.length && !ticks) r.note("warning", "The services' YES/NO boxes couldn't be matched to their rows — switch the services on in the form.", "B33");
+    for (const [i, [row, toggle, provider, label]] of services.entries()) {
+      r.set(form, toggle, r.yesNo(`B${row}`, label) ?? (ticks ? ticks[i] : undefined));
       r.set(form, provider, r.text(`D${row}`) || r.text(`E${row}`));
     }
 
@@ -487,7 +497,11 @@ export function combineSheetImports(imports: readonly SheetImport[]): { form: On
       const same = cells.find((c) => cell.cellId && c.cellId === cell.cellId);
       if (!same) { cells.push({ ...cell }); continue; }
       for (const [k, v] of Object.entries(cell) as [keyof CellComputer, string | undefined][]) {
-        if (k !== "key" && v && !same[k]) (same as unknown as Record<string, string>)[k] = v;
+        if (k === "key" || !v) continue;
+        if (!same[k]) (same as unknown as Record<string, string>)[k] = v;
+        // Each sheet names the cell computer's user for its own product; the
+        // hub keeps one per cell computer, so a second one is flagged, not lost silently.
+        else if (k !== "name" && same[k] !== v) notes.push({ level: "warning", message: `Cell computer ${same.cellId}: ${k === "uiUserId" ? "user" : fieldLabel(k as keyof OnboardingForm).toLowerCase()} "${same[k]}" on one sheet and "${v}" on ${label} — kept "${same[k]}". Check it in the form.` });
       }
     }
     for (const f of sheet.form.facilities ?? []) {

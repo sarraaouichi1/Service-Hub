@@ -138,7 +138,7 @@ test("web pay: a payment method from another PSP doesn't count", () => {
 
 // ── entervo connect v3.0 ───────────────────────────────────────────────────
 const connectFields: Partial<OnboardingForm> = {
-  providerId: "101", salutation: "Ms", contactFirstname: "Ann", contactSurname: "Lee", contactEmail: "ann@x.co",
+  salutation: "Ms", contactFirstname: "Ann", contactSurname: "Lee", contactEmail: "ann@x.co",
   contactPhone: "+44 1634 830000", adminUsername: "admin", adminEmail: "admin@x.co", adminName: "Ad Min",
 };
 

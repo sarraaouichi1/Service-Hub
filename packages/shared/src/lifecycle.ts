@@ -29,6 +29,13 @@ export const STAGE_OWNER: Partial<Record<ProjectStatus, Permission>> = {
   approved: "project:deploy",
 };
 
+/**
+ * Steps whose owner decides rather than returns: at the Delivery Check, Sales
+ * corrects what it can itself (the sales order number, the contract date) and
+ * approves, or rejects — it doesn't send the request back.
+ */
+const NO_SEND_BACK: readonly ProjectStatus[] = ["sales-approval"];
+
 /** Steps a request is still being worked on in. */
 export const OPEN_STATUSES: readonly ProjectStatus[] = ["draft", "progress", "review", "sales-approval", "approved", "changes-requested"];
 
@@ -48,7 +55,7 @@ export function availableActions(project: LifecycleSubject, permissions: readonl
   const actions: LifecycleAction[] = [];
   const owner = STAGE_OWNER[status];
   if (status === "changes-requested" && (project.mine || override)) actions.push("resubmit");
-  if (owner && (can(permissions, owner) || override)) actions.push("send-back");
+  if (owner && !NO_SEND_BACK.includes(status) && (can(permissions, owner) || override)) actions.push("send-back");
   if (REJECTABLE.includes(status) && can(permissions, "project:reject")) actions.push("reject");
   if (status === "rejected" && can(permissions, "project:reject")) actions.push("reopen");
   if (WITHDRAWABLE.includes(status) && ((project.mine && can(permissions, "project:submit")) || override)) actions.push("withdraw");

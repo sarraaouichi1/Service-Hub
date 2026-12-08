@@ -668,12 +668,6 @@
 .installation-header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); }
 .inst-banner { display: flex; gap: var(--space-3); padding: var(--space-4); margin-bottom: var(--space-5); border-radius: 10px; border: 1px solid var(--status-sales, #C0185A); background: var(--color-surface); font-size: 13px; color: var(--color-text); line-height: 1.5; }
 .inst-banner ul { margin: 4px 0; padding-left: 18px; }
-.quick-changes { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-6); }
-.quick-change {
-  display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 600;
-  border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); text-decoration: none;
-}
-.quick-change:hover { border-color: var(--color-accent); color: var(--color-accent); }
 .inst-section { margin-bottom: var(--space-6); }
 .inst-section > .admin-section-title { margin-bottom: var(--space-3); }
 .inst-products .admin-table-head, .inst-products .admin-table-row { grid-template-columns: 1.6fr 110px 1fr 1fr 1.2fr; }

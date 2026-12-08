@@ -266,7 +266,11 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   never misread. A new sheet version means a new entry there, with tests.
 - **`apps/api/src/data/xlsxReader.ts` reads the file**: in-house, first sheet,
   values only, cached formula results, every part capped before and after
-  inflating. It never opens `vbaProject.bin`.
+  inflating. It never opens `vbaProject.bin`. It also returns the sheet's
+  form-control check boxes in on-screen order: the connect sheet's YES/NO
+  service boxes have no linked cell, so their ticks exist only there
+  (`readOnboardingSheet(cells, { checkboxes })`, trusted only when there are
+  exactly four).
 - **Credentials are never imported** — cell computer passwords and PSP secrets
   are left blank and listed as not imported. S&B-provided values (location ID,
   ITOPS keys) and files (logo, key file) aren't either.
@@ -338,7 +342,8 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   `VITE_ROUTER_DEVTOOLS=1`, even in dev, since the hub is demoed from a dev server.
 - **Lists show what a person works on** (`apps/web/src/data/roleFocus.ts`,
   `projectFocusFor(can)`): `project:create` → everything, `payment:confirm` →
-  Sales' queue, sent-back and rejected, `project:deploy` → to set up and live.
+  Sales' queue, what it approved (the `released` filter: new onboardings with
+  DevOps or live) and rejected, `project:deploy` → to set up and live.
   Dashboard cards, the recent list, All projects and its badge all use it. A
   view, not a permission — `project:read-any` still opens any request.
 - **DevOps files no requests** (no `project:create/update/submit`): it sets up
@@ -347,6 +352,16 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   "Change applied: …".
 - **Copy buttons on a configuration are `project:deploy`'s only** — the
   submitter's step-6 review and Sales just read it.
+- **Sales doesn't send back** (`NO_SEND_BACK` in `lifecycle.ts`): at the
+  Delivery Check it corrects the sales order number / contract date itself and
+  approves, or rejects. Sending back is DevOps' (at Ready for deployment).
+- **Installations are an overview**: one "Request a change" button, no
+  per-kind shortcuts (the change form still takes `?focus=`).
+- **Required-ness follows the sheets**: the connect Provider ID is "provided
+  by PS ITOPS" and is never asked; the language tag is required by the
+  validation sheet and by products without a sheet (`hasOnboardingSheet`),
+  not by connect or web pay. `test/connected.test.ts` lays the three sheets out
+  at the real templates' coordinates and checks sheet → import → schema.
 - **Phone fields (`phone`, `contactPhone`, `adminPhone`) share `PHONE_RULE`**:
   an optional +, digits and separators, 6–15 digits.
 - **The Customer / Operator demo account is hidden on the sign-in page**

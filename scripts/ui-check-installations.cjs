@@ -73,8 +73,9 @@ const NEW_PARK = String(8000 + stamp);
   await shot("51-installation");
 
   // ── Technical change: a new IP address ───────────────────────────────
-  await page.click('.quick-change:has-text("Change an IP address")');
-  await page.waitForURL(/\/change\?focus=cells/);
+  check("the page is an overview: no per-change shortcuts", (await page.locator(".quick-change").count()) === 0);
+  await page.click('a:has-text("Request a change")');
+  await page.waitForURL(/\/change/);
   await page.waitForSelector(".change-form");
   await page.waitForSelector('input[name="opName"]');
   const opName = await page.inputValue('input[name="opName"]');
@@ -118,7 +119,7 @@ const NEW_PARK = String(8000 + stamp);
   // ── Another car park: straight to DevOps, like every change ──────────
   await login("customer@scheidt-bachmann.de");
   await page.goto(`${BASE}/onboarding/installations/${instId}`);
-  await page.click('.quick-change:has-text("Add a car park")');
+  await page.click('a:has-text("Request a change")');
   await page.waitForSelector(".change-form");
   // The form fills from the installation after it appears; count once it has.
   await page.waitForFunction(() => document.querySelectorAll('input[name^="facilities."][name$=".name"]').length > 0);

@@ -321,7 +321,6 @@ const passDuplicateCheck = async (page) => {
   await shot(page, "16-web-pay-worldline");
   // connect
   await page.click('.product-tab:has-text("entervo connect")');
-  await page.fill('input[name="providerId"]', "101");
   await page.selectOption('select[name="salutation"]', "Ms");
   await page.fill('input[name="contactFirstname"]', "Eva");
   await page.fill('input[name="contactSurname"]', "de Vries");

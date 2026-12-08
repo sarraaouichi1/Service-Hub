@@ -1,4 +1,4 @@
-import { CURRENCIES, LANGUAGE_TAGS, ONBOARDING_COUNTRIES, PRODUCT_REQUIRED_FIELDS, localeForCountryChange, parseProducts } from "@service-hub/shared";
+import { CURRENCIES, LANGUAGE_TAGS, ONBOARDING_COUNTRIES, PRODUCT_REQUIRED_FIELDS, hasOnboardingSheet, localeForCountryChange, parseProducts } from "@service-hub/shared";
 import type { FormTextKey } from "../../../types";
 import { Icon } from "../../../components/Icon";
 import { Field } from "../../../components/Field";
@@ -69,7 +69,7 @@ export function OperatorStep() {
             {ONBOARDING_COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name} ({c.code})</option>)}
           </select>
         </Field>
-        <Field label="Language Tag" required hint="ISO 639-1 + country code" error={message("lang")}>
+        <Field label="Language Tag" required={needs("lang") || selectedList.some(p => !hasOnboardingSheet(p))} hint="ISO 639-1 + country code" error={message("lang")}>
           <select {...select("lang")}>
             <option value="">Select language…</option>
             {LANGUAGE_TAGS.map((tag) => <option key={tag}>{tag}</option>)}

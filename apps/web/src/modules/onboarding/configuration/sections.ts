@@ -151,7 +151,7 @@ export function buildConfigurationSections(
     sections.push({
       id: "connect", title: "entervo connect", icon: "cpu",
       rows: [
-        ["Provider ID", dash(data.providerId)],
+        ["Provider ID (PS ITOPS)", dash(data.providerId)],
         ["Contact person", [data.salutation, data.contactTitle, data.contactFirstname, data.contactSurname].filter(Boolean).join(" ") || "—"],
         ["Contact address", [data.contactStreet, data.contactCity].filter(Boolean).join(", ") || "—"],
         ["Contact e-mail / phone", `${dash(data.contactEmail)} / ${dash(data.contactPhone)}`],

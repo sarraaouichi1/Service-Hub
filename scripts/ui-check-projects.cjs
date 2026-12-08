@@ -69,7 +69,15 @@ const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok 
   await card.waitFor({ state: "detached", timeout: 5000 }).catch(() => {});
   check("confirming releases the project from the queue", (await page.locator(".delivery-card", { hasText: "Manchester Arena" }).count()) === 0);
 
-  check("and, now with DevOps, it leaves Sales' All projects", await (async () => { await openProjects(); return (await page.locator('.pt-row:has-text("Manchester Arena")').count()) === 0; })());
+  check("and, released, it is under Sales' Approved filter", await (async () => {
+    await page.goto(`${BASE}/onboarding/projects?status=released`);
+    await page.waitForSelector(".pt-row");
+    return (await page.locator('.pt-row:has-text("Manchester Arena")').count()) > 0 && (await page.locator('.pt-row:has-text("Delivery Check")').count()) === 0;
+  })());
+  await page.goto(`${BASE}/onboarding/dashboard`);
+  await page.waitForSelector(".stat-grid");
+  const salesCards = await page.locator(".stat-grid").innerText();
+  check("Sales' dashboard: Delivery Check, Approved, Rejected — no Sent back", /Delivery Check/i.test(salesCards) && /Approved/i.test(salesCards) && /Rejected/i.test(salesCards) && !/Sent back/i.test(salesCards), salesCards);
   await logout();
 
   // ── All Projects: the number, search, filters (a requester sees the whole pipeline) ──
