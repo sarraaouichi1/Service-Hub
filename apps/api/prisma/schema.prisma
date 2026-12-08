@@ -423,6 +423,9 @@ model MessagingConfig {
 /// key-value store here: the shape is fixed and typed.
 model PlatformSetting {
   id                  String   @id @default("platform")
+  /// Set by prisma/clean-demo.ts. The seed then adds no example requests,
+  /// installations, drafts or notifications, so a cleaned hub stays clean.
+  exampleDataRemoved  Boolean  @default(false)
   platformName        String
   supportEmail        String
   defaultPM           String

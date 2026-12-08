@@ -1,4 +1,5 @@
 import type { CSSProperties } from "react";
+import { processStage } from "@service-hub/shared";
 import { useOpenProject } from "../requests/useOpenProject";
 import { useNavigate } from "@tanstack/react-router";
 import { STATUS_COLOR, STATUS_MAP, countByStatus, progressPct } from "../../../data/display";
@@ -13,13 +14,11 @@ import { useOnboarding } from "../context/onboardingContext";
 import { Button, Icon, PageHeader, SectionHeader, StatCard } from "../../../design-system";
 import type { Project, ProjectStatus } from "../../../types";
 
-// Step 'review' (Pending Review) is removed per user request.
-// 'approved' is renamed to 'Ready for deployment'.
-// Clicking any card navigates to the projects view filtered by that status.
+// One card per step of the process; clicking one opens its list. Drafts are
+// shown in the banner above (and My drafts), not as a status.
 const STATUS_CARDS: { status: ProjectStatus; note: string; targetUrl?: string }[] = [
-  { status: "progress", note: "Partner still entering data", targetUrl: "/onboarding/projects?status=progress" },
-  { status: "sales-approval", note: "Awaiting payment confirmation", targetUrl: "/onboarding/review-queue" },
-  { status: "approved", note: "Ready for deployment", targetUrl: "/onboarding/approved" },
+  { status: "sales-approval", note: "Waiting for Sales to approve", targetUrl: "/onboarding/review-queue" },
+  { status: "approved", note: "Waiting for DevOps to set up", targetUrl: "/onboarding/approved" },
   { status: "onboarded", note: "Live on entervo smart", targetUrl: "/onboarding/projects?status=onboarded" },
 ];
 
@@ -60,8 +59,10 @@ export function DashboardView() {
       });
     }
 
-    // Filter by user's assigned country from Account Settings
-    const userCountry = (currentUser.country || "").trim().toUpperCase();
+    // Filter by user's assigned country from Account Settings. Not for S&B
+    // staff, who see every request: the counters above count them all, and a
+    // list that hid some of them contradicted the counters.
+    const userCountry = can("project:read-any") ? "" : (currentUser.country || "").trim().toUpperCase();
     if (userCountry) {
       const matchCountry = (pCountry: string) => {
         const pC = (pCountry || "").trim().toUpperCase();
@@ -151,7 +152,7 @@ export function DashboardView() {
                   {...clickable(() => navigate({ to: "/onboarding/projects", search: { status: "all", q: undefined } }))}
                   style={{ cursor: "pointer", display: "contents" }}
                 >
-                  <StatCard animated label="Total projects" value={list.length} note={`${countByStatus(list, "draft")} still in draft`} tone="var(--sb-ink)" />
+                  <StatCard animated label="Total projects" value={list.length} note="Every request in the hub" tone="var(--sb-ink)" />
                 </div>
 
                 {STATUS_CARDS.map(c => (
@@ -216,7 +217,7 @@ export function DashboardView() {
                         <div className="progress-bar">
                           <div className="progress-fill" style={{ width: `${progressPct(p)}%`, background: STATUS_COLOR[p.status] }} />
                         </div>
-                        <div className="progress-label">Step {p.step} of {p.total} · {progressPct(p)}% complete</div>
+                        <div className="progress-label">{processStage(p.status).text}</div>
                       </div>
                     </div>
                     <Icon name="chevronRight" color="var(--color-text-subtle)" />

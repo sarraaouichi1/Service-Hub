@@ -3,6 +3,7 @@
 // Colours are design tokens (design-system/tokens.css), never hex, so a palette
 // change reaches every view.
 
+import { processStage } from "@service-hub/shared";
 import type { NotificationType, PatchSeverity, PatchStatus } from "@service-hub/shared";
 import type { BadgeTone } from "../design-system/components/Badge";
 import type { IconName, Project, ProjectStatus, RuleCategory, UserRole } from "../types";
@@ -34,7 +35,8 @@ export const STATUS_COLOR: Record<ProjectStatus, string> = {
 };
 
 /** Completion percentage for a project's onboarding. */
-export const progressPct = (p: Project) => Math.round((p.step / p.total) * 100);
+/** How far along the process a request is (see `processStage`), as a bar's width. */
+export const progressPct = (p: Project) => Math.round((processStage(p.status).step / 3) * 100);
 
 /** Counts per status, derived from whatever the caller is showing. */
 export const countByStatus = (projects: Project[] | undefined, status: ProjectStatus) =>

@@ -320,6 +320,17 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   asked for Project Manager / Partner / Customer → DevOps. Only they hold
   `installation:change`; DevOps applies changes but doesn't ask for them. A
   product added by a change therefore carries no sales order of its own.
+- **`prisma/clean-demo.ts` empties the hub of requests, installations,
+  drafts, notifications and the message log, and sets
+  `PlatformSetting.exampleDataRemoved`**; the seed (which `run-service-hub.bat`
+  runs on every start) then skips its example requests, installations, drafts
+  and notifications. Tests need the examples: on a test database leave the flag
+  off.
+- **Progress is the process stage, not the form step** (`processStage` in
+  `projectsView.ts`): 1 of 3 with Sales, 2 with DevOps, 3 live. The dashboard
+  has no "In progress" card and All Projects hides the Draft / In Progress /
+  Pending Review chips unless a request has that status. Router devtools need
+  `VITE_ROUTER_DEVTOOLS=1`, even in dev, since the hub is demoed from a dev server.
 - **`scripts/demo-process.mjs` loads the process through the API** for demos;
   `apps/api/prisma/remove-test-requests.ts` removes those requests by exact
   name, and `ui-check-process.cjs` uses it before each run.

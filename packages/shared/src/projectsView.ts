@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { parseProducts } from "./products.js";
-import type { Project } from "./domain.js";
+import type { Project, ProjectStatus } from "./domain.js";
 
 /**
  * The All Projects table: which columns exist, what a saved view holds, and how
@@ -85,7 +85,7 @@ export function projectCellText(project: Project, column: ProjectColumnId, label
     case "salesOrderNumber": return project.salesOrderNumber ?? "";
     case "accountManager": return project.accountManager ?? "";
     case "status": return labels.statusLabel(project.status);
-    case "progress": return `Step ${project.step} of ${project.total}`;
+    case "progress": return processStage(project.status).text;
     case "pm": return project.pm ?? "";
     case "createdAt": case "updatedAt": case "onboardedAt": case "contractValidUntil": {
       const value = project[column];
@@ -94,9 +94,26 @@ export function projectCellText(project: Project, column: ProjectColumnId, label
   }
 }
 
-/** Sort key: progress by fraction, everything else as text (ISO dates sort as text). */
+/**
+ * Where a request is in the process, by its status rather than by form steps:
+ * submitted, then Sales, then DevOps, then live. "Step 6 of 6" on a request
+ * still waiting for Sales read as finished.
+ */
+export function processStage(status: ProjectStatus): { step: number; of: 3; text: string } {
+  switch (status) {
+    case "sales-approval": case "review": return { step: 1, of: 3, text: "Step 1 of 3 · with Sales" };
+    case "changes-requested": return { step: 1, of: 3, text: "Step 1 of 3 · back with the requester" };
+    case "approved": return { step: 2, of: 3, text: "Step 2 of 3 · with DevOps" };
+    case "onboarded": return { step: 3, of: 3, text: "Step 3 of 3 · live" };
+    case "rejected": return { step: 0, of: 3, text: "Closed · rejected" };
+    case "withdrawn": return { step: 0, of: 3, text: "Closed · withdrawn" };
+    default: return { step: 0, of: 3, text: "Not submitted yet" };
+  }
+}
+
+/** Sort key: progress by stage, everything else as text (ISO dates sort as text). */
 function sortKey(project: Project, column: ProjectColumnId, labels: ProjectLabels): string | number {
-  if (column === "progress") return project.total ? project.step / project.total : 0;
+  if (column === "progress") return processStage(project.status).step;
   return projectCellText(project, column, labels).toLowerCase();
 }
 

@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
+import { processStage } from "@service-hub/shared";
 import { useOpenProject } from "../requests/useOpenProject";
 import { ConfigurationLink } from "../components/ConfigurationLink";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
@@ -6,7 +7,7 @@ import {
   DEFAULT_PROJECTS_VIEW, PROJECT_COLUMNS, PROJECT_GROUP_BY, applyProjectsView, filterOptions, parseProducts,
   type ProjectColumnId, type ProjectFilterKey, type ProjectGroupBy, type ProjectLabels,
 } from "@service-hub/shared";
-import { STATUS_COLOR, STATUS_MAP } from "../../../data/display";
+import { STATUS_COLOR, STATUS_MAP, progressPct } from "../../../data/display";
 import { Icon } from "../../../components/Icon";
 import { AsyncSection } from "../../../components/AsyncSection";
 import { useDrafts, useProductLookup, useProjects, usePsps } from "../../../queries";
@@ -32,6 +33,9 @@ const PROJECT_FILTERS: { value: ProjectStatus | "all"; label: string }[] = [
   { value: "rejected", label: "Rejected" },
   { value: "withdrawn", label: "Withdrawn" },
 ];
+
+/** Statuses only the earliest requests have; their chips show only while such a request exists. */
+const EARLY_STATUSES: (ProjectStatus | "all")[] = ["draft", "progress", "review"];
 
 const FILTERS: { key: ProjectFilterKey; label: string }[] = [
   { key: "product", label: "Product" },
@@ -133,8 +137,8 @@ export function ProjectsView() {
       case "progress":
         return (
           <div>
-            <div className="pt-bar"><div style={{ width: `${Math.round((p.step / p.total) * 100)}%`, background: STATUS_COLOR[p.status] }} /></div>
-            <div className="pt-sub">Step {p.step} of {p.total}</div>
+            <div className="pt-bar"><div style={{ width: `${progressPct(p)}%`, background: STATUS_COLOR[p.status] }} /></div>
+            <div className="pt-sub">{processStage(p.status).text}</div>
           </div>
         );
       case "salesOrderNumber":
@@ -168,7 +172,7 @@ export function ProjectsView() {
 
     {/* Status chips and search */}
     <div style={{ display: "flex", gap: 8, marginBottom: 12, flexWrap: "wrap" }}>
-      {PROJECT_FILTERS.map(f => (
+      {PROJECT_FILTERS.filter(f => !EARLY_STATUSES.includes(f.value) || status === f.value || projects.data?.some(p => p.status === f.value)).map(f => (
         <button key={f.value} type="button"
           onClick={() => navigate({ to: "/onboarding/projects", search: { status: f.value, q } })}
           style={{ padding: "5px 14px", borderRadius: 20, border: "1px solid", borderColor: status === f.value ? "var(--navy)" : "var(--gray-200)", fontSize: 12, fontWeight: 600, cursor: "pointer", background: status === f.value ? "var(--navy)" : "var(--color-surface)", color: status === f.value ? "var(--color-surface)" : "var(--gray-600)" }}>

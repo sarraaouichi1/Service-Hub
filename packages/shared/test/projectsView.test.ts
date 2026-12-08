@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   applyProjectsView, blockingRulesFor, buildXlsx, columnLetter, crc32, createOnboardingSchemas,
-  DEFAULT_PROJECTS_VIEW, filterOptions, projectCellText, projectsViewSchema,
+  DEFAULT_PROJECTS_VIEW, filterOptions, processStage, projectCellText, projectsViewSchema,
 } from "../src/index.js";
 import type { Project, ProjectLabels, ProjectsView } from "../src/index.js";
 
@@ -50,7 +50,8 @@ test("sorting by text, by number-like text, and by progress; blanks go last", ()
   const bySon = applyProjectsView(list, view({ sort: { column: "salesOrderNumber", dir: "desc" } }), labels)[0]!.projects;
   assert.deepEqual(bySon.map((p) => p.id), [2, 1, 3], "Charlie has none, so it comes last even descending");
   const byProgress = applyProjectsView(list, view({ sort: { column: "progress", dir: "asc" } }), labels)[0]!.projects;
-  assert.equal(byProgress[0]!.name, "Charlie");
+  assert.equal(byProgress.at(-1)!.name, "Alpha", "progress follows the process: the live one is furthest along");
+  assert.equal(processStage("sales-approval").text, "Step 1 of 3 · with Sales");
 });
 
 test("grouping by partner and by status gives labelled groups", () => {

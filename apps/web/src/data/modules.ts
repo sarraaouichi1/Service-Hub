@@ -25,7 +25,7 @@ export const HUB_MODULES: HubModule[] = [
     kicker: "Provisioning",
     icon: "layers",
     description: "Provision a customer onto entervo smart — company, facilities, hardware, payment and go-live — through one guided, validated workflow.",
-    highlights: ["Seven-step guided wizard", "Review, sales and approval flow", "Country templates and validation rules"],
+    highlights: ["One request form, step by step or on one page", "Approved by Sales, set up by DevOps", "Everyone notified at each hand-off"],
     image: "/landing/hub-onboarding.jpg",
     permission: "project:read",
   },

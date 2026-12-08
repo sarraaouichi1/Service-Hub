@@ -48,20 +48,24 @@ async function main() {
     });
   }
 
+  // After clean-demo.ts the hub holds only what people put in it: the seed
+  // still keeps accounts, templates and rules up to date, but adds no examples.
+  const cleaned = (await prisma.platformSetting.findUnique({ where: { id: "platform" } }))?.exampleDataRemoved ?? false;
+
   // Each seeded account without a draft gets the demo one, so My drafts and
   // the wizard open on something to work with rather than nothing.
-  for (const seeded of users) {
+  for (const seeded of cleaned ? [] : users) {
     const row = await prisma.user.findUnique({ where: { email: seeded.email } });
     if (!row || (await prisma.draft.count({ where: { userId: row.id } })) > 0) continue;
     await prisma.draft.create({ data: { userId: row.id, data: DEMO_ONBOARDING_DRAFT } });
   }
 
-  for (const project of PROJECTS) {
+  for (const project of cleaned ? [] : PROJECTS) {
     await prisma.project.upsert({ where: { id: project.id }, update: {}, create: project });
   }
   // No fixed ids: a database in use already has requests 7 and 8. Matched by
   // name, so reseeding finds them instead of adding them again.
-  for (const { submitter, project } of DEMO_INSTALLATIONS) {
+  for (const { submitter, project } of cleaned ? [] : DEMO_INSTALLATIONS) {
     const exists = await prisma.project.findFirst({ where: { name: project.name, status: "onboarded", kind: "onboarding", data: { not: Prisma.AnyNull } } });
     if (exists) continue;
     const createdById = (await prisma.user.findUnique({ where: { email: submitter } }))?.id ?? null;
@@ -74,7 +78,7 @@ async function main() {
   for (const template of INITIAL_TEMPLATES) {
     await prisma.template.upsert({ where: { id: template.id }, update: {}, create: template });
   }
-  for (const notif of INITIAL_NOTIFS) {
+  for (const notif of cleaned ? [] : INITIAL_NOTIFS) {
     await prisma.notification.upsert({ where: { id: notif.id }, update: {}, create: notif });
   }
 

@@ -280,6 +280,11 @@ team* and *Test Devops team*, each taken as far as that role takes it — run
 `demo-process.bat` on Windows, or `node scripts/demo-process.mjs`, while the app
 is running. Running it again replaces them.
 
+To start from a clean hub — no example or test requests, installations,
+drafts, notifications or email log; accounts, templates, rules and settings
+kept — run `clean-demo.bat` (it asks for YES first, then loads the six demo
+requests). The examples don't come back when `run-service-hub.bat` re-seeds.
+
 ## Inviting users
 
 Creating a user without a password returns a one-time activation link (valid
