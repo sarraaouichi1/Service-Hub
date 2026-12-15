@@ -69,6 +69,9 @@ async function main() {
   for (const project of cleaned ? [] : PROJECTS) {
     await prisma.project.upsert({ where: { id: project.id }, update: {}, create: project });
   }
+  // Before the creates below let Postgres choose ids: on a fresh database the
+  // sequence still stands at 1, behind the fixed ids just inserted.
+  await advanceSequence("Project");
   // No fixed ids: a database in use already has requests 7 and 8. Matched by
   // name, so reseeding finds them instead of adding them again.
   for (const { submitter, project } of cleaned ? [] : DEMO_INSTALLATIONS) {
@@ -96,20 +99,12 @@ async function main() {
   // Seeding with explicit ids leaves the identity sequence at 1, so the next
   // insert that lets Postgres choose an id collides with a seeded row. Nudge
   // each sequence past the highest id actually present.
-  for (const table of ["Project", "Template", "Notification"]) {
-    await prisma.$executeRawUnsafe(
-      `SELECT setval(pg_get_serial_sequence('"${table}"', 'id'), COALESCE((SELECT MAX(id) FROM "${table}"), 0) + 1, false)`,
-    );
-  }
+  for (const table of ["Project", "Template", "Notification"]) await advanceSequence(table);
 
   // Onboarded requests become installations (the demo ones, and any from before v1.3).
   const synced = await syncInstallations();
   if (synced.created || synced.linked) console.log(`Installations: ${synced.created} created, ${synced.linked} requests linked to their customer.`);
-  for (const table of ["Customer", "Installation"]) {
-    await prisma.$executeRawUnsafe(
-      `SELECT setval(pg_get_serial_sequence('"${table}"', 'id'), COALESCE((SELECT MAX(id) FROM "${table}"), 0) + 1, false)`,
-    );
-  }
+  for (const table of ["Customer", "Installation"]) await advanceSequence(table);
 
   await prisma.platformSetting.upsert({
     where: { id: "platform" },
@@ -127,3 +122,10 @@ async function main() {
 main()
   .catch((error) => { console.error(error); process.exit(1); })
   .finally(() => void prisma.$disconnect());
+
+/** Moves a table's identity sequence past the highest id present (fixed table names only). */
+async function advanceSequence(table: string) {
+  await prisma.$executeRawUnsafe(
+    `SELECT setval(pg_get_serial_sequence('"${table}"', 'id'), COALESCE((SELECT MAX(id) FROM "${table}"), 0) + 1, false)`,
+  );
+}
