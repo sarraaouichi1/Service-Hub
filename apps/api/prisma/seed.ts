@@ -30,6 +30,12 @@ const users = [
 ];
 
 async function main() {
+  // The seed creates demo accounts that share one public password. In a real
+  // deployment that would be a way in, so production needs DEMO_ACCOUNTS=true
+  // (a demo deployment) to run it.
+  if (process.env.NODE_ENV === "production" && process.env.DEMO_ACCOUNTS !== "true") {
+    throw new Error("Refusing to seed demo data in production. Set DEMO_ACCOUNTS=true only for a demo deployment.");
+  }
   const passwordHash = await hashPassword(SEED_PASSWORD);
   const demoPasswordHash = await hashPassword(DEMO_PASSWORD);
   const demoEmails = new Set<string>(DEMO_ACCOUNTS.map((a) => a.email));

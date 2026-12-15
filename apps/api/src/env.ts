@@ -24,6 +24,16 @@ const envSchema = z.object({
   OIDC_CLIENT_SECRET: z.string().optional(),
   OIDC_REDIRECT_URI: z.string().optional(),
 
+  /**
+   * Offer the one-click demo accounts on the sign-in page. Defaults to on
+   * outside production (the local demo) and off in production; a demo
+   * deployment running in production mode turns it on explicitly. The seed
+   * refuses to create those accounts in production unless this is on.
+   */
+  DEMO_ACCOUNTS: z.enum(["true", "false"]).optional(),
+  /** Shown by /api/health so a deployment can be checked; the CI sets it to the commit. */
+  APP_VERSION: z.string().default("dev"),
+
   /** Where links in emails and Teams messages point. */
   APP_URL: z.string().default("http://localhost:5173"),
   /**
@@ -53,6 +63,7 @@ if (!parsed.success) {
 
 export const env = parsed.data;
 export const isProduction = env.NODE_ENV === "production";
+export const demoAccountsEnabled = env.DEMO_ACCOUNTS ? env.DEMO_ACCOUNTS === "true" : !isProduction;
 
 /** WEB_ORIGIN as a list; it accepts several, comma-separated. */
 export const allowedOrigins = env.WEB_ORIGIN.split(",")

@@ -1,8 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { changePasswordSchema, loginSchema, passwordSchema } from "@service-hub/shared";
+import { DEMO_PASSWORD, SHOWN_DEMO_ACCOUNTS, changePasswordSchema, loginSchema, passwordSchema } from "@service-hub/shared";
 import { prisma } from "../db.js";
-import { env } from "../env.js";
+import { demoAccountsEnabled, env } from "../env.js";
 import { requireSignedIn } from "../rbac/guard.js";
 import { hashPassword, verifyPassword } from "./password.js";
 import { authenticateLocal } from "./providers/local.js";
@@ -37,6 +37,9 @@ export async function authRoutes(app: FastifyInstance) {
   app.get("/auth/config", async () => ({
     provider: env.AUTH_PROVIDER,
     oidcConfigured: isOidcConfigured(),
+    // Sent only when demo accounts are on, so the shared password never ships
+    // in the browser bundle of a real deployment.
+    demo: demoAccountsEnabled ? { accounts: SHOWN_DEMO_ACCOUNTS, password: DEMO_PASSWORD } : null,
   }));
 
   app.get("/auth/me", async (request, reply) => {

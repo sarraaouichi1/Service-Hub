@@ -112,6 +112,12 @@ async function main() {
   check("me carries roles", meUser.roles, ["Admin"]);
   check("admin holds user:write", meUser.permissions.includes("user:write"), true);
 
+  const authConfig = (await call("/api/auth/config")).body as { demo: { accounts: { email: string }[]; password: string } | null };
+  check("outside production the sign-in page is offered the demo accounts", authConfig.demo?.accounts.map((a) => a.email).includes("requester@scheidt-bachmann.de"), true);
+  check("…with the password the seed gives them", authConfig.demo?.password, DEMO_PASSWORD);
+  const health = await call("/api/health");
+  check("the health check reaches the database and names the version", [health.status, (health.body as { ok: boolean; version: string }).ok, typeof (health.body as { version: string }).version], [200, true, "string"]);
+
   // The sign-in page's chips prefill DEMO_PASSWORD; on the deployed demo every
   // one of them was rejected because the seed had used another password.
   for (const account of DEMO_ACCOUNTS) {

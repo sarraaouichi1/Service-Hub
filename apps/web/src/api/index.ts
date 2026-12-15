@@ -7,6 +7,6 @@
  * can change without touching call sites.
  */
 export { ApiError } from "./client";
-export type { Session } from "./auth";
-export { getSession, signIn, signOut, forgetSession, changePassword, updateMyProfile } from "./auth";
+export type { AuthConfig, Session } from "./auth";
+export { getAuthConfig, getSession, signIn, signOut, forgetSession, changePassword, updateMyProfile } from "./auth";
 export * from "./resources";

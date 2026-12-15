@@ -2,16 +2,19 @@ import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useNavigate } from "@tanstack/react-router";
-import { SHOWN_DEMO_ACCOUNTS, DEMO_PASSWORD, loginSchema, type LoginInput } from "@service-hub/shared";
+import { loginSchema, type LoginInput } from "@service-hub/shared";
 import { ApiError, signIn } from "../../api";
 import { Field } from "../../components/Field";
 import { Icon } from "../../components/Icon";
 import { HUB_MODULES } from "../../data/modules";
+import { useAuthConfig } from "../../queries";
 import "../../styles/auth.css";
 
 export function LoginView() {
   const navigate = useNavigate();
   const [failure, setFailure] = useState<string | null>(null);
+  // Demo accounts come from the server, which offers them only in a demo.
+  const demo = useAuthConfig().data?.demo ?? null;
 
   const {
     register, handleSubmit, setError, setValue,
@@ -22,9 +25,9 @@ export function LoginView() {
     mode: "onTouched",
   });
 
-  const fillAccount = (email: string) => {
+  const fillAccount = (email: string, password: string) => {
     setValue("email", email, { shouldValidate: true });
-    setValue("password", DEMO_PASSWORD, { shouldValidate: true });
+    setValue("password", password, { shouldValidate: true });
   };
 
   /**
@@ -118,31 +121,35 @@ export function LoginView() {
             </button>
           </form>
 
-          <div className="auth-divider">
-            <span>Demo accounts</span>
-          </div>
+          {demo && demo.accounts.length > 0 && (
+            <>
+              <div className="auth-divider">
+                <span>Demo accounts</span>
+              </div>
 
-          <div className="auth-demo-accounts">
-            <p className="auth-demo-caption">
-              Click any role to prefill credentials (all use the same demo password):
-            </p>
-            <div className="auth-demo-chips">
-              {SHOWN_DEMO_ACCOUNTS.map(account => (
-                <button
-                  key={account.email}
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  // Keep focus in the auto-focused email field. Its blur would
-                  // show "Enter your email address", push the chips down between
-                  // mousedown and mouseup, and the click would never fire.
-                  onMouseDown={e => e.preventDefault()}
-                  onClick={() => fillAccount(account.email)}
-                >
-                  {account.label}
-                </button>
-              ))}
-            </div>
-          </div>
+              <div className="auth-demo-accounts">
+                <p className="auth-demo-caption">
+                  Click any role to prefill credentials (all use the same demo password):
+                </p>
+                <div className="auth-demo-chips">
+                  {demo.accounts.map(account => (
+                    <button
+                      key={account.email}
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      // Keep focus in the auto-focused email field. Its blur would
+                      // show "Enter your email address", push the chips down between
+                      // mousedown and mouseup, and the click would never fire.
+                      onMouseDown={e => e.preventDefault()}
+                      onClick={() => fillAccount(account.email, demo.password)}
+                    >
+                      {account.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
         </div>
       </main>
     </div>

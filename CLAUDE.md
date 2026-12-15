@@ -46,9 +46,10 @@ pnpm --filter @service-hub/api db:migrate
 pnpm --filter @service-hub/api db:seed
 pnpm dev                             # api :3001, web :5173
 
-# The verification gate — run all of it before claiming anything works
-pnpm typecheck && pnpm lint && pnpm build
-pnpm --filter @service-hub/api test  # needs Postgres up and migrated
+# The verification gate — run all of it before claiming anything works (CI runs it too)
+pnpm check                           # typecheck, lint, build
+pnpm test:unit && pnpm test:api      # API tests need Postgres up, migrated and seeded
+pnpm test:ui                         # browser suites, against pnpm dev
 ```
 
 The app is on :8080 in containers, :5173 locally. `db:seed` creates one account
@@ -411,6 +412,32 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   carries example answers in the value column, so the input cells need a
   filled-in customer sheet to pin down. `test/selectTenantMobility.test.ts`
   lists every sheet row with the form key that holds it.
+
+### Deployment readiness (v1.7)
+
+- **`DEPLOYMENT.md` is the DevOps guide; `.env.production.example` lists every
+  production setting.** Keep both in step with `apps/api/src/env.ts`.
+- **Demo accounts are the server's to offer** (`DEMO_ACCOUNTS`, default on
+  outside production, off in production; `/auth/config` returns `demo` or
+  null). The web bundle no longer imports `DEMO_PASSWORD`, so a real
+  deployment ships no password. `db:seed` refuses to run in production unless
+  `DEMO_ACCOUNTS=true` (the compose files for local and demo set it).
+- **The first prod administrator comes from `create-admin`** (prisma/create-admin.ts):
+  an invitation link, no password, and `exampleDataRemoved` set.
+- **`/api/health` checks the database** (503 when it can't reach it) and
+  reports `APP_VERSION`, which the image takes as a build argument.
+- **nginx is a template** (`apps/web/nginx.conf.template`, rendered by the
+  image's envsubst): `API_UPSTREAM` is where `/api/` goes, `api:3001` by
+  default, `localhost:3001` in one ECS task. Security headers live in
+  `security-headers.conf`, included per location, because a location with its
+  own `add_header` drops the server-level ones. `index.html` is `no-cache`.
+- **The API image applies migrations at start unless `RUN_MIGRATIONS=false`**,
+  and execs Node directly so `SIGTERM` reaches the graceful shutdown.
+- **CI is `.github/workflows/ci.yml`**: checks + unit, API tests on a
+  Postgres service, the browser suites via `pnpm test:ui`
+  (`scripts/ui-check-all.mjs`, which resets with `prisma/reset-ui-checks.ts`
+  and reseeds first), and both image builds. Playwright is installed in CI,
+  not in the workspace; the suites find it through `PLAYWRIGHT_MODULE`.
 
 ### Request lifecycle (v1.4)
 

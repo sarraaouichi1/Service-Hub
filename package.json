@@ -7,9 +7,13 @@
     "build": "pnpm --filter @service-hub/shared build && pnpm --filter \"./apps/*\" build",
     "lint": "pnpm --recursive lint",
     "typecheck": "pnpm --recursive typecheck",
-    "test": "pnpm --recursive test",
+    "test": "pnpm test:unit && pnpm test:api",
     "db:migrate": "pnpm --filter @service-hub/api db:migrate",
-    "db:seed": "pnpm --filter @service-hub/api db:seed"
+    "db:seed": "pnpm --filter @service-hub/api db:seed",
+    "test:unit": "pnpm --filter @service-hub/shared test",
+    "test:api": "pnpm --filter @service-hub/api test",
+    "test:ui": "node scripts/ui-check-all.mjs",
+    "check": "pnpm typecheck && pnpm lint && pnpm build"
   },
   "packageManager": "pnpm@10.33.0"
 }

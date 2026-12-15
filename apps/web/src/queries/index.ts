@@ -25,6 +25,7 @@ import { useAuth } from "../modules/auth/useAuth";
  * spelling its key differently.
  */
 export const keys = {
+  authConfig: ["auth", "config"] as const,
   projects: ["projects"] as const,
   project: (id: number) => ["projects", id] as const,
   projectConfiguration: (id: number) => ["projects", id, "configuration"] as const,
@@ -59,6 +60,9 @@ export const keys = {
 const REFERENCE = { staleTime: Infinity, gcTime: Infinity };
 
 // ─── Reads ──────────────────────────────────────────────────────────────────
+/** Settings the sign-in page needs; they change only with a redeploy. */
+export const useAuthConfig = () => useQuery({ queryKey: keys.authConfig, queryFn: api.getAuthConfig, staleTime: Infinity });
+
 export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: api.listProjects });
 export const useProject = (id: number | undefined) =>
   useQuery({

@@ -1,0 +1,124 @@
+# The verification gate, run on every push and pull request: the same checks
+# that are run by hand before a release (see DEPLOYMENT.md). Deploying is left
+# to the DevOps team's pipeline; the last job only proves both images build.
+name: CI
+
+on:
+  push:
+    branches: [main, "feature/**"]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: "22"
+  # Test-only values; nothing here is used outside CI.
+  DATABASE_URL: postgresql://servicehub:servicehub@localhost:5432/servicehub
+  SESSION_SECRET: ci-only-secret-not-used-anywhere-else-0123456789
+  SEED_PASSWORD: ChangeMe123!dev
+
+jobs:
+  checks:
+    name: Typecheck, lint, build, unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @service-hub/api db:generate
+      - run: pnpm check
+      - run: pnpm test:unit
+
+  api-tests:
+    name: API tests (real PostgreSQL)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: servicehub
+          POSTGRES_PASSWORD: servicehub
+          POSTGRES_DB: servicehub
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U servicehub" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @service-hub/api db:generate
+      - run: pnpm --filter @service-hub/shared build
+      - run: pnpm db:migrate
+      # The tests expect the seeded examples.
+      - run: pnpm db:seed
+      - run: pnpm test:api
+
+  ui-tests:
+    name: Browser checks (11 suites)
+    runs-on: ubuntu-latest
+    needs: checks
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: servicehub
+          POSTGRES_PASSWORD: servicehub
+          POSTGRES_DB: servicehub
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U servicehub" --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      BASE: http://localhost:5173
+      SHOTS: /tmp/ui-shots
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @service-hub/api db:generate
+      - run: pnpm db:migrate
+      # The suites are plain scripts; Playwright is installed for them here
+      # rather than added to the workspace.
+      - name: Install Playwright and Chromium
+        run: |
+          npm install -g playwright@1.63.0
+          npx -y playwright@1.63.0 install --with-deps chromium
+          echo "PLAYWRIGHT_MODULE=$(npm root -g)/playwright" >> "$GITHUB_ENV"
+      - name: Start the app
+        run: |
+          pnpm dev > /tmp/dev.log 2>&1 &
+      - run: pnpm test:ui
+      - name: Keep screenshots and the app log
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-check-output
+          path: |
+            /tmp/ui-shots
+            /tmp/dev.log
+
+  images:
+    name: Build container images
+    runs-on: ubuntu-latest
+    needs: checks
+    steps:
+      - uses: actions/checkout@v4
+      # Tagged with the commit; /api/health reports it as `version`.
+      - run: docker build -f apps/api/Dockerfile --build-arg APP_VERSION=${{ github.sha }} -t service-hub-api:${{ github.sha }} .
+      - run: docker build -f apps/web/Dockerfile -t service-hub-web:${{ github.sha }} .
+      # Pushing to the registry (e.g. Amazon ECR) is added once DevOps provide
+      # it: log in with their role, tag with the registry address, push.

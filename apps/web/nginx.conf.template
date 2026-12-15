@@ -1,3 +1,7 @@
+# Rendered at container start by the nginx image's envsubst step: only
+# variables set in the environment are replaced, so nginx's own $variables
+# below stay as they are. API_UPSTREAM defaults to api:3001 (docker compose);
+# on ECS with both containers in one task it is localhost:3001.
 server {
   listen 8080;
   server_name _;
@@ -6,7 +10,7 @@ server {
   # The API is served from the same origin as the app, so the session cookie
   # is a first-party cookie and CORS never enters into it.
   location /api/ {
-    proxy_pass http://api:3001;
+    proxy_pass http://${API_UPSTREAM};
     proxy_http_version 1.1;
     # $http_host keeps the port; $host drops it, which would break the API's
     # same-origin check for any address reached on a non-default port.
@@ -18,15 +22,28 @@ server {
     # base64, and an Excel import up to 3 × 5 MB; the API sets the exact limit
     # per route, so this only has to be above the largest of them.
     client_max_body_size 32m;
+    # The API sets its own headers (downloads carry a sandboxing CSP); only
+    # HSTS is added here. Browsers ignore it over plain HTTP, so local use is safe.
+    add_header Strict-Transport-Security "max-age=31536000" always;
   }
 
   # Client-side routing: unknown paths are the router's business, not a 404.
   location / {
     try_files $uri $uri/ /index.html;
+    include /etc/nginx/snippets/security-headers.conf;
   }
 
+  # The page that names the current bundle: never served from a stale cache,
+  # so a release reaches everyone on their next load.
+  location = /index.html {
+    add_header Cache-Control "no-cache";
+    include /etc/nginx/snippets/security-headers.conf;
+  }
+
+  # Built files carry a content hash in their names, so they can be cached for good.
   location ~* \.(js|css|woff2?|svg|png|jpg|ico)$ {
     expires 1y;
     add_header Cache-Control "public, immutable";
+    include /etc/nginx/snippets/security-headers.conf;
   }
 }

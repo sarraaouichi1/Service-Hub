@@ -101,3 +101,15 @@ export async function updateMyProfile(patch: {
   cached = Promise.resolve({ user: body.user });
   return body.user;
 }
+
+export interface AuthConfig {
+  provider: "local" | "oidc";
+  oidcConfigured: boolean;
+  /** Only when the server offers demo accounts (local demos); null in a real deployment. */
+  demo: { accounts: { label: string; email: string }[]; password: string } | null;
+}
+
+/** Answered without a session: the sign-in page needs it before anyone is signed in. */
+export function getAuthConfig(): Promise<AuthConfig> {
+  return request<AuthConfig>("/auth/config");
+}

@@ -28,5 +28,15 @@ RUN apk add --no-cache openssl \
 COPY --from=build --chown=app:app /app /app
 USER app
 EXPOSE 3001
+# The commit this image was built from, shown by /api/health.
+ARG APP_VERSION=dev
+ENV APP_VERSION=$APP_VERSION
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:3001/api/health >/dev/null || exit 1
 # Schema changes are applied on boot so a fresh database comes up usable.
-CMD ["sh", "-c", "pnpm --filter @service-hub/api db:deploy && pnpm --filter @service-hub/api start"]
+# With several API tasks, set RUN_MIGRATIONS=false and run
+# `pnpm --filter @service-hub/api db:deploy` once per release instead.
+# Node is started with exec so SIGTERM reaches its graceful shutdown; pnpm
+# would not pass it on.
+ENV RUN_MIGRATIONS=true
+CMD ["sh", "-c", "if [ \"$RUN_MIGRATIONS\" = true ]; then pnpm --filter @service-hub/api db:deploy || exit 1; fi; cd apps/api && exec node dist/src/index.js"]

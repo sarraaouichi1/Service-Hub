@@ -27,6 +27,8 @@ services:
       SESSION_SECRET: ${SESSION_SECRET:-dev-only-secret-change-me-at-least-32-chars}
       WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:8080}
       AUTH_PROVIDER: ${AUTH_PROVIDER:-local}
+      # Local demo: the sign-in page offers the demo accounts and db:seed may create them.
+      DEMO_ACCOUNTS: ${DEMO_ACCOUNTS:-true}
     depends_on:
       db:
         condition: service_healthy

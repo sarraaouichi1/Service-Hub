@@ -3,6 +3,7 @@ import cors from "@fastify/cors";
 import Fastify from "fastify";
 import type { FastifyError } from "fastify";
 import { authRoutes } from "./auth/routes.js";
+import { prisma } from "./db.js";
 import { SESSION_COOKIE, readSession } from "./auth/session.js";
 import { allowedOrigins, env, isProduction } from "./env.js";
 import { adminRoutes } from "./routes/admin.js";
@@ -85,7 +86,17 @@ export async function buildServer() {
     });
   });
 
-  app.get("/api/health", async () => ({ ok: true, provider: env.AUTH_PROVIDER }));
+  // Checks the database too, so a load balancer replaces a task that lost it.
+  // Answers 503 rather than throwing: a health check wants a status, not a stack.
+  app.get("/api/health", async (_request, reply) => {
+    try {
+      await prisma.$queryRaw`SELECT 1`;
+    } catch (error) {
+      app.log.error({ err: error }, "health check: database unreachable");
+      return reply.code(503).send({ ok: false, database: "unreachable", version: env.APP_VERSION });
+    }
+    return { ok: true, provider: env.AUTH_PROVIDER, version: env.APP_VERSION };
+  });
 
   await app.register(async (api) => {
     await authRoutes(api);

@@ -14,6 +14,10 @@ RUN pnpm --filter @service-hub/shared build \
  && pnpm --filter @service-hub/web build
 
 FROM nginx:1.27-alpine AS runtime
-COPY apps/web/nginx.conf /etc/nginx/conf.d/default.conf
+# Where /api/ is forwarded: the compose service name by default; on ECS with
+# both containers in one task, set API_UPSTREAM=localhost:3001.
+ENV API_UPSTREAM=api:3001
+COPY apps/web/nginx.conf.template /etc/nginx/templates/default.conf.template
+COPY apps/web/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /app/apps/web/dist /usr/share/nginx/html
 EXPOSE 8080

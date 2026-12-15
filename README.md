@@ -317,17 +317,19 @@ copy and send; the envelope button on a pending user's row issues a new one.
 ## Verifying
 
 ```bash
-pnpm typecheck                               # every package
-pnpm lint
-pnpm build
-pnpm --filter @service-hub/shared test       # schema, migration and RBAC unit tests
-pnpm --filter @service-hub/api test          # auth + RBAC against a real database
+pnpm check        # typecheck, lint and build every package
+pnpm test:unit    # schema, migration and RBAC unit tests
+pnpm test:api     # auth + RBAC against a real database (Postgres migrated and seeded)
+pnpm test:ui      # all browser suites against the running app (pnpm dev); resets and reseeds first
 ```
+
+The CI pipeline (`.github/workflows/ci.yml`) runs all four on every push, and
+builds both container images. Deploying is described in `DEPLOYMENT.md`.
 
 The API tests need Postgres up and the schema migrated; they run the real server
 rather than replacing the parts that matter.
 
-Browser checks (Playwright, app running on :5173, demo data seeded):
+Browser checks one by one (Playwright, app running on :5173, demo data seeded):
 
 ```bash
 node scripts/ui-check.cjs           # wizard, admin screens, invitations, themes
@@ -361,6 +363,7 @@ is, `packages/shared/src/rbac.ts` says what they may do.
 
 ## Environment
 
-See `.env.example`. `SESSION_SECRET` must be set to something real before this is
+See `.env.example` for local use and `.env.production.example` for a real
+deployment. `SESSION_SECRET` must be set to something real before this is
 deployed anywhere — rotating it signs everyone out, which is the intended way to
 revoke every session at once.
