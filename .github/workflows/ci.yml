@@ -120,5 +120,11 @@ jobs:
       # Tagged with the commit; /api/health reports it as `version`.
       - run: docker build -f apps/api/Dockerfile --build-arg APP_VERSION=${{ github.sha }} -t service-hub-api:${{ github.sha }} .
       - run: docker build -f apps/web/Dockerfile -t service-hub-web:${{ github.sha }} .
+      # The image renders its nginx template at start; check the result is a
+      # valid config for both upstreams it is meant for.
+      - name: Check the web image's nginx config
+        run: |
+          docker run --rm --add-host api:127.0.0.1 service-hub-web:${{ github.sha }} nginx -t
+          docker run --rm -e API_UPSTREAM=localhost:3001 service-hub-web:${{ github.sha }} sh -c '/docker-entrypoint.sh nginx -t && grep -q "proxy_pass http://localhost:3001;" /etc/nginx/conf.d/default.conf'
       # Pushing to the registry (e.g. Amazon ECR) is added once DevOps provide
       # it: log in with their role, tag with the registry address, push.
