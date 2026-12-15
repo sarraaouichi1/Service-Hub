@@ -41,7 +41,7 @@ export const WIZARD_STEPS: WizardStepDef[] = [
     num: 5,
     label: "Step 05",
     name: "Delivery Check",
-    subtitle: "The contract date and, if you have it, the sales order number. Sales checks both after you submit.",
+    subtitle: "The contract date and, if you have it, the purchase number. Sales checks both after you submit.",
   },
   {
     num: 6,
