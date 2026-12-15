@@ -36,7 +36,7 @@ export function SalesApprovalStep() {
           <div className="row">
             <IconTile name="creditCard" tone="ink" />
             <div>
-              <div className="card-title">Contract &amp; sales order</div>
+              <div className="card-title">Contract &amp; purchase number</div>
               <div className="card-desc">Sales checks these after you submit</div>
             </div>
           </div>
@@ -50,7 +50,7 @@ export function SalesApprovalStep() {
               value={contractDate} aria-label="Contract valid until"
               onChange={(e) => choose("contractDate", e.target.value)} />
           </Field>
-          <Field label="Sales order number" error={message("salesOrderNumber")}
+          <Field label="Purchase number" error={message("salesOrderNumber")}
             hint="If you already have it. Sales enters or confirms it before deployment">
             <input {...input("salesOrderNumber", "mono")} placeholder="e.g. 4500123456" autoComplete="off" />
           </Field>
@@ -74,7 +74,7 @@ export function SalesApprovalStep() {
 
       <Callout tone="neutral" title="What happens after you submit">
         <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
-          <Icon name="bell" size={13} /> The Sales team is notified. They check the contract and the sales order number, then pass the request to DevOps, who set the customer up.
+          <Icon name="bell" size={13} /> The Sales team is notified. They check the contract and the purchase number, then pass the request to DevOps, who set the customer up.
           You are notified when it is live, or if Sales sends it back with a question.
         </span>
       </Callout>
