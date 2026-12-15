@@ -383,6 +383,35 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   `apps/api/prisma/remove-test-requests.ts` removes those requests by exact
   name, and `ui-check-process.cjs` uses it before each run.
 
+### smart select, smart tenant and mobility CONNECT sheets (v1.6)
+
+- **All six products now have a sheet** in `productSheets.ts`; only the legacy
+  ids (`econnect`, `eaccess`) are sheetless. These three star nothing but
+  smart select's product sheets, so their `PRODUCT_REQUIRED_FIELDS` are empty
+  arrays — present, because an entry is what makes a product "have a sheet".
+- **They run on entervo connect** (`RUNS_ON_CONNECT`, `withConnect` in
+  `products.ts`): selecting one selects connect, connect can't be removed while
+  one is there, and the schema refuses a request that has one without connect.
+  Ticking one at a car park ticks connect there too.
+- **Car park rows live on each facility**, not on the request:
+  `CAR_PARK_FIELDS` lists them with the registry rule each is checked against,
+  `facilityAsks(services, key)` decides which a car park shows. Mobility's
+  "Type" *is* the connect carpark type. Opening hours per weekday are
+  `hoursMonFrom` … `hoursSunTo`. They are stored in `Facility.details` (JSON),
+  so a new car park row needs no migration.
+- **smart select's products are flat keys** `sp_<type>_<1-3>_<field>`
+  (`SELECT_PRODUCT_TYPES`), one per sheet cell, so they store, diff and copy
+  like every other setting. A product column in use needs the sheet's
+  "*mandatory" (`selectProductProblems`); values reuse the registry's
+  contract/time card/bundle/prepaid rules (ids 26–37).
+- **`normalizeDraft` moves the earlier request-wide garage fields onto each car
+  park and the single sample products into product 1** — only for requests
+  with mobility CONNECT or smart select, the two that had them.
+- **The Excel import doesn't read these three sheets yet**: their template
+  carries example answers in the value column, so the input cells need a
+  filled-in customer sheet to pin down. `test/selectTenantMobility.test.ts`
+  lists every sheet row with the form key that holds it.
+
 ### Request lifecycle (v1.4)
 
 - **`packages/shared/src/lifecycle.ts` decides who may send back, reject,

@@ -736,7 +736,7 @@ async function main() {
 
   // Every change goes straight to DevOps — a car park too.
   const cfg2 = (await call(`/api/installations/${instId}/configuration`, { cookie: pm3 })).body as typeof cfg;
-  const withPark = { ...cfg2.configuration, facilities: [...(cfg2.configuration.facilities as object[]), { id: "9001", name: "Car Park Z", city: "Gillingham", inpayEntry: 30, inpayPayment: 30, cellComputer: "cc-medway-2", services: ["smart-web-pay"] }] };
+  const withPark = { ...cfg2.configuration, facilities: [...(cfg2.configuration.facilities as object[]), { id: "9001", name: "Car Park Z", city: "Gillingham", inpayEntry: 30, inpayPayment: 30, cellComputer: "cc-medway-2", services: ["smart-web-pay"], postalCode: "ME7 5NY", spaces: "120", hoursMonFrom: "07:00" }] };
   const park = await call(`/api/installations/${instId}/changes`, { method: "POST", cookie: pm3, body: JSON.stringify({ configuration: withPark }) });
   check("adding a car park goes straight to DevOps", (park.body?.request as { status: string }).status, "approved");
   const parkId = (park.body?.request as { id: number }).id;
@@ -744,6 +744,10 @@ async function main() {
   check("DevOps is notified, told to apply it to the installation", (await prisma.notification.findFirst({ where: { projectId: parkId, title: { startsWith: "Change request" } } }))?.desc.includes("apply to the installation"), true);
   check("DevOps applies it", (await call(`/api/projects/${parkId}`, { method: "PATCH", cookie: devops3, body: JSON.stringify({ status: "onboarded" }) })).status, 200);
   check("and once applied the car park is there", ((await detail(pm3)).body?.installation as Detail).facilities.map(f => f.name).includes("Car Park Z"), true);
+  check("with the sheets' other car park rows kept beside its columns",
+    (await prisma.facility.findFirstOrThrow({ where: { installationId: instId, key: "9001" } })).details, { spaces: "120", postalCode: "ME7 5NY", hoursMonFrom: "07:00" });
+  const parkBack = ((await call(`/api/installations/${instId}/configuration`, { cookie: pm3 })).body as typeof cfg).configuration.facilities as Record<string, unknown>[];
+  check("and a change request starts from them again", [parkBack.find(f => f.id === "9001")?.postalCode, parkBack.find(f => f.id === "9001")?.hoursMonFrom], ["ME7 5NY", "07:00"]);
 
   // Buying another product a year later: also straight to DevOps.
   const cfg3 = (await call(`/api/installations/${instId}/configuration`, { cookie: pm3 })).body as typeof cfg;

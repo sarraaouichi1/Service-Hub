@@ -18,6 +18,8 @@ export function OperatorStep() {
   const needsCity = needs("city");
   const needsOpId = needs("opId");
   const needsCurrency = needs("currency");
+  // The smart select and mobility sheets ask the operator's billing / invoice address.
+  const billing = selectedList.includes("smart-select") || selectedList.includes("mobility-connect");
 
   // Choosing a country fills its locale; changing it again replaces what the
   // previous one filled in but not what the person picked (localeForCountryChange).
@@ -63,13 +65,34 @@ export function OperatorStep() {
         </Field>
         )}
         {asks("address") && (
-          <Field label="Operator Address" span2 error={message("address")} hint="Also used for the smart pay API">
-          <input {...input("address")} placeholder="Street, postcode, city" />
+          <Field label={billing ? "Street / address" : "Operator Address"} span2 error={message("address")}
+            hint={billing ? "Billing / invoice address (smart select, mobility CONNECT)" : "Also used for the smart pay API"}>
+          <input {...input("address")} placeholder={billing ? "e.g. Hohe Straße 12" : "Street, postcode, city"} />
+        </Field>
+        )}
+        {asks("zipCode") && (
+          <Field label="Postal code" error={message("zipCode")}>
+          <input {...input("zipCode")} placeholder="e.g. 50667" />
         </Field>
         )}
         {asks("city") && (
           <Field label="City" required={needsCity} error={message("city")} hint="Location city — smart web pay and entervo connect">
           <input {...input("city")} placeholder="e.g. London" />
+        </Field>
+        )}
+        {asks("taxId") && (
+          <Field label="VAT number / tax ID" error={message("taxId")} hint="Billing / invoice address">
+          <input {...input("taxId", "mono")} placeholder="e.g. DE123456789" />
+        </Field>
+        )}
+        {asks("executiveDirectors") && (
+          <Field label="Executive directors" error={message("executiveDirectors")} hint="smart select billing address">
+          <input {...input("executiveDirectors")} placeholder="e.g. Anna Schmidt, Jonas Weber" />
+        </Field>
+        )}
+        {asks("localCourt") && (
+          <Field label="Local court (register)" error={message("localCourt")} hint="smart select billing address">
+          <input {...input("localCourt")} placeholder="e.g. Amtsgericht Köln, HRB 12345" />
         </Field>
         )}
 

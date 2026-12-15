@@ -5,7 +5,8 @@ import { useSaveDraft } from "../context/useSaveDraft";
 import { useStepFields } from "./useStepFields";
 import { useChangeForm } from "../../../components/formMode";
 import { useFormContext } from "react-hook-form";
-import type { OnboardingForm } from "../../../types";
+import type { OnboardingForm, ProductId } from "../../../types";
+import { RUNS_ON_CONNECT, withConnect } from "@service-hub/shared";
 
 export function ProductSelectionStep() {
   const products = useProducts();
@@ -19,12 +20,17 @@ export function ProductSelectionStep() {
   const selectedList = selectedStr ? selectedStr.split(",").filter(Boolean) : [];
   const error = message("product");
 
+  // smart select, smart tenant and mobility CONNECT run on entervo connect:
+  // picking one picks connect too, and connect stays while one of them is there.
+  const connectNeededBy = selectedList.filter(p => RUNS_ON_CONNECT.includes(p as ProductId));
+
   const toggleProduct = (id: string) => {
     let nextList: string[];
     if (selectedList.includes(id)) {
+      if (id === "entervo-connect" && connectNeededBy.length) return;
       nextList = selectedList.filter(item => item !== id);
     } else {
-      nextList = [...selectedList, id];
+      nextList = withConnect([...selectedList, id] as ProductId[]);
     }
 
     const nextProductVal = nextList.join(",");
@@ -157,6 +163,11 @@ export function ProductSelectionStep() {
                     </div>
                   )}
 
+                  {p.id === "entervo-connect" && isSelected && connectNeededBy.length > 0 && (
+                    <div className="notif-bar info" style={{ margin: "0 0 8px", fontSize: 12 }}>
+                      Included automatically: {connectNeededBy.map(id => list.find(x => x.id === id)?.name ?? id).join(", ")} {connectNeededBy.length === 1 ? "runs" : "run"} on entervo connect.
+                    </div>
+                  )}
                   <div style={{ fontSize: 12.5, color: "var(--gray-600)", lineHeight: 1.5, marginBottom: 12 }}>{p.desc}</div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
                     {p.fields.map((f, i) => (

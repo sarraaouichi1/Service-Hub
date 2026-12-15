@@ -39,7 +39,7 @@ export const PRODUCTS: ProductDefinition[] = [
     icon: "🚗",
     color: "#0284C7",
     bg: "#E0F2FE",
-    fields: ["Garage Basic Info", "Opening Hours & Lanes", "Geo Coordinates", "Mobility Provider Keys"],
+    fields: ["Car Park Data & Lanes", "Opening Hours per Weekday", "Address & Geo Coordinates", "Invoice Address & Mobility Provider"],
   },
   {
     id: "smart-select",
@@ -48,7 +48,7 @@ export const PRODUCTS: ProductDefinition[] = [
     icon: "🎛️",
     color: "#D97706",
     bg: "#FEF3C7",
-    fields: ["Portal URL & Branding", "Payment Types & Webshop", "Special Functions", "Product Packages"],
+    fields: ["Portal URL, Branding & DKIM Email", "Payment Provider & Type", "Car Parks & Special Functions", "Contract, Time Card, Slot Bundle & Prepaid"],
   },
   {
     id: "smart-tenant",
@@ -57,7 +57,7 @@ export const PRODUCTS: ProductDefinition[] = [
     icon: "🏢",
     color: "#E11D48",
     bg: "#FFE4E6",
-    fields: ["Tenant Subdomain", "Branding & DKIM Email", "Garage Facilities", "Automated Closing Rules"],
+    fields: ["Tenant URL & Project Name", "Branding & DKIM Email", "Car Park Information", "Automatic Closing & Boost"],
   },
 ];
 

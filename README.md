@@ -340,6 +340,7 @@ node scripts/ui-check-drafts.cjs         # several drafts, the duplicate operato
 node scripts/ui-check-import.cjs         # Excel import (SHEETS_DIR=… to also import real filled-in sheets)
 node scripts/ui-check-attachments.cjs    # files on drafts and requests, key-file access, soft warnings
 node scripts/ui-check-process.cjs        # the whole New Onboarding process as each role, incl. country → language/currency
+node scripts/ui-check-products.cjs       # smart select / smart tenant / mobility CONNECT as their sheets ask, connect auto-selected
 ```
 
 `ui-check.cjs` uses the partner's seeded draft and invites `ola.operator@example.com`:

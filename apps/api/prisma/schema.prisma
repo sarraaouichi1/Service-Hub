@@ -315,6 +315,9 @@ model Facility {
   cellComputer   CellComputer? @relation(fields: [cellComputerId], references: [id], onDelete: SetNull)
   services       String[]      @default([])
   mediaTypes     String[]      @default([])
+  /// The product sheets' other car park rows (address, spaces, opening hours…), by form key.
+  /// Read and written whole; nothing searches on them, so a new sheet row needs no migration.
+  details        Json          @default("{}")
 
   @@unique([installationId, key])
 }

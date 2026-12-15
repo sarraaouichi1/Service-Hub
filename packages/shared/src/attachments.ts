@@ -9,9 +9,12 @@
  * the request's history.
  */
 export const ATTACHMENT_KINDS = [
-  { id: "logo", label: "Logo", hint: "PNG or JPEG, at least 150 px high (smart web pay)", extensions: ["png", "jpg", "jpeg", "webp"], restricted: false },
+  { id: "logo", label: "Logo", hint: "PNG, JPEG or GIF; at least 150 px high for smart web pay", extensions: ["png", "jpg", "jpeg", "gif", "webp"], restricted: false },
   { id: "key-file", label: "PSP key file", hint: "The key or certificate file the PSP provided — handled as a credential", extensions: ["pem", "key", "p12", "pfx", "crt", "cer", "jks"], restricted: true },
   { id: "contract", label: "Contract or order", hint: "PDF", extensions: ["pdf"], restricted: false },
+  // smart select shows both to end consumers ("as PDF-file").
+  { id: "terms", label: "Terms and conditions", hint: "PDF, shown to end consumers (smart select)", extensions: ["pdf"], restricted: false },
+  { id: "privacy", label: "Privacy policy", hint: "PDF, shown to end consumers (smart select)", extensions: ["pdf"], restricted: false },
   { id: "other", label: "Other document", hint: "PDF, image, text, Excel or Word", extensions: ["pdf", "png", "jpg", "jpeg", "webp", "txt", "csv", "xlsx", "xlsm", "docx"], restricted: false },
 ] as const;
 

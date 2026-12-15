@@ -25,6 +25,23 @@ export function needsPaymentProvider(products: readonly ProductId[]): boolean {
   return products.some((p) => PAYMENT_PRODUCTS.includes(p));
 }
 
+/**
+ * Products that run on entervo connect: selecting one selects connect too,
+ * and connect can't be taken away while one of them is there. Asked for by
+ * the business — these sit on top of the connect interface.
+ */
+export const RUNS_ON_CONNECT: readonly ProductId[] = ["smart-select", "smart-tenant", "mobility-connect"];
+
+/** The products that need connect, among these, or [] when connect is already there. */
+export function needsConnect(products: readonly ProductId[]): ProductId[] {
+  return products.includes("entervo-connect") ? [] : products.filter((p) => RUNS_ON_CONNECT.includes(p));
+}
+
+/** The selection with entervo connect added after the others when one of them runs on it. */
+export function withConnect(products: readonly ProductId[]): ProductId[] {
+  return needsConnect(products).length ? [...products, "entervo-connect"] : [...products];
+}
+
 /** A stable handle for a new cell computer row; see `CellComputer.key`. */
 export function newCellComputerKey(): string {
   return `cc-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -86,6 +103,9 @@ export function normalizeDraft(input: OnboardingForm | null | undefined): Onboar
     });
   }
 
+  migrateCarParkFields(draft, flat);
+  migrateSelectProducts(flat);
+
   // Payment methods were per-name toggles (`pm_Visa`); the PSP forms keep them
   // as the sheet's values in `pspConfig.methods`.
   if (!draft.pspConfig) {
@@ -96,4 +116,61 @@ export function normalizeDraft(input: OnboardingForm | null | undefined): Onboar
     if (legacyMethods.length) draft.pspConfig = { fields: {}, methods: legacyMethods };
   }
   return draft;
+}
+
+/**
+ * Before the mobility CONNECT and smart select sheets were followed, the car
+ * park figures were asked once per request. The sheets ask them per car park,
+ * so an older request's values move onto each of its car parks that has none.
+ */
+const LEGACY_CAR_PARK_FIELDS: Record<string, keyof Facility> = {
+  heightLimit: "heightLimit", parkingLots: "spaces", totalSpaces: "spaces", chargingStations: "chargingStations",
+  costCenter: "costCenter", entryLanes: "entryLanes", exitLanes: "exitLanes", dailyMax: "dailyMax", latitude: "geo",
+};
+
+function migrateCarParkFields(draft: OnboardingForm, flat: Record<string, unknown>) {
+  const moved: Partial<Record<keyof Facility, string>> = {};
+  for (const [from, to] of Object.entries(LEGACY_CAR_PARK_FIELDS)) {
+    const v = flat[from];
+    if (typeof v === "string" && v.trim() && !moved[to]) moved[to] = v;
+  }
+  if (moved.geo && typeof flat.longitude === "string" && flat.longitude.trim()) moved.geo = `${moved.geo}, ${flat.longitude}`;
+  if (typeof flat.open247 === "boolean") moved.open247 = flat.open247 ? "Yes" : "No";
+  if (typeof flat.accessOutsideHours === "boolean") moved.accessOutsideHours = flat.accessOutsideHours ? "Yes" : "No";
+  const legacyType = typeof flat.carparkType === "string" && flat.carparkType ? flat.carparkType : undefined;
+  // Only those two products ever had the request-wide fields.
+  const products = parseProducts(draft.product);
+  if (!products.includes("mobility-connect") && !products.includes("smart-select")) return;
+  if (Array.isArray(draft.facilities) && draft.facilities.length > 0) {
+    draft.facilities = draft.facilities.map((row) => {
+      const next: Facility = { ...row };
+      for (const [key, value] of Object.entries(moved) as [keyof Facility, string][]) {
+        if (next[key] === undefined || next[key] === "") (next as unknown as Record<string, unknown>)[key] = value;
+      }
+      if (legacyType && !next.carparkType) next.carparkType = legacyType as Facility["carparkType"];
+      return next;
+    });
+    for (const key of [...Object.keys(LEGACY_CAR_PARK_FIELDS), "longitude", "open247", "accessOutsideHours", "carparkType"]) delete flat[key];
+  }
+}
+
+/** The single sample products the form had become product one of each type. */
+const LEGACY_SELECT_PRODUCTS: Record<string, string> = {
+  contractProductName: "sp_contract_1_name", contractOneTimeFee: "sp_contract_1_oneTimeFee",
+  contractRecurringFee: "sp_contract_1_recurringFee", contractMinLeaseMonths: "sp_contract_1_minTerm",
+  contractNoticePeriod: "sp_contract_1_noticePeriod", contractMaxBookings: "sp_contract_1_maxBookings",
+  timeCardProductName: "sp_timeCard_1_name", timeCardFee: "sp_timeCard_1_oneTimeFee", timeCardDuration: "sp_timeCard_1_period",
+  bundleProductName: "sp_slotBundle_1_name", bundleFee: "sp_slotBundle_1_oneTimeFee", bundleSlotsCount: "sp_slotBundle_1_slots",
+  bundleSlotDuration: "sp_slotBundle_1_slotDuration", bundleOverstayFee: "sp_slotBundle_1_overstayFee",
+  prepaidProductName: "sp_prepaid_1_name", prepaidPrice: "sp_prepaid_1_price", prepaidCredit: "sp_prepaid_1_credit",
+  prepaidMinBalance: "sp_prepaid_1_minBalance",
+};
+
+function migrateSelectProducts(flat: Record<string, unknown>) {
+  for (const [from, to] of Object.entries(LEGACY_SELECT_PRODUCTS)) {
+    if (!(from in flat)) continue;
+    const v = flat[from];
+    if (typeof v === "string" && v.trim() && !(typeof flat[to] === "string" && (flat[to] as string).trim())) flat[to] = v;
+    delete flat[from];
+  }
 }

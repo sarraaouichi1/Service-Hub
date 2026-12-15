@@ -1,4 +1,4 @@
-import type { FormTextKey, ProductId } from "./domain.js";
+import type { Facility, FormTextKey, ProductId, SelectProductField, SelectProductKey, SelectProductType, WeekdayKey } from "./domain.js";
 
 /**
  * What each product's official onboarding sheet marks as required (*).
@@ -7,6 +7,14 @@ import type { FormTextKey, ProductId } from "./domain.js";
  *   smart validation — "smart validation ONBOARDING SHEET (Version 4.4)"
  *   smart web pay    — "smart web pay ONBOARDING SHEET (Version 3.1)"
  *   entervo connect  — "entervo connect ONBOARDING SHEET (Version 3.0)"
+ *   smart select     — "smart select - english.xlsx" (config, car park, function
+ *                      and four product-type sheets)
+ *   smart tenant     — "smart tenant - project name.xlsx"
+ *   mobility CONNECT — "mobility CONNECT.xlsx"
+ *
+ * The last three star nothing outside smart select's product sheets (checked
+ * in `selectProductProblems`), so their lists here are empty — but present:
+ * a product with an entry has a sheet, and the form asks only what it has.
  *
  * A field is required when *any* selected product's sheet requires it, which
  * is why these are per-product lists rather than flags on the step schemas.
@@ -66,6 +74,9 @@ export const PRODUCT_REQUIRED_FIELDS: Partial<Record<ProductId, readonly Require
     { key: "adminEmail", message: "Administrator e-mail is required" },               // A23
     { key: "adminName", message: "Administrator name is required" },                  // A24
   ],
+  "smart-select": [],
+  "smart-tenant": [],
+  "mobility-connect": [],
 };
 
 /**
@@ -104,7 +115,198 @@ export const SHEET_FIELDS: Partial<Record<ProductId, readonly string[]>> = {
     "onlineAuth", "customerMedia", "counting", "deviceControl",                               // A33–A36 (YES/NO only)
     "facility.carparkType",                                                                   // A39 table
   ],
+  // "smart select config" sheet; "car park infomation" (6 columns); "function";
+  // the four product sheets are `SELECT_PRODUCT_TYPES`. LocationID is S&B's.
+  "smart-select": [
+    "portalUrl", "projectName", "senderEmail", "senderDomain", "selectLogo", "brandColors",  // A11–A29
+    "selectTerms", "selectPrivacy", "selectPsp", "paymentType", "mainAreaConcept",            // A31–A45
+    "opName", "address", "zipCode", "city", "country", "taxId", "executiveDirectors", "localCourt", // A50–A64
+    "facility.address", "facility.postalCode", "facility.city", "facility.currency", "facility.spaces", // car park A9–A19
+    "facility.vatRate", "facility.open247", "facility.openingHours", "facility.media",                // A21–A32
+    "autoCheckout", "minParkingDuration", "checkInterval", "overstayDuration",                // function A13–A19
+    "boostFunction", "productWebshop", "autoDeactivation",                                   // A23, A29, A36
+  ],
+  // "Parkhausinformationen" (smart tenant - Configuration). LocationID is S&B's.
+  "smart-tenant": [
+    "stUrl", "stProjectName", "stSenderEmail", "stSenderDomain", "stLogo", "stBranding",     // A14–A29
+    "stOperatorEmails", "stMarketingContact",                                                  // A31, A35
+    "facility.address", "facility.postalCode", "facility.city", "facility.currency", "facility.spaces", // A41–A51
+    "facility.vatRate", "facility.open247", "facility.openingHours", "facility.qrFallback",            // A53–A65
+    "stAutoClose", "stCloseMinDuration", "stCloseInterval", "stCloseDuration", "stBoost",     // A85–A95
+  ],
+  // "Parkhausinformationen" (Car park information). One sheet per car park;
+  // its "Type" is the connect carpark type. S&B Location ID is S&B's.
+  "mobility-connect": [
+    "facility.carparkType", "facility.heightLimit", "facility.spaces", "facility.chargingStations", // A11–A22
+    "facility.costCenter", "facility.entryLanes", "facility.exitLanes",                              // A24–A28
+    "facility.open247", "facility.hours",                                                             // F11–I19
+    "facility.address", "facility.postalCode", "facility.city", "facility.geo",                       // A34–A43
+    "opName", "address", "taxId", "opEmail",                                                          // A48–A55 invoice address
+    "facility.dailyMax", "facility.accessOutsideHours", "mobilityProvider",                          // F34, F48, A58
+  ],
 };
+
+/** Whether any of these services' sheets has this car park field ("facility.<key>"). */
+export function facilityAsks(services: readonly string[], key: string): boolean {
+  return services.some((p) => (SHEET_FIELDS[p as ProductId] ?? []).includes(`facility.${key}`));
+}
+
+export const YES_NO = ["Yes", "No"] as const;
+/** The select and tenant sheets' currency list, per car park. */
+export const CAR_PARK_CURRENCIES = ["EUR", "CHF", "GBP", "USD"] as const;
+/** The logo / document rows: "attached, will be given later". */
+export const DOCUMENT_STATES = ["Attached", "Will be given later"] as const;
+/** smart select config A37: the sheet's own provider list ("Please provide details separately"). */
+export const SELECT_PSPS = ["3c / planet", "NMI", "Stripe", "CCV", "Worldline", "Moneris"] as const;
+/** smart select config A40, with the explanation from C41. */
+export const SELECT_PAYMENT_TYPES = [
+  { value: "No billing", hint: "No payment from the user" },
+  { value: "Monthly (invoice)", hint: "One invoice per month, no payment in the system" },
+  { value: "Monthly (encashment)", hint: "One invoice, automatic payment once per month" },
+  { value: "Pay-as-you-go (invoice)", hint: "One invoice per usage, no payment in the system" },
+  { value: "Pay-as-you-go (encashment)", hint: "Automatic payment for each usage" },
+  { value: "Daily (invoice)", hint: "One invoice per day, no payment in the system" },
+  { value: "Daily (encashment)", hint: "Automatic payment every day" },
+] as const;
+/** mobility CONNECT's "Type", as the connect carpark types it is. */
+export const MOBILITY_CARPARK_TYPES = { MSCP: "Parkhaus (multi-storey)", UGCP: "Tiefgarage (underground)", PA: "Parkplatz (park area)" } as const;
+
+export const WEEKDAYS: readonly { key: WeekdayKey; label: string }[] = [
+  { key: "Mon", label: "Monday" }, { key: "Tue", label: "Tuesday" }, { key: "Wed", label: "Wednesday" },
+  { key: "Thu", label: "Thursday" }, { key: "Fri", label: "Friday" }, { key: "Sat", label: "Saturday" }, { key: "Sun", label: "Sunday" },
+];
+
+/**
+ * A car park row from the select, tenant or mobility sheets. `rule` names the
+ * registry rule its value is checked against, so an administrator's switch for
+ * that rule governs it here too.
+ */
+export interface CarParkField {
+  key: Exclude<keyof Facility, "services" | "mediaTypes" | "id" | "name" | "cellComputer">;
+  label: string;
+  kind: "text" | "number" | "yesNo" | "currency";
+  hint?: string;
+  placeholder?: string;
+  rule?: FormTextKey;
+  /** Only while the car park isn't open 24/7. */
+  whenNot247?: boolean;
+}
+
+/** In the order the sheets list them. The form draws a field when a service running there has it. */
+export const CAR_PARK_FIELDS: readonly CarParkField[] = [
+  { key: "address", label: "Street / address", kind: "text", placeholder: "e.g. Hohe Straße 12" },
+  { key: "postalCode", label: "Postal code", kind: "text", placeholder: "e.g. 50667" },
+  { key: "city", label: "City", kind: "text", placeholder: "e.g. Köln" },
+  { key: "geo", label: "Latitude, longitude", kind: "text", placeholder: "e.g. 50.9375, 6.9603" },
+  { key: "currency", label: "Currency", kind: "currency" },
+  { key: "spaces", label: "Parking spaces (total)", kind: "number", hint: "Digits only", rule: "parkingLots" },
+  { key: "vatRate", label: "VAT rate (%)", kind: "number", placeholder: "e.g. 19", rule: "vat" },
+  { key: "heightLimit", label: "Height limit (m)", kind: "number", placeholder: "e.g. 2.10", rule: "heightLimit" },
+  { key: "chargingStations", label: "Electric charging stations", kind: "number", hint: "Digits only", rule: "chargingStations" },
+  { key: "costCenter", label: "Cost center", kind: "text" },
+  { key: "entryLanes", label: "Number of entry lanes", kind: "number", hint: "Digits only", rule: "entryLanes" },
+  { key: "exitLanes", label: "Number of exit lanes", kind: "number", hint: "Digits only", rule: "exitLanes" },
+  { key: "open247", label: "Open 24/7?", kind: "yesNo" },
+  { key: "openingHours", label: "Other opening hours", kind: "text", placeholder: "e.g. Mon–Sat 07:00–22:00", whenNot247: true },
+  { key: "accessOutsideHours", label: "Access outside opening hours", kind: "text", placeholder: "e.g. exit always possible with ticket" },
+  { key: "dailyMax", label: "Daily maximum (price)", kind: "number", placeholder: "e.g. 18.00", rule: "dailyMax" },
+  { key: "media", label: "Media to be used", kind: "text", placeholder: "e.g. QR code, LPN" },
+  { key: "qrFallback", label: "QR code reader available as fallback medium?", kind: "yesNo" },
+];
+
+/**
+ * smart select's product sheets. Each column of a sheet is one product (up to
+ * three); `required` is the sheet's "*mandatory", which applies once a product
+ * has anything filled in. `rule` reuses the registry's rule for that value.
+ */
+export interface SelectProductFieldDef {
+  key: SelectProductField;
+  label: string;
+  required?: boolean;
+  kind?: "text" | "number" | "yesNo" | "date" | "carParks" | "long";
+  placeholder?: string;
+  rule?: FormTextKey;
+}
+
+const common = {
+  description: { key: "description", label: "Description of the product", kind: "long", placeholder: "e.g. only teachers or taxi drivers" },
+  carParks: { key: "carParks", label: "Car parks it is available at", required: true, kind: "carParks" },
+  adminApproval: { key: "adminApproval", label: "Admin approval required before use?", kind: "yesNo" },
+  visible: { key: "visible", label: "Visible to the end user?", kind: "yesNo" },
+  visibleFrom: { key: "visibleFrom", label: "Visible from", kind: "date" },
+  notes: { key: "notes", label: "Additional information for our team", kind: "long" },
+} as const satisfies Record<string, SelectProductFieldDef>;
+
+export const SELECT_PRODUCT_TYPES: readonly { id: SelectProductType; title: string; scenario: string; fields: readonly SelectProductFieldDef[] }[] = [
+  {
+    id: "contract", title: "Contract parker",
+    scenario: "Booked for an unlimited period and charged monthly, until the user or an admin cancels it.",
+    fields: [
+      { key: "name", label: "Name of the product", required: true, placeholder: "e.g. Season parker A" },
+      { key: "oneTimeFee", label: "One-time fee", required: true, kind: "number", placeholder: "0", rule: "contractOneTimeFee" },
+      { key: "recurringFee", label: "Recurring fee (monthly)", required: true, kind: "number", placeholder: "50", rule: "contractRecurringFee" },
+      common.description, common.carParks, common.adminApproval, common.visible, common.visibleFrom,
+      { key: "minTerm", label: "Minimum lease term (months)", required: true, kind: "number", placeholder: "1", rule: "contractMinLeaseMonths" },
+      { key: "noticePeriod", label: "Notice period (months)", required: true, kind: "number", placeholder: "1", rule: "contractNoticePeriod" },
+      { key: "maxBookings", label: "Maximum number of bookings", kind: "number", placeholder: "200", rule: "contractMaxBookings" },
+      common.notes,
+    ],
+  },
+  {
+    id: "timeCard", title: "Time card",
+    scenario: "Booked for a limited period (day, week, month, year) and paid once; renewing means buying again.",
+    fields: [
+      { key: "name", label: "Name of the product", required: true, placeholder: "e.g. Week pass" },
+      { key: "oneTimeFee", label: "One-time fee", required: true, kind: "number", placeholder: "50", rule: "timeCardFee" },
+      common.description, common.carParks, common.adminApproval, common.visible, common.visibleFrom,
+      { key: "period", label: "Time period", placeholder: "e.g. 1 day, 1 week, 1 month" },
+      common.notes,
+    ],
+  },
+  {
+    id: "slotBundle", title: "Time slot bundle",
+    scenario: "Pay per use for a limited number of slots, e.g. five slots of two hours; valid until all slots are used.",
+    fields: [
+      { key: "name", label: "Name of the product", required: true, placeholder: "e.g. 5 visits" },
+      { key: "oneTimeFee", label: "One-time fee", required: true, kind: "number", placeholder: "50", rule: "bundleFee" },
+      common.description, common.carParks, common.adminApproval, common.visible, common.visibleFrom,
+      { key: "slots", label: "Number of slots", required: true, kind: "number", placeholder: "5", rule: "bundleSlotsCount" },
+      { key: "slotDuration", label: "Duration of each slot", required: true, placeholder: "e.g. 2 hours" },
+      { key: "validity", label: "Slots usable for (after purchase)", placeholder: "e.g. 2 years" },
+      { key: "overstayFee", label: "Overstay fee per hour", kind: "number", placeholder: "1", rule: "bundleOverstayFee" },
+      common.notes,
+    ],
+  },
+  {
+    id: "prepaid", title: "Prepaid",
+    scenario: "The user buys a balance; each parking transaction is deducted from it.",
+    fields: [
+      { key: "name", label: "Name of the product", required: true, placeholder: "e.g. 10 for 15" },
+      { key: "price", label: "Price the customer pays", required: true, kind: "number", placeholder: "10", rule: "prepaidPrice" },
+      { key: "credit", label: "Balance credited to the account", required: true, kind: "number", placeholder: "15", rule: "prepaidCredit" },
+      { key: "minBalance", label: "Minimum balance (notification below)", required: true, kind: "number", placeholder: "3", rule: "prepaidMinBalance" },
+      common.description, common.adminApproval, common.visible, common.visibleFrom,
+      common.notes,
+    ],
+  },
+];
+
+export const SELECT_PRODUCT_SLOTS = [1, 2, 3] as const;
+export const selectProductKey = (type: SelectProductType, n: number, field: SelectProductField) =>
+  `sp_${type}_${n}_${field}` as SelectProductKey;
+
+/** Every smart select product key, in sheet order — for the schema's shape. */
+export const SELECT_PRODUCT_KEYS: readonly SelectProductKey[] = SELECT_PRODUCT_TYPES.flatMap((t) =>
+  SELECT_PRODUCT_SLOTS.flatMap((n) => t.fields.map((f) => selectProductKey(t.id, n, f.key))));
+
+/** Whether product `n` of a type has anything filled in — a product column in use. */
+export function selectProductUsed(values: Record<string, unknown>, type: SelectProductType, n: number): boolean {
+  const def = SELECT_PRODUCT_TYPES.find((t) => t.id === type)!;
+  return def.fields.some((f) => {
+    const v = values[selectProductKey(type, n, f.key)];
+    return typeof v === "string" ? v.trim() !== "" : false;
+  });
+}
 
 /** Whether the form asks this field for these products: on one of their sheets, or one of them has no sheet. */
 export function askedFor(products: readonly ProductId[], field: string): boolean {
@@ -115,6 +317,7 @@ export function askedFor(products: readonly ProductId[], field: string): boolean
 /**
  * Hub fields no sheet has, still required when a product without a sheet is
  * selected (as they always were). With only sheet products they aren't asked.
+ * Only the legacy product ids are sheetless now.
  */
 export const SHEETLESS_REQUIRED: readonly RequiredField[] = [
   { key: "opEmail", message: "Operator email is required" },

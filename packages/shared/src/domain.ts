@@ -205,7 +205,7 @@ export type CarparkType = "MSCP" | "UGCP" | "PA";
 /** Media types from the smart validation sheet, per facility. */
 export const VALIDATION_MEDIA_TYPES = ["Barcode", "LPN", "Mobile-ID"] as const;
 
-export interface Facility {
+export interface Facility extends Partial<Record<WeekdayHoursKey, string>> {
   id: string;
   name: string;
   city: string;
@@ -223,9 +223,43 @@ export interface Facility {
   timezone?: string;
   /** smart validation: media accepted here. */
   mediaTypes?: string[];
-  /** entervo connect: defaults to PA. */
+  /** entervo connect (and the mobility CONNECT sheet's "Type"): defaults to PA. */
   carparkType?: CarparkType;
+  /**
+   * The car park rows of the smart select, smart tenant and mobility CONNECT
+   * sheets (`CAR_PARK_FIELDS` in productSheets.ts says which sheet has which).
+   * Kept as plain strings so they store, diff and copy like the rest.
+   */
+  postalCode?: string;
+  geo?: string;
+  currency?: string;
+  spaces?: string;
+  vatRate?: string;
+  heightLimit?: string;
+  chargingStations?: string;
+  costCenter?: string;
+  entryLanes?: string;
+  exitLanes?: string;
+  open247?: string;
+  openingHours?: string;
+  accessOutsideHours?: string;
+  dailyMax?: string;
+  media?: string;
+  qrFallback?: string;
 }
+
+export type WeekdayKey = "Mon" | "Tue" | "Wed" | "Thu" | "Fri" | "Sat" | "Sun";
+/** mobility CONNECT: opening hours per weekday, e.g. `hoursMonFrom` "07:00". */
+export type WeekdayHoursKey = `hours${WeekdayKey}${"From" | "To"}`;
+
+/** smart select's four product sheets; each takes up to three products. */
+export type SelectProductType = "contract" | "timeCard" | "slotBundle" | "prepaid";
+export type SelectProductField =
+  | "name" | "oneTimeFee" | "recurringFee" | "price" | "credit" | "minBalance" | "description" | "carParks"
+  | "adminApproval" | "visible" | "visibleFrom" | "minTerm" | "noticePeriod" | "maxBookings"
+  | "period" | "slots" | "slotDuration" | "validity" | "overstayFee" | "notes";
+/** One cell of a smart select product sheet: `sp_contract_1_name` is product one's name. */
+export type SelectProductKey = `sp_${SelectProductType}_${1 | 2 | 3}_${SelectProductField}`;
 
 /**
  * The chosen PSP's credentials and payment methods. Field keys come from
@@ -256,13 +290,20 @@ export type FormTextKey =
   // Mobility Connect additions
   | "carparkType" | "heightLimit" | "parkingLots" | "chargingStations" | "costCenter"
   | "entryLanes" | "exitLanes" | "zipCode" | "city" | "latitude" | "longitude" | "dailyMax" | "taxId" | "mobilityProvider"
-  // Smart Select additions
+  // smart select sheet
   | "portalUrl" | "projectName" | "senderEmail" | "senderDomain" | "brandColors" | "privacyUrl" | "paymentType"
+  | "selectLogo" | "selectTerms" | "selectPrivacy" | "selectPsp" | "executiveDirectors" | "localCourt"
   | "totalSpaces" | "minParkingDuration" | "checkInterval" | "overstayDuration"
+  | SelectProductKey
+  // The registry's rules for smart select product values keep these names
+  // (ids 26–37); the values themselves are SelectProductKeys now.
   | "contractProductName" | "contractOneTimeFee" | "contractRecurringFee" | "contractMinLeaseMonths" | "contractNoticePeriod" | "contractMaxBookings"
   | "timeCardProductName" | "timeCardFee" | "timeCardDuration"
   | "bundleProductName" | "bundleFee" | "bundleSlotsCount" | "bundleSlotDuration" | "bundleOverstayFee"
   | "prepaidProductName" | "prepaidPrice" | "prepaidCredit" | "prepaidMinBalance"
+  // smart tenant sheet
+  | "stUrl" | "stProjectName" | "stSenderEmail" | "stSenderDomain" | "stLogo" | "stBranding"
+  | "stOperatorEmails" | "stMarketingContact" | "stCloseMinDuration" | "stCloseInterval" | "stCloseDuration"
   // Delivery & contract validation
   | "contractDate" | "salesOrderNumber";
 
@@ -273,6 +314,7 @@ export type FormBoolKey =
   | "onlineAuth" | "customerMedia" | "counting"
   | "open247" | "accessOutsideHours"
   | "mainAreaConcept" | "autoCheckout" | "boostFunction" | "productWebshop" | "autoDeactivation"
+  | "stAutoClose" | "stBoost"
   // entervo connect, smart validation, smart web pay sheet additions
   | "deviceControl" | "showLpnInReport" | "latePayment" | "showInPayTime";
 

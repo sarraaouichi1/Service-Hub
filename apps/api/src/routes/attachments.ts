@@ -22,7 +22,7 @@ import { recordEvent } from "../data/projectEvents.js";
  */
 
 const CONTENT_TYPES: Record<string, string> = {
-  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", pdf: "application/pdf",
+  png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif", pdf: "application/pdf",
   txt: "text/plain", csv: "text/csv",
   xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   xlsm: "application/vnd.ms-excel.sheet.macroEnabled.12",
@@ -37,6 +37,7 @@ function signatureMatches(ext: string, bytes: Buffer): boolean {
   switch (ext) {
     case "png": return starts(0x89, 0x50, 0x4e, 0x47);
     case "jpg": case "jpeg": return starts(0xff, 0xd8, 0xff);
+    case "gif": return bytes.toString("latin1", 0, 6) === "GIF87a" || bytes.toString("latin1", 0, 6) === "GIF89a";
     case "webp": return bytes.toString("latin1", 0, 4) === "RIFF" && bytes.toString("latin1", 8, 12) === "WEBP";
     case "pdf": return bytes.toString("latin1", 0, 5) === "%PDF-";
     case "xlsx": case "xlsm": case "docx": return starts(0x50, 0x4b, 0x03, 0x04);

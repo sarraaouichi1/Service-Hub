@@ -83,6 +83,7 @@ function toSplit(inst: InstallationGraph): SplitConfiguration {
       if (f.timezone) facility.timezone = f.timezone;
       if (f.mediaTypes.length) facility.mediaTypes = f.mediaTypes;
       if (f.carparkType) facility.carparkType = f.carparkType as CarparkType;
+      for (const [key, value] of Object.entries(asRecord(f.details))) if (value) (facility as unknown as Record<string, unknown>)[key] = value;
       return facility;
     }),
   };
@@ -194,6 +195,7 @@ async function writeInstallation(
       inpayEntry: f.inpayEntry === undefined ? "" : String(f.inpayEntry), inpayPayment: f.inpayPayment === undefined ? "" : String(f.inpayPayment),
       parentKey: f.parentId ?? "", cellComputerId: f.cellComputer ? cellIds.get(f.cellComputer) ?? null : null,
       services: [...(f.services ?? [])], mediaTypes: [...(f.mediaTypes ?? [])],
+      details: facilityDetails(f as unknown as Record<string, unknown>),
     };
     await tx.facility.upsert({
       where: { installationId_key: { installationId, key: String(f.id) } },
@@ -321,4 +323,10 @@ export async function syncInstallations() {
     });
   }
   return { linked, created };
+}
+
+/** What a facility has beyond its typed columns: the product sheets' car park rows. */
+const FACILITY_COLUMN_KEYS = new Set(["id", "name", "city", "address", "carparkType", "timezone", "inpayEntry", "inpayPayment", "parentId", "cellComputer", "services", "mediaTypes"]);
+function facilityDetails(f: Record<string, unknown>): Prisma.InputJsonObject {
+  return Object.fromEntries(Object.entries(f).filter((e): e is [string, string] => !FACILITY_COLUMN_KEYS.has(e[0]) && typeof e[1] === "string" && e[1] !== ""));
 }

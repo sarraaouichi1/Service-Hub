@@ -95,9 +95,11 @@ test("the language tag: the validation sheet requires it, the connect sheet has 
   assert.equal(errorsOf({ product: "entervo-connect" }).lang, undefined);
   assert.equal(errorsOf({ product: "smart-web-pay" }).lang, undefined);
   assert.match(errorsOf({ product: "smart-validation" }).lang ?? "", /required for smart validation/);
-  assert.ok(!hasOnboardingSheet("mobility-connect"));
-  assert.equal(errorsOf({ product: "mobility-connect" }).lang, "Language tag is required");
-  assert.equal(errorsOf({ product: "entervo-connect,mobility-connect" }).lang, "Language tag is required");
+  // Only the legacy product ids are sheetless now.
+  assert.ok(!hasOnboardingSheet("econnect"));
+  assert.equal(errorsOf({ product: "econnect" }).lang, "Language tag is required");
+  assert.equal(errorsOf({ product: "entervo-connect,econnect" }).lang, "Language tag is required");
+  assert.equal(errorsOf({ product: "entervo-connect,mobility-connect" }).lang, undefined, "mobility CONNECT has a sheet now");
   assert.equal(errorsOf({ product: "smart-validation", lang: "de-DE" }).lang, undefined);
 });
 
@@ -183,7 +185,7 @@ test("the form asks only what a selected product's sheet has; products without a
   // No sheet has these hub fields.
   for (const key of ["opEmail", "techEmail", "version", "reachable", "forwarding"]) {
     assert.ok(!asks(["smart-validation", "smart-web-pay", "entervo-connect"], key), key);
-    assert.ok(asks(["mobility-connect"], key), `${key} stays for sheetless products`);
+    assert.ok(asks(["econnect"], key), `${key} stays for sheetless products`);
   }
   // Per sheet.
   assert.deepEqual(["smart-validation", "smart-web-pay", "entervo-connect"].map((p) => asks([p as ProductId], "cell.ip")), [true, true, false]);
@@ -203,7 +205,7 @@ test("every field a sheet requires is one the form asks for that product", () =>
 test("hub fields no sheet has aren't required for sheet products, and are for sheetless ones", () => {
   const sheetOnly = errorsOf({ product: "smart-web-pay" });
   assert.equal(sheetOnly.opEmail, undefined);
-  const sheetless = errorsOf({ product: "mobility-connect" });
+  const sheetless = errorsOf({ product: "econnect" });
   assert.equal(sheetless.opEmail, "Operator email is required");
 });
 

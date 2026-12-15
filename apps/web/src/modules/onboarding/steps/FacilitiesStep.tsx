@@ -1,9 +1,11 @@
 import { useFieldArray, useFormContext } from "react-hook-form";
-import { FACILITY_TIMEZONES, VALIDATION_MEDIA_TYPES, askedFor, parseProducts, validationLocationId } from "@service-hub/shared";
+import {
+  CAR_PARK_CURRENCIES, CAR_PARK_FIELDS, FACILITY_TIMEZONES, MOBILITY_CARPARK_TYPES, RUNS_ON_CONNECT, VALIDATION_MEDIA_TYPES, WEEKDAYS, YES_NO,
+  askedFor, facilityAsks, parseProducts, validationLocationId,
+} from "@service-hub/shared";
 import type { OnboardingForm, ProductId } from "../../../types";
 import { Icon } from "../../../components/Icon";
 import { Field } from "../../../components/Field";
-import { Toggle } from "../../../components/Toggle";
 import { useProducts } from "../../../queries";
 import { useStepFields } from "./useStepFields";
 import { RowListError } from "./RowListError";
@@ -11,7 +13,7 @@ import { RowListError } from "./RowListError";
 export function FacilitiesStep() {
   const { control, register, setValue, trigger, formState } = useFormContext<OnboardingForm>();
   const { fields, append, remove } = useFieldArray({ control, name: "facilities", keyName: "_rowId" });
-  const { input, toggle, message, values } = useStepFields();
+  const { values } = useStepFields();
   const products = useProducts().data ?? [];
 
   const selectedList = parseProducts(values.product);
@@ -38,7 +40,11 @@ export function FacilitiesStep() {
 
   const toggleService = (index: number, product: ProductId) => {
     const current = values.facilities?.[index]?.services ?? [];
-    const next = current.includes(product) ? current.filter(p => p !== product) : [...current, product];
+    let next = current.includes(product) ? current.filter(p => p !== product) : [...current, product];
+    // As on the product step: what runs on entervo connect brings it along here too.
+    if (!current.includes(product) && RUNS_ON_CONNECT.includes(product) && selectedList.includes("entervo-connect") && !next.includes("entervo-connect")) {
+      next = [...next, "entervo-connect"];
+    }
     setValue(`facilities.${index}.services`, next, { shouldDirty: true });
     // Re-check only once the list has spoken up, matching the form's onTouched feel.
     if (formState.errors.facilities) void trigger("facilities");
@@ -64,6 +70,11 @@ export function FacilitiesStep() {
         const facility = values.facilities?.[i];
         const cell = cellComputers.find(c => c.key === facility?.cellComputer);
         const media = facility?.mediaTypes ?? [];
+        // The select, tenant and mobility sheets' car park rows: drawn once,
+        // whichever of those products runs here.
+        const sheetServices = services.filter(p => RUNS_ON_CONNECT.includes(p));
+        const carParkAsks = (key: string) => facilityAsks(sheetServices, key);
+        const open247 = facility?.open247 === "Yes";
         return (
           <section className="row-card" key={row._rowId} aria-label={`Facility ${i + 1}`}>
             <div className="row-card-head">
@@ -82,12 +93,14 @@ export function FacilitiesStep() {
               <Field label="Facility name" required>
                 <input className="form-input" placeholder="e.g. Parking Area 1" {...register(`facilities.${i}.name`)} />
               </Field>
-              {/* The web pay sheet's car park rows; no other sheet has them. */}
-              {askedFor(selectedList, "facility.city") && (
+              {/* The web pay sheet's city, unless the car park details below ask it. */}
+              {askedFor(selectedList, "facility.city") && !carParkAsks("city") && (
+                <Field label="City">
+                  <input className="form-input" placeholder="e.g. London" {...register(`facilities.${i}.city`)} />
+                </Field>
+              )}
+              {askedFor(selectedList, "facility.inpayEntry") && (
                 <>
-                  <Field label="City">
-                    <input className="form-input" placeholder="e.g. London" {...register(`facilities.${i}.city`)} />
-                  </Field>
                   <Field label="In-pay time after entry (min)">
                     <input className="form-input mono" placeholder="0" {...register(`facilities.${i}.inpayEntry`)} />
                   </Field>
@@ -119,8 +132,50 @@ export function FacilitiesStep() {
                 {selectedList.length === 0 && <span className="text-muted">Select products on Step 00 first.</span>}
               </div>
             </div>
-            {(runs("smart-validation") || runs("entervo-connect") || runs("smart-web-pay")) && (
+            {(runs("smart-validation") || runs("entervo-connect") || runs("smart-web-pay") || sheetServices.length > 0) && (
               <div className="facility-product-fields">
+                {sheetServices.length > 0 && (
+                  <div className="facility-product-block">
+                    <div className="facility-product-label">
+                      Car park information <span>{sheetServices.map(productName).join(" · ")}</span>
+                    </div>
+                    <div className="facility-grid">
+                      {CAR_PARK_FIELDS.filter(f => carParkAsks(f.key) && !(f.whenNot247 && open247)).map(f => {
+                        const name = `facilities.${i}.${f.key}` as const;
+                        return (
+                          <Field key={f.key} label={f.label} hint={f.hint}>
+                            {f.kind === "yesNo" ? (
+                              <select className="form-select" {...register(name as never)}>
+                                <option value="">Select…</option>
+                                {YES_NO.map(v => <option key={v}>{v}</option>)}
+                              </select>
+                            ) : f.kind === "currency" ? (
+                              <select className="form-select" {...register(name as never)}>
+                                <option value="">Select…</option>
+                                {CAR_PARK_CURRENCIES.map(v => <option key={v}>{v}</option>)}
+                              </select>
+                            ) : (
+                              <input className={`form-input${f.kind === "number" ? " mono" : ""}`} placeholder={f.placeholder} {...register(name as never)} />
+                            )}
+                          </Field>
+                        );
+                      })}
+                    </div>
+                    {carParkAsks("hours") && !open247 && (
+                      <div className="weekday-hours" role="group" aria-label={`Opening hours at facility ${i + 1}`}>
+                        <div className="service-picker-label">Opening hours <span className="text-muted">(mobility CONNECT) — leave a day empty when closed</span></div>
+                        {WEEKDAYS.map(d => (
+                          <div key={d.key} className="weekday-row">
+                            <span>{d.label}</span>
+                            <input type="time" className="form-input mono" aria-label={`${d.label} from`} {...register(`facilities.${i}.hours${d.key}From` as never)} />
+                            <span aria-hidden="true">–</span>
+                            <input type="time" className="form-input mono" aria-label={`${d.label} to`} {...register(`facilities.${i}.hours${d.key}To` as never)} />
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
                 {runs("smart-validation") && (
                   <div className="facility-product-block">
                     <div className="facility-product-label">smart validation</div>
@@ -151,11 +206,13 @@ export function FacilitiesStep() {
                   <div className="facility-product-block">
                     <div className="facility-product-label">entervo connect</div>
                     <div className="facility-grid">
-                      <Field label="Carpark type" required hint="API key, username and password come from PS ITOPS">
+                      <Field label="Carpark type" required hint={runs("mobility-connect")
+                        ? "Also the mobility CONNECT \"Type\". API key, username and password come from PS ITOPS"
+                        : "API key, username and password come from PS ITOPS"}>
                         <select className="form-select" {...register(`facilities.${i}.carparkType`)}>
-                          <option value="PA">Park Area (PA)</option>
-                          <option value="MSCP">Multi Storey Car Park (MSCP)</option>
-                          <option value="UGCP">Underground Car Park (UGCP)</option>
+                          <option value="PA">Park Area (PA){runs("mobility-connect") ? ` — ${MOBILITY_CARPARK_TYPES.PA}` : ""}</option>
+                          <option value="MSCP">Multi Storey Car Park (MSCP){runs("mobility-connect") ? ` — ${MOBILITY_CARPARK_TYPES.MSCP}` : ""}</option>
+                          <option value="UGCP">Underground Car Park (UGCP){runs("mobility-connect") ? ` — ${MOBILITY_CARPARK_TYPES.UGCP}` : ""}</option>
                         </select>
                       </Field>
                     </div>
@@ -163,11 +220,13 @@ export function FacilitiesStep() {
                 )}
                 {runs("smart-web-pay") && (
                   <div className="facility-product-block">
-                    <div className="facility-product-label">smart web pay <span>only if the address differs from the cell computer's</span></div>
+                    <div className="facility-product-label">smart web pay <span>{carParkAsks("address") ? "the address is above" : "only if the address differs from the cell computer's"}</span></div>
                     <div className="facility-grid">
-                      <Field label="Facility address">
-                        <input className="form-input" {...register(`facilities.${i}.address`)} placeholder="Street, city" />
-                      </Field>
+                      {!carParkAsks("address") && (
+                        <Field label="Facility address">
+                          <input className="form-input" {...register(`facilities.${i}.address`)} placeholder="Street, city" />
+                        </Field>
+                      )}
                       <Field label="Parent facility ID" hint="Only for a nested area">
                         <input className="form-input mono" {...register(`facilities.${i}.parentId`)} />
                       </Field>
@@ -186,50 +245,6 @@ export function FacilitiesStep() {
         <Icon name="plus" /> Add facility
       </button>
 
-      {/* Additional Facility & Parking specifications for Mobility Connect / Smart Select */}
-      {(selectedList.includes("mobility-connect") || selectedList.includes("smart-select")) && (
-        <div className="product-panel" style={{ marginTop: 24 }}>
-          <div className="product-panel-title">
-            <span>🚗 Extended Facility & Car Park Parameters (Parkhausinformationen)</span>
-            <span className="product-panel-tag">Mobility &amp; Portal</span>
-          </div>
-
-          <div className="form-grid">
-            <Field label="Carpark Type" hint="MSCP (Multi Storey), UGCP (Underground), PA (Park Area)" error={message("carparkType")}>
-              <select className="form-select" {...register("carparkType")}>
-                <option value="MSCP">Multi Storey Car Park (MSCP)</option>
-                <option value="UGCP">Underground Car Park (UGCP)</option>
-                <option value="PA">Park Area (PA)</option>
-              </select>
-            </Field>
-
-            <Field label="Height Limit (m)" hint="e.g. 2.10 (numbers only)" error={message("heightLimit")}>
-              <input {...input("heightLimit", "mono")} placeholder="e.g. 2.10" />
-            </Field>
-
-            <Field label="Total Parking Lots" hint="Digits only" error={message("parkingLots")}>
-              <input {...input("parkingLots", "mono")} placeholder="e.g. 450" />
-            </Field>
-
-            <Field label="Electric Charging Stations" hint="Digits only" error={message("chargingStations")}>
-              <input {...input("chargingStations", "mono")} placeholder="e.g. 12" />
-            </Field>
-
-            <Field label="Number of Entry Lanes" hint="Digits only" error={message("entryLanes")}>
-              <input {...input("entryLanes", "mono")} placeholder="e.g. 2" />
-            </Field>
-
-            <Field label="Number of Exit Lanes" hint="Digits only" error={message("exitLanes")}>
-              <input {...input("exitLanes", "mono")} placeholder="e.g. 2" />
-            </Field>
-          </div>
-
-          <div className="toggle-grid cols-2" style={{ marginTop: 14 }}>
-            <Toggle label="Open 24/7" sub="Accessible round-the-clock" {...toggle("open247")} />
-            <Toggle label="Access Outside Opening Hours" sub="Permits entry/exit for registered patrons" {...toggle("accessOutsideHours")} />
-          </div>
-        </div>
-      )}
     </div>
   );
 }

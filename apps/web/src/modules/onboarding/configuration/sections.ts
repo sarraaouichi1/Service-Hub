@@ -1,7 +1,9 @@
 import {
-  CONNECT_SERVICES, PAYMENT_METHOD_LABELS, SERVICE_FEE_TYPES, askedFor, needsPaymentProvider, parseProducts, pspDefinition,
+  CAR_PARK_FIELDS, CONNECT_SERVICES, PAYMENT_METHOD_LABELS, RUNS_ON_CONNECT, SELECT_PRODUCT_SLOTS, SELECT_PRODUCT_TYPES, SERVICE_FEE_TYPES, WEEKDAYS,
+  askedFor, facilityAsks, needsPaymentProvider, parseProducts, pspDefinition, selectProductKey, selectProductUsed,
   validationGeneratedUrls, validationLocationId,
 } from "@service-hub/shared";
+import type { Facility } from "@service-hub/shared";
 import type { IconName, OnboardingForm } from "../../../types";
 
 /**
@@ -57,8 +59,12 @@ export function buildConfigurationSections(
         ...shown("phone", ["Phone", dash(data.phone)] as [string, string]),
         ...shown("version", ["Parking system version", dash(data.version)] as [string, string]),
         ...shown("address", ["Address", dash(data.address)] as [string, string]),
+        ...shown("zipCode", ["Postal code", dash(data.zipCode)] as [string, string]),
         ...shown("city", ["City", dash(data.city)] as [string, string]),
         ["Country", dash(data.country)],
+        ...shown("taxId", ["VAT number / tax ID", dash(data.taxId)] as [string, string]),
+        ...shown("executiveDirectors", ["Executive directors", dash(data.executiveDirectors)] as [string, string]),
+        ...shown("localCourt", ["Local court", dash(data.localCourt)] as [string, string]),
         ...shown("lang", ["Language tag", dash(data.lang)] as [string, string]),
         ...shown("currency", ["Currency", dash(data.currency)] as [string, string]),
         ...shown("decimals", ["Decimal places", dash(data.decimals)] as [string, string]),
@@ -96,7 +102,7 @@ export function buildConfigurationSections(
       groups: (data.facilities ?? []).map((f, i) => ({
         title: `${dash(f.id)} — ${f.name || `Facility ${i + 1}`}`,
         rows: [
-          ...shown("facility.city", ["City", dash(f.city)] as [string, string]),
+          ...(carParkRows(f).some(([k]) => k === "City") ? [] : shown("facility.city", ["City", dash(f.city)] as [string, string])),
           ["Cell computer", cellName(f.cellComputer)],
           ["Services", (f.services ?? []).map(lookups.productName).join(", ") || "—"],
           ...shown("facility.inpayEntry", ["InPay entry / payment (min)", `${dash(f.inpayEntry)} / ${dash(f.inpayPayment)}`] as [string, string]),
@@ -106,10 +112,11 @@ export function buildConfigurationSections(
             ["Location-ID", validationLocationId(cells.find(c => c.key === f.cellComputer)?.cellId, f.id) || "—"],
           ] as [string, string][] : []),
           ...((f.services ?? []).includes("entervo-connect") ? [["Carpark type", dash(f.carparkType)] as [string, string]] : []),
-          ...((f.services ?? []).includes("smart-web-pay") && (f.address || f.parentId) ? [
+          ...((f.services ?? []).includes("smart-web-pay") && (f.address || f.parentId) && !carParkRows(f).length ? [
             ["Facility address", dash(f.address)],
             ["Parent facility ID", dash(f.parentId)],
           ] as [string, string][] : []),
+          ...carParkRows(f),
         ],
       })),
     },
@@ -191,34 +198,65 @@ export function buildConfigurationSections(
       ],
     });
   }
-  if (has("mobility-connect") || has("smart-select")) {
+  if (has("smart-select")) {
+    const facilityName = (id: string) => data.facilities?.find(f => f.id === id)?.name || id;
+    const value = (type: (typeof SELECT_PRODUCT_TYPES)[number]["id"], n: number, key: string) =>
+      (data as Record<string, unknown>)[selectProductKey(type, n, key as never)];
     sections.push({
-      id: "garage", title: "Car park parameters", icon: "mapPin",
+      id: "select", title: "smart select", icon: "externalLink",
       rows: [
-        ["Carpark type", dash(data.carparkType)],
-        ["Height limit (m)", dash(data.heightLimit)],
-        ["Parking lots", dash(data.parkingLots)],
-        ["EV charging stations", dash(data.chargingStations)],
-        ["Entry / exit lanes", `${dash(data.entryLanes)} / ${dash(data.exitLanes)}`],
-        ["Open 24/7", yesNo(data.open247)],
-        ["Daily maximum", dash(data.dailyMax)],
-        ["Mobility provider", dash(data.mobilityProvider)],
+        ["URL", dash(data.portalUrl)],
+        ["Project name", dash(data.projectName)],
+        ["Sender e-mail / domain", `${dash(data.senderEmail)} / ${dash(data.senderDomain)}`],
+        ["Company logo", dash(data.selectLogo)],
+        ["Colours / fonts", dash(data.brandColors)],
+        ["Terms and conditions / privacy policy", `${dash(data.selectTerms)} / ${dash(data.selectPrivacy)}`],
+        ["Payment provider", dash(data.selectPsp)],
+        ["Payment type (default)", dash(data.paymentType)],
+        ["Main area / side area concept", yesNo(data.mainAreaConcept)],
+        ["Automatic check-out", data.autoCheckout
+          ? `Yes — after ${dash(data.minParkingDuration)}, checked every ${dash(data.checkInterval)}, applies ${dash(data.overstayDuration)}`
+          : "No"],
+        ["Boost function", yesNo(data.boostFunction)],
+        ["Product webshop", yesNo(data.productWebshop)],
+        ["Deactivate medium on failed payment", yesNo(data.autoDeactivation)],
+      ],
+      // One block per product, in the sheets' order.
+      groups: SELECT_PRODUCT_TYPES.flatMap(type => SELECT_PRODUCT_SLOTS
+        .filter(n => selectProductUsed(data as Record<string, unknown>, type.id, n))
+        .map(n => ({
+          title: `${type.title} ${n} — ${dash(value(type.id, n, "name"))}`,
+          rows: type.fields.filter(f => f.key !== "name").map(f => {
+            const v = value(type.id, n, f.key);
+            return [f.label.replace(/\?$/, ""), f.kind === "carParks"
+              ? String(v ?? "").split(",").filter(Boolean).map(facilityName).join(", ") || "—"
+              : dash(v)] as [string, string];
+          }),
+        }))),
+    });
+  }
+  if (has("smart-tenant")) {
+    sections.push({
+      id: "tenant", title: "smart tenant", icon: "building",
+      rows: [
+        ["URL", dash(data.stUrl)],
+        ["Project name", dash(data.stProjectName)],
+        ["Sender e-mail / domain", `${dash(data.stSenderEmail)} / ${dash(data.stSenderDomain)}`],
+        ["Logo", dash(data.stLogo)],
+        ["Colours / fonts", dash(data.stBranding)],
+        ["Users who receive an operator account", dash(data.stOperatorEmails)],
+        ["Marketing contact", dash(data.stMarketingContact)],
+        ["Automatic closing", data.stAutoClose
+          ? `Yes — after ${dash(data.stCloseMinDuration)}, checked every ${dash(data.stCloseInterval)}, closes with ${dash(data.stCloseDuration)}`
+          : "No"],
+        ["Boost function", yesNo(data.stBoost)],
       ],
     });
   }
-  if (has("smart-select")) {
+  if (has("mobility-connect")) {
     sections.push({
-      id: "select", title: "smart select portal", icon: "externalLink",
-      rows: [
-        ["Portal URL", dash(data.portalUrl)],
-        ["Project name", dash(data.projectName)],
-        ["Sender email / domain", `${dash(data.senderEmail)} / ${dash(data.senderDomain)}`],
-        ["Payment settlement", dash(data.paymentType)],
-        ["Contract product", dash(data.contractProductName)],
-        ["Time card product", dash(data.timeCardProductName)],
-        ["Bundle product", dash(data.bundleProductName)],
-        ["Prepaid product", dash(data.prepaidProductName)],
-      ],
+      id: "mobility", title: "mobility CONNECT", icon: "mapPin",
+      rows: [["Mobility provider", dash(data.mobilityProvider)]],
     });
   }
   sections.push({
@@ -255,4 +293,21 @@ export function sectionsToText(title: string, sections: ConfigSection[]): string
     }
   }
   return out.join("\n");
+}
+
+/**
+ * A car park's rows from the select, tenant and mobility sheets, for the
+ * services running there — or any value it holds anyway.
+ */
+function carParkRows(f: Facility): [string, string][] {
+  const services = (f.services ?? []).filter(p => RUNS_ON_CONNECT.includes(p));
+  const record = f as unknown as Record<string, string | undefined>;
+  const rows: [string, string][] = CAR_PARK_FIELDS
+    .filter(field => facilityAsks(services, field.key) || record[field.key])
+    .map(field => [field.label.replace(/\?$/, ""), dash(record[field.key])]);
+  const hours = WEEKDAYS
+    .filter(d => record[`hours${d.key}From`] || record[`hours${d.key}To`])
+    .map(d => `${d.label.slice(0, 3)} ${dash(record[`hours${d.key}From`])}–${dash(record[`hours${d.key}To`])}`);
+  if (hours.length || (facilityAsks(services, "hours") && record.open247 !== "Yes")) rows.push(["Opening hours", hours.join(", ") || "—"]);
+  return rows;
 }

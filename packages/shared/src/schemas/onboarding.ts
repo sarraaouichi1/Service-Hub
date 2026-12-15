@@ -1,7 +1,10 @@
 import { z } from "zod";
-import type { FormErrors, FormTextKey, OnboardingForm } from "../domain.js";
-import { needsPaymentProvider, parseProducts } from "../products.js";
-import { CELL_REQUIREMENTS, PRODUCT_REQUIRED_FIELDS, SHEETLESS_REQUIRED, hasOnboardingSheet } from "../productSheets.js";
+import type { FormErrors, FormTextKey, OnboardingForm, SelectProductKey } from "../domain.js";
+import { needsConnect, needsPaymentProvider, parseProducts } from "../products.js";
+import {
+  CAR_PARK_FIELDS, CELL_REQUIREMENTS, PRODUCT_REQUIRED_FIELDS, SELECT_PRODUCT_KEYS, SELECT_PRODUCT_SLOTS, SELECT_PRODUCT_TYPES,
+  SHEETLESS_REQUIRED, WEEKDAYS, hasOnboardingSheet, selectProductKey, selectProductUsed,
+} from "../productSheets.js";
 import { pspDefinition } from "../psp.js";
 import { blockingRulesFor, enforcedRules, type RuleOverrides } from "./rules.js";
 
@@ -158,6 +161,9 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
     timezone: z.string().optional(),
     mediaTypes: z.array(z.string()).optional(),
     carparkType: z.string().optional(),
+    // The select, tenant and mobility sheets' car park rows.
+    ...Object.fromEntries(CAR_PARK_FIELDS.filter((f) => !(f.key in BASE_FACILITY_KEYS)).map((f) => [f.key, z.string().optional()])),
+    ...Object.fromEntries(WEEKDAYS.flatMap((d) => [`hours${d.key}From`, `hours${d.key}To`]).map((k) => [k, z.string().optional()])),
   });
 
   /**
@@ -191,6 +197,16 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
         ctx.addIssue({ code: "custom", message: `Facility ${i + 1}: select at least one service enabled at this location` });
         return;
       }
+      // Car park figures go through the registry rule for the same figure,
+      // so an administrator's switch for "Height Limit" governs them too.
+      for (const field of CAR_PARK_FIELDS) {
+        if (!field.rule) continue;
+        const problem = rowValueError((row as Record<string, unknown>)[field.key], field.rule, `Facility ${i + 1} — ${field.label}`, false);
+        if (problem) {
+          ctx.addIssue({ code: "custom", message: problem });
+          return;
+        }
+      }
     }
     }),
   );
@@ -218,6 +234,10 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
     currency: text("currency"),
     decimals: text("decimals"),
     vat: text("vat"),
+    // The smart select operator / mobility CONNECT invoice address.
+    taxId: text("taxId"),
+    executiveDirectors: text("executiveDirectors"),
+    localCourt: text("localCourt"),
   });
 
   const cellComputerStep = z.object({
@@ -226,17 +246,6 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
 
   const facilitiesStep = z.object({
     facilities,
-    carparkType: text("carparkType"),
-    heightLimit: text("heightLimit"),
-    parkingLots: text("parkingLots"),
-    chargingStations: text("chargingStations"),
-    costCenter: text("costCenter"),
-    entryLanes: text("entryLanes"),
-    exitLanes: text("exitLanes"),
-    latitude: text("latitude"),
-    longitude: text("longitude"),
-    totalSpaces: text("totalSpaces"),
-    mediatypes: text("mediatypes"),
   });
 
   const appPaymentStep = z.object({
@@ -290,36 +299,39 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
     psp: text("psp"),
     pspMid: text("pspMid"),
     pspTid: text("pspTid"),
-    dailyMax: text("dailyMax"),
     subtechEmail: text("subtechEmail"),
     incidentEmail: text("incidentEmail"),
     onboardingEmail: text("onboardingEmail"),
+    // smart select
     portalUrl: text("portalUrl"),
     projectName: text("projectName"),
     senderEmail: text("senderEmail"),
     senderDomain: text("senderDomain"),
+    selectLogo: text("selectLogo"),
     brandColors: text("brandColors"),
-    privacyUrl: text("privacyUrl"),
+    selectTerms: text("selectTerms"),
+    selectPrivacy: text("selectPrivacy"),
+    selectPsp: text("selectPsp"),
     paymentType: text("paymentType"),
+    minParkingDuration: text("minParkingDuration"),
+    checkInterval: text("checkInterval"),
+    overstayDuration: text("overstayDuration"),
+    // One entry per product-sheet cell; what they require is `selectProductProblems`.
+    ...(Object.fromEntries(SELECT_PRODUCT_KEYS.map((k) => [k, text(k)])) as Record<SelectProductKey, ReturnType<typeof text>>),
+    // smart tenant
+    stUrl: text("stUrl"),
+    stProjectName: text("stProjectName"),
+    stSenderEmail: text("stSenderEmail"),
+    stSenderDomain: text("stSenderDomain"),
+    stLogo: text("stLogo"),
+    stBranding: text("stBranding"),
+    stOperatorEmails: text("stOperatorEmails"),
+    stMarketingContact: text("stMarketingContact"),
+    stCloseMinDuration: text("stCloseMinDuration"),
+    stCloseInterval: text("stCloseInterval"),
+    stCloseDuration: text("stCloseDuration"),
+    // mobility CONNECT (its car park rows are on each facility)
     mobilityProvider: text("mobilityProvider"),
-    contractProductName: text("contractProductName"),
-    contractOneTimeFee: text("contractOneTimeFee"),
-    contractRecurringFee: text("contractRecurringFee"),
-    contractMinLeaseMonths: text("contractMinLeaseMonths"),
-    contractNoticePeriod: text("contractNoticePeriod"),
-    contractMaxBookings: text("contractMaxBookings"),
-    timeCardProductName: text("timeCardProductName"),
-    timeCardFee: text("timeCardFee"),
-    timeCardDuration: text("timeCardDuration"),
-    bundleProductName: text("bundleProductName"),
-    bundleFee: text("bundleFee"),
-    bundleSlotsCount: text("bundleSlotsCount"),
-    bundleSlotDuration: text("bundleSlotDuration"),
-    bundleOverstayFee: text("bundleOverstayFee"),
-    prepaidProductName: text("prepaidProductName"),
-    prepaidPrice: text("prepaidPrice"),
-    prepaidCredit: text("prepaidCredit"),
-    prepaidMinBalance: text("prepaidMinBalance"),
   });
 
   const salesApprovalStep = z.object({
@@ -349,6 +361,16 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
     const products = parseProducts(typeof draft.product === "string" ? draft.product : "");
 
     const filled = (value: unknown) => typeof value === "string" ? value.trim() !== "" : value !== undefined && value !== null;
+
+    const missingConnect = needsConnect(products);
+    if (missingConnect.length) {
+      ctx.addIssue({ code: "custom", path: ["product"], message: `entervo connect must be selected with ${missingConnect.join(", ")}` });
+    }
+
+    if (products.includes("smart-select")) {
+      const facilityIds = new Set((Array.isArray(draft.facilities) ? (draft.facilities as { id?: string }[]) : []).map((f) => String(f.id ?? "").trim()));
+      for (const { key, message } of selectProductProblems(draft, facilityIds)) ctx.addIssue({ code: "custom", path: [key], message });
+    }
 
     // What each selected product's onboarding sheet marks with an asterisk.
     const reported = new Set<string>();
@@ -440,6 +462,34 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
         return;
       }
     }
+  }
+
+  /**
+   * smart select's product sheets: a product column in use needs what the
+   * sheet marks "*mandatory", and each value meets the registry rule for it.
+   * One message per field, on that field, so it shows under its control.
+   */
+  function selectProductProblems(draft: Record<string, unknown>, facilityIds: Set<string>): { key: SelectProductKey; message: string }[] {
+    const found: { key: SelectProductKey; message: string }[] = [];
+    for (const type of SELECT_PRODUCT_TYPES) {
+      for (const n of SELECT_PRODUCT_SLOTS) {
+        if (!selectProductUsed(draft, type.id, n)) continue;
+        for (const field of type.fields) {
+          const key = selectProductKey(type.id, n, field.key);
+          const value = draft[key];
+          const label = `${type.title} ${n} — ${field.label}`;
+          const problem = field.rule
+            ? rowValueError(value, field.rule, label, Boolean(field.required))
+            : field.required && !(typeof value === "string" && value.trim()) ? `${label} is required` : undefined;
+          if (problem) { found.push({ key, message: problem }); continue; }
+          if (field.kind === "carParks" && typeof value === "string" && value.trim()) {
+            const unknown = value.split(",").map((v) => v.trim()).filter(Boolean).find((id) => !facilityIds.has(id));
+            if (unknown) found.push({ key, message: `${label}: car park ${unknown} is no longer in the request` });
+          }
+        }
+      }
+    }
+    return found;
   }
 
   /** Indexed by wizard step number — the order the user walks them in. */
@@ -547,6 +597,15 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
         if (v && !rule.check!(v)) found.push({ ruleId: rule.id, field: `${label} — ${rule.field}`, message: rule.message });
       }
     }
+    const facilityRows = Array.isArray(record.facilities) ? (record.facilities as Record<string, unknown>[]) : [];
+    for (const [i, row] of facilityRows.entries()) {
+      const label = value(row.name) || `Facility ${i + 1}`;
+      for (const field of CAR_PARK_FIELDS) {
+        const rule = field.rule && rules.find((r) => r.key === field.rule);
+        const v = value(row[field.key]);
+        if (rule && v && !rule.check!(v)) found.push({ ruleId: rule.id, field: `${label} — ${field.label}`, message: rule.message });
+      }
+    }
     return found;
   }
 
@@ -562,6 +621,9 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
     toFormErrors,
   };
 }
+
+/** Facility keys typed above by hand; the sheet rows are added from `CAR_PARK_FIELDS`. */
+const BASE_FACILITY_KEYS = { address: true, city: true, carparkType: true } as const;
 
 /** Which registry keys a cell computer row carries; kept in step with `cellComputers` above. */
 const CELL_ROW_KEYS: readonly string[] = ["cellId", "ip", "port", "uiUserId", "sshPort"];
