@@ -65,7 +65,7 @@ jobs:
       - run: pnpm test:api
 
   ui-tests:
-    name: Browser checks (11 suites)
+    name: Browser checks (all suites)
     runs-on: ubuntu-latest
     needs: checks
     services:
