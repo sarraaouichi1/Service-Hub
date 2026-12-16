@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { auditActionLabel, changeLines, configurationChanges, fieldLabel, valueChanges } from "../src/index.js";
+import { CELL_SECRET_FIELDS, SECRET_FIELDS, auditActionLabel, changeLines, configurationChanges, fieldLabel, valueChanges } from "../src/index.js";
 import type { OnboardingForm } from "../src/index.js";
 
 const cell = { key: "cc-1", name: "CC-01", cellId: "7020", url: "cc.example.com", ip: "198.51.100.20", port: "443", uiUserId: "ops", uiPassword: "secret-1", deviceId: "", sshPort: "" };
@@ -83,4 +83,15 @@ test("labels and action names read as words", () => {
   assert.equal(fieldLabel("someNewField"), "Some new field");
   assert.equal(auditActionLabel("request.confirmed"), "Released to DevOps");
   assert.equal(auditActionLabel("request.something-new"), "request.something-new");
+});
+
+test("every credential the API keeps write-only is masked in the trail too", () => {
+  for (const key of SECRET_FIELDS) {
+    const [change] = configurationChanges({}, { [key]: "s3cret" } as OnboardingForm);
+    assert.deepEqual([change?.secret, change?.to], [true, ""], key);
+  }
+  for (const key of CELL_SECRET_FIELDS) {
+    const changes = configurationChanges({ cellComputers: [cell] }, { cellComputers: [{ ...cell, [key]: "s3cret-new" }] });
+    assert.ok(changes.length > 0 && changes.every((c) => c.secret === true), key);
+  }
 });

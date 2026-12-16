@@ -1303,6 +1303,10 @@ async function main() {
     const failures = await log("action=account.sign-in-failed&q=requester@scheidt-bachmann.de");
     check("a failed sign-in is recorded under the address typed", [failures.entries[0]?.actorId, failures.entries[0]?.actorName], [null, PM]);
     check("never with the password", JSON.stringify(failures).includes("Not-The-Password-9"), false);
+    // A password typed into the address box by mistake must not land in the log either.
+    await login("Typed-In-The-Wrong-Box-7", "whatever-else");
+    const wrongBox = await log("action=account.sign-in-failed&limit=5");
+    check("text that isn't an address is not recorded", [wrongBox.entries[0]?.actorName, JSON.stringify(wrongBox).includes("Typed-In-The-Wrong-Box-7")], ["(not an e-mail address)", false]);
     const signIns = await log("action=account.signed-in&role=DevOps");
     check("sign-ins carry the person's roles", signIns.entries[0]?.actorRoles, ["DevOps"]);
 

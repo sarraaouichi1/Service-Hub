@@ -124,8 +124,21 @@ main()
   .finally(() => void prisma.$disconnect());
 
 /** Moves a table's identity sequence past the highest id present (fixed table names only). */
+/**
+ * Moves a table's id counter past every seeded row — and never back. Rewinding
+ * it to the highest id left after requests were deleted would hand a new
+ * request the id of a deleted one, and the audit trail, which keeps entries for
+ * deleted requests, would show their history on it.
+ */
 async function advanceSequence(table: string) {
+  const [{ seq }] = await prisma.$queryRawUnsafe<{ seq: string }[]>(`SELECT pg_get_serial_sequence('"${table}"', 'id') AS seq`);
+  const [{ next }] = await prisma.$queryRawUnsafe<{ next: bigint }[]>(
+    `SELECT CASE WHEN is_called THEN last_value + 1 ELSE last_value END AS next FROM ${seq}`,
+  );
+  // A database seeded before this fix may already have rewound the counter:
+  // skip past every request the trail mentions too.
+  const audited = table === "Project" ? `, COALESCE((SELECT MAX("projectId") FROM "AuditEntry"), 0) + 1` : "";
   await prisma.$executeRawUnsafe(
-    `SELECT setval(pg_get_serial_sequence('"${table}"', 'id'), COALESCE((SELECT MAX(id) FROM "${table}"), 0) + 1, false)`,
+    `SELECT setval('${seq}', GREATEST(COALESCE((SELECT MAX(id) FROM "${table}"), 0) + 1, ${next}${audited}), false)`,
   );
 }

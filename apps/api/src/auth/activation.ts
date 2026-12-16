@@ -1,3 +1,4 @@
+import type { Prisma, PrismaClient } from "@prisma/client";
 import { createHmac, randomBytes } from "node:crypto";
 import { env } from "../env.js";
 import { prisma } from "../db.js";
@@ -23,10 +24,10 @@ export function fingerprintActivationToken(token: string): string {
  * the web app serves; the client prefixes its own origin, since the API never
  * needs to know which address people reach the web app on.
  */
-export async function issueActivationLink(userId: string): Promise<{ activationPath: string; expiresAt: Date }> {
+export async function issueActivationLink(userId: string, db: Prisma.TransactionClient | PrismaClient = prisma): Promise<{ activationPath: string; expiresAt: Date }> {
   const token = randomBytes(32).toString("base64url");
   const expiresAt = new Date(Date.now() + LINK_LIFETIME_MS);
-  await prisma.user.update({
+  await db.user.update({
     where: { id: userId },
     data: { activationTokenHash: fingerprintActivationToken(token), activationExpiresAt: expiresAt },
   });

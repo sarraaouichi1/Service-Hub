@@ -1,4 +1,4 @@
-import { PSP_DEFINITIONS, needsPaymentProvider, parseProducts } from "@service-hub/shared";
+import { CELL_SECRET_FIELDS, PSP_DEFINITIONS, SECRET_FIELDS, needsPaymentProvider, parseProducts } from "@service-hub/shared";
 import type { OnboardingForm } from "@service-hub/shared";
 
 /**
@@ -9,11 +9,10 @@ import type { OnboardingForm } from "@service-hub/shared";
  * rather than encrypted in a secret store, which is what a real PSP integration
  * needs. Anything added here must be added to that store too.
  *
- * Top-level ones are named directly; each cell computer carries its own UI
- * password, reported as `cellComputers.<key>.uiPassword`.
+ * The lists live in packages/shared (credentials.ts), where the audit trail
+ * reads them too: add a new credential there, not here.
  */
-export const SECRET_FIELDS = ["pspKey", "pspSecret"] as const;
-export const CELL_SECRET_FIELDS = ["uiPassword"] as const;
+export { CELL_SECRET_FIELDS, SECRET_FIELDS };
 /**
  * PSP credential fields marked secret in the shared PSP definitions. A key is
  * secret if any PSP treats it so — `apiKey` is a secret for NMI, Worldline and

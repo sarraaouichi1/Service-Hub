@@ -158,7 +158,8 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   computer's `uiPassword` are accepted on a write and never returned by a read;
   a blank value on save means "leave it alone". Cell computers are matched by
   their stable `key`. Anything credential-shaped added later must join
-  `SECRET_FIELDS` or `CELL_SECRET_FIELDS` in `apps/api/src/routes/projects.ts`.
+  `SECRET_FIELDS` or `CELL_SECRET_FIELDS` in `packages/shared/src/credentials.ts`,
+  which both the write-only handling and the audit trail read.
 - **A project's stored configuration (`Project.data`) never leaves through the
   list or detail endpoints** — only through `/projects/:id/configuration`, which
   strips credentials. `toPublicProject` enforces that.
@@ -187,7 +188,9 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
 - **Seeding rows with explicit ids requires advancing Postgres's identity
   sequences afterwards** (`setval(pg_get_serial_sequence(...))` in
   `prisma/seed.ts`). Without it the first insert that lets the database pick an
-  id collides with a seeded row.
+  id collides with a seeded row. It only ever moves a counter forward (and past
+  every request id the audit trail mentions): rewinding it after requests were
+  deleted would give a new request an old one's id, and its history.
 - **The All Projects view lives in `packages/shared/src/projectsView.ts`**:
   the column list, the saved-view schema the API validates against, and the
   filter/sort/group logic (unit-tested there). Filters, groups, sorting and the
@@ -428,8 +431,8 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   roles at the time and `changes`: field by field, from `configurationChanges`
   (whole configurations: submit, resubmit, change requests) or `valueChanges`
   (flat records: a PATCH, a user, a rule, settings). A status move is always
-  one of the changes. Credentials (`SECRET_KEYS`, every PSP field) are recorded
-  as changed, never with a value — add a new credential key there.
+  one of the changes. Credentials (`SECRET_KEYS`, built from `credentials.ts`,
+  and every PSP field) are recorded as changed, never with a value.
 - **Outside requests, routes call `audit` / `auditRequest`** (data/audit.ts):
   users, customers, rules, templates, settings, account managers, the Teams
   link, test sends, imports, sign-in, failed sign-in (under the typed address,

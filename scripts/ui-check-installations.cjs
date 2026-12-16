@@ -18,7 +18,6 @@ let failed = 0;
 const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok ? "PASS" : "FAIL"}  ${label}${ok ? "" : "  " + extra}`); };
 const stamp = Date.now() % 100;
 const NEW_IP = `195.171.142.${100 + stamp}`;
-const NEW_PARK = String(8000 + stamp);
 
 (async () => {
   const browser = await chromium.launch();
@@ -126,11 +125,17 @@ const NEW_PARK = String(8000 + stamp);
   const before = await page.locator('input[name^="facilities."][name$=".name"]').count();
   await page.click('button:has-text("Add facility")');
   const idx = before;
+  // Car parks from earlier runs stay on the installation: pick an ID none of them has,
+  // or the "new" car park would be an edit of an old one.
+  const taken = new Set((await json(`/installations/${instId}`)).installation.facilities.map((f) => String(f.key)));
+  let NEW_PARK = String(8000 + stamp);
+  for (let n = 8000; taken.has(NEW_PARK); n++) NEW_PARK = String(n);
   await page.fill(`input[name="facilities.${idx}.id"]`, NEW_PARK);
   await page.fill(`input[name="facilities.${idx}.name"]`, `Car Park T${stamp}`);
   await page.fill(`input[name="facilities.${idx}.city"]`, "Gillingham");
   await page.selectOption(`select[name="facilities.${idx}.cellComputer"]`, { index: 1 });
-  await page.waitForTimeout(200);
+  // The summary is worked out after the form settles: wait for it rather than a fixed pause.
+  await page.waitForFunction((name) => document.querySelector(".change-summary")?.textContent?.includes(name), `Car Park T${stamp}`, { timeout: 8000 }).catch(() => {});
   const s2 = await page.locator(".change-summary").innerText();
   check("adding a car park is described", s2.includes(`Adds car park Car Park T${stamp}`), s2);
   check("the form says DevOps applies it", s2.includes("DevOps receives the request and applies it"));

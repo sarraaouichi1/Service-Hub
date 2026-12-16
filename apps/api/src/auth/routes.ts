@@ -38,12 +38,17 @@ const PROFILE_FIELDS = ["name", "username", "phone", "jobTitle", "company", "dep
 
 /**
  * A failed sign-in, under the address that was typed. Nothing says whether an
- * account has that address, and the password is never recorded.
+ * account has that address, and the password is never recorded — nor is
+ * anything typed in the address box that isn't an address, since people
+ * sometimes type their password there by mistake.
  */
 function auditFailedSignIn(request: FastifyRequest, attempted: unknown) {
-  const typed = typeof attempted === "string" ? attempted.trim().toLowerCase().slice(0, 120) : "";
-  return auditRequest(request, { actor: null, actorName: typed || "(no address)", action: "account.sign-in-failed", targetType: "account", targetName: typed });
+  const typed = typeof attempted === "string" ? attempted.trim().toLowerCase() : "";
+  const address = typed.length <= 254 && LOOKS_LIKE_EMAIL.test(typed) ? typed : "";
+  const name = address || (typed ? "(not an e-mail address)" : "(no address)");
+  return auditRequest(request, { actor: null, actorName: name, action: "account.sign-in-failed", targetType: "account", targetName: address });
 }
+const LOOKS_LIKE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export async function authRoutes(app: FastifyInstance) {
   /** What the login screen needs to know before drawing itself. */
@@ -99,27 +104,29 @@ export async function authRoutes(app: FastifyInstance) {
         initials = name.split(/\s+/).slice(0, 2).map((p) => p[0] ?? "").join("").toUpperCase() || "U";
       }
 
-      const updated = await prisma.user.update({
-        where: { id: request.authUser!.id },
-        data: {
-          name,
-          initials,
-          ...(username !== undefined ? { username: username.trim() } : {}),
-          ...(phone !== undefined ? { phone: phone.trim() } : {}),
-          ...(jobTitle !== undefined ? { jobTitle: jobTitle.trim() } : {}),
-          ...(company !== undefined ? { company: company.trim() } : {}),
-          ...(department !== undefined ? { department: department.trim() } : {}),
-          ...(country !== undefined ? { country: country.trim() } : {}),
-          ...(language !== undefined ? { language } : {}),
-          ...(timezone !== undefined ? { timezone } : {}),
-          ...(notificationSettings !== undefined ? { notificationSettings } : {}),
-          ...(privacySettings !== undefined ? { privacySettings } : {}),
-        },
-      });
-
       const profile = (u: Record<string, unknown>) => Object.fromEntries(PROFILE_FIELDS.map((k) => [k, u[k]]));
-      const changes = valueChanges(profile(request.authUser! as unknown as Record<string, unknown>), profile(updated as unknown as Record<string, unknown>));
-      if (changes.length) await auditRequest(request, { action: "account.profile-updated", targetType: "account", targetId: updated.id, targetName: updated.name, changes });
+      const updated = await prisma.$transaction(async (tx) => {
+        const row = await tx.user.update({
+          where: { id: request.authUser!.id },
+          data: {
+            name,
+            initials,
+            ...(username !== undefined ? { username: username.trim() } : {}),
+            ...(phone !== undefined ? { phone: phone.trim() } : {}),
+            ...(jobTitle !== undefined ? { jobTitle: jobTitle.trim() } : {}),
+            ...(company !== undefined ? { company: company.trim() } : {}),
+            ...(department !== undefined ? { department: department.trim() } : {}),
+            ...(country !== undefined ? { country: country.trim() } : {}),
+            ...(language !== undefined ? { language } : {}),
+            ...(timezone !== undefined ? { timezone } : {}),
+            ...(notificationSettings !== undefined ? { notificationSettings } : {}),
+            ...(privacySettings !== undefined ? { privacySettings } : {}),
+          },
+        });
+        const changes = valueChanges(profile(request.authUser! as unknown as Record<string, unknown>), profile(row as unknown as Record<string, unknown>));
+        if (changes.length) await auditRequest(request, { action: "account.profile-updated", targetType: "account", targetId: row.id, targetName: row.name, changes }, tx);
+        return row;
+      });
       return { user: toAuthUser(updated) };
     },
   );
@@ -147,16 +154,14 @@ export async function authRoutes(app: FastifyInstance) {
     }
     const user = await findByActivationToken(parsed.data.token);
     if (!user) return reply.code(410).send({ message: INVALID_LINK });
-    await prisma.user.update({
-      where: { id: user.id },
-      data: {
-        passwordHash: await hashPassword(parsed.data.password),
-        status: "active",
-        activationTokenHash: null,
-        activationExpiresAt: null,
-      },
+    const passwordHash = await hashPassword(parsed.data.password);
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: { passwordHash, status: "active", activationTokenHash: null, activationExpiresAt: null },
+      });
+      await auditRequest(request, { actor: { id: user.id, name: user.name, roles: user.roles }, action: "account.activated", targetType: "account", targetId: user.id, targetName: user.name }, tx);
     });
-    await auditRequest(request, { actor: { id: user.id, name: user.name, roles: user.roles }, action: "account.activated", targetType: "account", targetId: user.id, targetName: user.name });
     return { email: user.email };
   });
 
@@ -190,13 +195,15 @@ export async function authRoutes(app: FastifyInstance) {
       const user = await linkOrCreateUser(identity);
       const { token, expiresAt } = await createSession(user.id, request.headers["user-agent"]);
 
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { lastLoginAt: new Date() },
+      await prisma.$transaction(async (tx) => {
+        await tx.user.update({
+          where: { id: user.id },
+          data: { lastLoginAt: new Date() },
+        });
+        await auditRequest(request, { actor: { id: user.id, name: user.name, roles: user.roles }, action: "account.signed-in", targetType: "account", targetId: user.id, targetName: user.name }, tx);
       });
 
       clearLoginAttempts(parsed.data.email);
-      await auditRequest(request, { actor: { id: user.id, name: user.name, roles: user.roles }, action: "account.signed-in", targetType: "account", targetId: user.id, targetName: user.name });
       reply.setCookie(SESSION_COOKIE, token, { ...cookieOptions, expires: expiresAt });
       return { user: toAuthUser(user), expiresAt };
     } catch (error) {
@@ -244,12 +251,12 @@ export async function authRoutes(app: FastifyInstance) {
         });
       }
 
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { passwordHash: await hashPassword(parsed.data.newPassword) },
+      const passwordHash = await hashPassword(parsed.data.newPassword);
+      await prisma.$transaction(async (tx) => {
+        await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
+        await auditRequest(request, { action: "account.password-changed", targetType: "account", targetId: user.id, targetName: user.name }, tx);
       });
 
-      await auditRequest(request, { action: "account.password-changed", targetType: "account", targetId: user.id, targetName: user.name });
       // Everything signed in with the old password is done, this tab included.
       await revokeAllSessions(user.id);
       reply.clearCookie(SESSION_COOKIE, cookieOptions);

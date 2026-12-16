@@ -77,22 +77,28 @@ export async function userRoutes(app: FastifyInstance) {
       });
     }
 
-    const user = await prisma.user.create({
-      data: {
-        email,
-        name: parsed.data.name.trim(),
-        initials: initialsFor(parsed.data.name),
-        partner: parsed.data.partner,
-        roles: parsed.data.roles,
-        status: parsed.data.password ? "active" : "pending",
-        passwordHash: parsed.data.password ? await hashPassword(parsed.data.password) : null,
-      },
+    // Hashed before the transaction: it is slow, and the transaction needn't wait on it.
+    const passwordHash = parsed.data.password ? await hashPassword(parsed.data.password) : null;
+    const created = await prisma.$transaction(async (tx) => {
+      const row = await tx.user.create({
+        data: {
+          email,
+          name: parsed.data.name.trim(),
+          initials: initialsFor(parsed.data.name),
+          partner: parsed.data.partner,
+          roles: parsed.data.roles,
+          status: passwordHash ? "active" : "pending",
+          passwordHash,
+        },
+      });
+      // No password given means the person sets their own through an invitation
+      // link. Email isn't wired up yet, so the link comes back for the
+      // administrator to copy and send.
+      const link = passwordHash ? null : await issueActivationLink(row.id, tx);
+      await auditRequest(request, { action: "user.invited", targetType: "user", targetId: row.id, targetName: row.name, changes: valueChanges({}, USER_FIELDS(row)) }, tx);
+      return { user: row, invitation: link };
     });
-    // No password given means the person sets their own through an invitation
-    // link. Email isn't wired up yet, so the link comes back for the
-    // administrator to copy and send.
-    const invitation = parsed.data.password ? null : await issueActivationLink(user.id);
-    await auditRequest(request, { action: "user.invited", targetType: "user", targetId: user.id, targetName: user.name, changes: valueChanges({}, USER_FIELDS(user)) });
+    const { user, invitation } = created;
     return reply.code(201).send({ user: toAuthUser(user), invitation });
   });
 
@@ -106,8 +112,11 @@ export async function userRoutes(app: FastifyInstance) {
       if (target.status !== "pending") {
         return reply.code(409).send({ message: "This account is already active — it doesn't need an invitation link" });
       }
-      const invitation = await issueActivationLink(target.id);
-      await auditRequest(request, { action: "user.invite-resent", targetType: "user", targetId: target.id, targetName: target.name });
+      const invitation = await prisma.$transaction(async (tx) => {
+        const link = await issueActivationLink(target.id, tx);
+        await auditRequest(request, { action: "user.invite-resent", targetType: "user", targetId: target.id, targetName: target.name }, tx);
+        return link;
+      });
       return { invitation };
     },
   );
@@ -131,19 +140,22 @@ export async function userRoutes(app: FastifyInstance) {
         return reply.code(409).send({ message: "This is the last active administrator" });
       }
 
-      const user = await prisma.user.update({
-        where: { id: target.id },
-        data: {
-          ...parsed.data,
-          ...(parsed.data.name ? { initials: initialsFor(parsed.data.name) } : {}),
-        },
+      const user = await prisma.$transaction(async (tx) => {
+        const row = await tx.user.update({
+          where: { id: target.id },
+          data: {
+            ...parsed.data,
+            ...(parsed.data.name ? { initials: initialsFor(parsed.data.name) } : {}),
+          },
+        });
+        const changes = valueChanges(USER_FIELDS(target), USER_FIELDS(row));
+        if (changes.length) await auditRequest(request, { action: "user.updated", targetType: "user", targetId: row.id, targetName: row.name, changes }, tx);
+        return row;
       });
 
       // A user who has been deactivated or had roles cut should not keep browsing
       // on the session they already hold.
       if (goesInactive || parsed.data.roles) await revokeAllSessions(user.id);
-      const changes = valueChanges(USER_FIELDS(target), USER_FIELDS(user));
-      if (changes.length) await auditRequest(request, { action: "user.updated", targetType: "user", targetId: user.id, targetName: user.name, changes });
 
       return { user: toAuthUser(user) };
     },
@@ -162,8 +174,10 @@ export async function userRoutes(app: FastifyInstance) {
         return reply.code(409).send({ message: "This is the last active administrator" });
       }
 
-      await prisma.user.delete({ where: { id: target.id } });
-      await auditRequest(request, { action: "user.deleted", targetType: "user", targetId: target.id, targetName: target.name, changes: valueChanges(USER_FIELDS(target), {}) });
+      await prisma.$transaction(async (tx) => {
+        await tx.user.delete({ where: { id: target.id } });
+        await auditRequest(request, { action: "user.deleted", targetType: "user", targetId: target.id, targetName: target.name, changes: valueChanges(USER_FIELDS(target), {}) }, tx);
+      });
       return reply.code(204).send();
     },
   );

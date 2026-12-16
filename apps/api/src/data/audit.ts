@@ -46,7 +46,11 @@ export function audit(db: Db, entry: AuditInput) {
   });
 }
 
-/** The same, for a route: the signed-in person and their address come from the request. */
-export function auditRequest(request: FastifyRequest, entry: Omit<AuditInput, "actor" | "ip"> & { actor?: AuditActor | null }) {
-  return audit(prisma, { ...entry, actor: entry.actor === undefined ? request.authUser ?? null : entry.actor, ip: request.ip });
+/**
+ * The same, for a route: the signed-in person and their address come from the
+ * request. Pass the transaction the change is written in, so the change and
+ * its entry are saved together or not at all.
+ */
+export function auditRequest(request: FastifyRequest, entry: Omit<AuditInput, "actor" | "ip"> & { actor?: AuditActor | null }, db: Db = prisma) {
+  return audit(db, { ...entry, actor: entry.actor === undefined ? request.authUser ?? null : entry.actor, ip: request.ip });
 }

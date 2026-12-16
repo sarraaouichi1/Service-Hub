@@ -16,3 +16,4 @@ export * from "./sheetImport.js";
 export * from "./attachments.js";
 export * from "./locale.js";
 export * from "./audit.js";
+export * from "./credentials.js";

@@ -1,6 +1,7 @@
 import type { CellComputer, Facility, OnboardingForm } from "./domain.js";
 import { normalizeDraft, parseProducts } from "./products.js";
 import { CAR_PARK_FIELDS } from "./productSheets.js";
+import { CELL_SECRET_FIELDS, SECRET_FIELDS } from "./credentials.js";
 import { VALIDATION_RULES } from "./schemas/rules.js";
 
 /**
@@ -134,8 +135,14 @@ function humanize(key: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-/** Keys whose values are credentials: recorded as changed, never with their value. */
-export const SECRET_KEYS = new Set(["pspKey", "pspSecret", "uiPassword", "password", "smtpPass", "webhookUrl", "teamsWebhookUrl"]);
+/**
+ * Keys whose values are credentials: recorded as changed, never with their
+ * value. The configuration's come from credentials.ts, shared with the API's
+ * write-only handling; the rest are account and channel settings.
+ */
+export const SECRET_KEYS: ReadonlySet<string> = new Set<string>([
+  ...SECRET_FIELDS, ...CELL_SECRET_FIELDS, "password", "smtpPass", "webhookUrl", "teamsWebhookUrl",
+]);
 
 function push(changes: AuditChange[], field: string, label: string, a: unknown, b: unknown, secret = false) {
   const from = auditValue(a), to = auditValue(b);

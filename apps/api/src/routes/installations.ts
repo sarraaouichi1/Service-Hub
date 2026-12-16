@@ -277,19 +277,24 @@ export async function installationRoutes(app: FastifyInstance) {
     if (!customer) return reply.code(404).send({ message: "No such customer" });
     const user = email ? await prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } } }) : null;
     if (!user) return reply.code(422).send({ message: "No account with that email — invite the person first", fieldErrors: { email: "No account with that email" } });
-    await prisma.user.update({ where: { id: user.id }, data: { customerId: customer.id } });
-    await auditRequest(request, { action: "customer.user-linked", targetType: "customer", targetId: customer.id, targetName: customer.name, summary: `${user.name} <${user.email}>` });
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id: user.id }, data: { customerId: customer.id } });
+      await auditRequest(request, { action: "customer.user-linked", targetType: "customer", targetId: customer.id, targetName: customer.name, summary: `${user.name} <${user.email}>` }, tx);
+    });
     return { user: { id: user.id, name: user.name, email: user.email } };
   });
 
   app.delete<{ Params: { id: string; userId: string } }>("/customers/:id/users/:userId", { preHandler: requirePermission("customer:manage") }, async (request, reply) => {
-    const updated = await prisma.user.updateMany({ where: { id: request.params.userId, customerId: Number(request.params.id) }, data: { customerId: null } });
-    if (updated.count === 0) return reply.code(404).send({ message: "That account isn't linked to this customer" });
     const [customer, unlinked] = await Promise.all([
       prisma.customer.findUnique({ where: { id: Number(request.params.id) }, select: { id: true, name: true } }),
       prisma.user.findUnique({ where: { id: request.params.userId }, select: { name: true, email: true } }),
     ]);
-    await auditRequest(request, { action: "customer.user-unlinked", targetType: "customer", targetId: request.params.id, targetName: customer?.name ?? "", summary: unlinked ? `${unlinked.name} <${unlinked.email}>` : request.params.userId });
+    const count = await prisma.$transaction(async (tx) => {
+      const updated = await tx.user.updateMany({ where: { id: request.params.userId, customerId: Number(request.params.id) }, data: { customerId: null } });
+      if (updated.count > 0) await auditRequest(request, { action: "customer.user-unlinked", targetType: "customer", targetId: request.params.id, targetName: customer?.name ?? "", summary: unlinked ? `${unlinked.name} <${unlinked.email}>` : request.params.userId }, tx);
+      return updated.count;
+    });
+    if (count === 0) return reply.code(404).send({ message: "That account isn't linked to this customer" });
     return reply.code(204).send();
   });
 }

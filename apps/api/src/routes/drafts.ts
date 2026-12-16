@@ -65,9 +65,9 @@ async function ownDraft(id: number, user: AuthUser) {
 }
 
 /** Creates a draft for this person, refusing past the limit. Also used by the Excel import. */
-export async function createDraft(userId: string, data: OnboardingForm, origin = "") {
-  if ((await prisma.draft.count({ where: { userId } })) >= MAX_DRAFTS) return null;
-  return prisma.draft.create({ data: { userId, data: asJson(normalizeDraft(data)), origin } });
+export async function createDraft(userId: string, data: OnboardingForm, origin = "", db: Prisma.TransactionClient | typeof prisma = prisma) {
+  if ((await db.draft.count({ where: { userId } })) >= MAX_DRAFTS) return null;
+  return db.draft.create({ data: { userId, data: asJson(normalizeDraft(data)), origin } });
 }
 
 /** The credentials kept with a draft, to fold back into a submission of it. */
@@ -147,9 +147,12 @@ export async function draftRoutes(app: FastifyInstance) {
     };
     if (!parsed.data.create) return preview;
     const origin = parsed.data.files.filter((f) => sheets.some((s) => s.file === f.name && !("error" in s))).map((f) => f.name).join(", ");
-    const row = await createDraft(request.authUser!.id, form, origin.slice(0, 500));
+    const row = await prisma.$transaction(async (tx) => {
+      const created = await createDraft(request.authUser!.id, form, origin.slice(0, 500), tx);
+      if (created) await auditRequest(request, { action: "draft.imported", targetType: "draft", targetId: created.id, targetName: preview.draft.title, summary: `${origin} · ${preview.draft.filled} fields filled` }, tx);
+      return created;
+    });
     if (!row) return reply.code(409).send(tooMany);
-    await auditRequest(request, { action: "draft.imported", targetType: "draft", targetId: row.id, targetName: preview.draft.title, summary: `${origin} · ${preview.draft.filled} fields filled` });
     return reply.code(201).send({ ...preview, created: opened(row) });
   });
 
