@@ -31,6 +31,12 @@ const envSchema = z.object({
    * refuses to create those accounts in production unless this is on.
    */
   DEMO_ACCOUNTS: z.enum(["true", "false"]).optional(),
+  /**
+   * The Patch Management module. Its content is still example data, so it is
+   * on outside production (the demo) and off in production unless switched on.
+   * Off, nobody holds its permissions: its screens and endpoints are gone.
+   */
+  PATCH_MODULE: z.enum(["true", "false"]).optional(),
   /** Shown by /api/health so a deployment can be checked; the CI sets it to the commit. */
   APP_VERSION: z.string().default("dev"),
 
@@ -64,6 +70,7 @@ if (!parsed.success) {
 export const env = parsed.data;
 export const isProduction = env.NODE_ENV === "production";
 export const demoAccountsEnabled = env.DEMO_ACCOUNTS ? env.DEMO_ACCOUNTS === "true" : !isProduction;
+export const patchModuleEnabled = env.PATCH_MODULE ? env.PATCH_MODULE === "true" : !isProduction;
 
 /** WEB_ORIGIN as a list; it accepts several, comma-separated. */
 export const allowedOrigins = env.WEB_ORIGIN.split(",")

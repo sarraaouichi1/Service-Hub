@@ -15,3 +15,4 @@ export * from "./lifecycle.js";
 export * from "./sheetImport.js";
 export * from "./attachments.js";
 export * from "./locale.js";
+export * from "./audit.js";

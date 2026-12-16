@@ -1,4 +1,6 @@
 import type { FastifyInstance } from "fastify";
+import { auditRequest } from "../data/audit.js";
+import { valueChanges } from "@service-hub/shared";
 import { accountManagerInputSchema, teamsWebhookSchema, testEmailSchema } from "@service-hub/shared";
 import { prisma } from "../db.js";
 import { requirePermission } from "../rbac/guard.js";
@@ -49,13 +51,18 @@ export async function messagingRoutes(app: FastifyInstance) {
       return reply.code(422).send({ message: "Check the account manager's details", fieldErrors: firstMessage(parsed.error) });
     }
     const { partner, name, email } = parsed.data;
+    const before = await prisma.accountManager.findUnique({ where: { partner } });
     const row = await prisma.accountManager.upsert({ where: { partner }, update: { name, email }, create: { partner, name, email } });
+    const changes = valueChanges(before ? { name: before.name, email: before.email } : {}, { name, email });
+    if (changes.length) await auditRequest(request, { action: "account-manager.updated", targetType: "account-manager", targetId: row.id, targetName: partner, changes });
     return { accountManager: { id: row.id, partner: row.partner, name: row.name, email: row.email } };
   });
 
   app.delete<{ Params: { id: string } }>("/account-managers/:id", { preHandler: requirePermission("account-manager:write") }, async (request, reply) => {
+    const before = await prisma.accountManager.findUnique({ where: { id: Number(request.params.id) } });
     const removed = await prisma.accountManager.deleteMany({ where: { id: Number(request.params.id) } });
     if (removed.count === 0) return reply.code(404).send({ message: "No such assignment" });
+    await auditRequest(request, { action: "account-manager.deleted", targetType: "account-manager", targetId: request.params.id, targetName: before?.partner ?? "", changes: valueChanges(before ? { name: before.name, email: before.email } : {}, {}) });
     return reply.code(204).send();
   });
 
@@ -83,6 +90,8 @@ export async function messagingRoutes(app: FastifyInstance) {
       where: { id: 1 }, update: { teamsWebhookUrl: parsed.data.webhookUrl }, create: { id: 1, teamsWebhookUrl: parsed.data.webhookUrl },
     });
     const hook = await teamsWebhook();
+    // A credential for the channel: recorded as changed, never with the link.
+    await auditRequest(request, { action: "messaging.teams-updated", targetType: "messaging", targetId: "teams", targetName: "Teams channel", changes: [{ field: "teamsWebhookUrl", label: "Teams webhook link", from: "", to: "", secret: true }] });
     return { teams: { connected: Boolean(hook), source: hook?.source ?? null } };
   });
 
@@ -100,10 +109,12 @@ export async function messagingRoutes(app: FastifyInstance) {
       "If you can read this, the hub can send email. Workflow emails to account managers will arrive the same way.",
       sampleRows(who), `${deliveryConfig.appUrl}/onboarding/admin/notifications`, "#00A3E0");
     const row = await sendEmail({ event: "test", to: parsed.data.to, subject: "[Service Hub] Test email", text, html });
+    await auditRequest(request, { action: "messaging.test-sent", targetType: "messaging", targetId: "email", targetName: "Email", summary: `To ${parsed.data.to}: ${row.status}` });
     return { message: summary(row) };
   });
 
   app.post("/messaging/test-teams", { preHandler: requirePermission("notification:manage") }, async (request) => {
+    await auditRequest(request, { action: "messaging.test-sent", targetType: "messaging", targetId: "teams", targetName: "Teams channel" });
     const who = `${request.authUser!.name} <${request.authUser!.email}>`;
     const lead = "If this appears in the channel, the hub can post workflow messages here.";
     const rows = sampleRows(who);
@@ -141,8 +152,9 @@ export async function messagingRoutes(app: FastifyInstance) {
   });
 
   /** Clears the log — handy before a demo. */
-  app.delete("/messaging/messages", { preHandler: requirePermission("notification:manage") }, async (_request, reply) => {
-    await prisma.outboundMessage.deleteMany({});
+  app.delete("/messaging/messages", { preHandler: requirePermission("notification:manage") }, async (request, reply) => {
+    const cleared = await prisma.outboundMessage.deleteMany({});
+    await auditRequest(request, { action: "messaging.log-cleared", targetType: "messaging", targetId: "log", targetName: "Message log", summary: `${cleared.count} messages` });
     return reply.code(204).send();
   });
 }

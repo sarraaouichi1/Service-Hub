@@ -220,7 +220,7 @@ function NextStep({ project: p, actions, onAction, canDeploy, canConfirm }: {
 
   let body: React.ReactNode;
   if (p.status === "sales-approval" && mine) {
-    body = <><p>Check that the customer has a valid contract and confirmed payment, then release the request to DevOps.</p>{/* Keyed by version: when someone else changes the request, the field starts from what they saved. */}
+    body = <><p>Check the purchase number against the order and that the contract is valid, enter the sales order number, then release the request to DevOps.</p>{/* Keyed by version: when someone else changes the request, the field starts from what they saved. */}
       <ConfirmDelivery key={p.version} project={p} />{secondary}</>;
   } else if (p.status === "approved" && mine) {
     body = (
@@ -264,11 +264,11 @@ function NextStep({ project: p, actions, onAction, canDeploy, canConfirm }: {
 }
 
 const WAITING: Partial<Record<ProjectStatus, string>> = {
-  "sales-approval": "Waiting for Sales to confirm delivery and enter the sales order number.",
+  "sales-approval": "Waiting for the ISA team to check the purchase number and contract, and enter the sales order number.",
   approved: "Waiting for DevOps to deploy it.",
   review: "Waiting for review.",
   "changes-requested": "Back with the submitter for changes.",
-  rejected: "Rejected. Only Sales can reopen it.",
+  rejected: "Rejected. Only the ISA team can reopen it.",
   withdrawn: "Withdrawn. Nothing more happens to this request.",
 };
 
@@ -310,6 +310,7 @@ function Summary({ project: p, onShowConfiguration }: { project: Project; onShow
         <dt>Payment provider</dt><dd>{psp || "—"}</dd>
         <dt>Partner</dt><dd>{p.partner}</dd>
         <dt>Country</dt><dd>{p.country || "—"}</dd>
+        <dt>Purchase number</dt><dd className="mono">{p.purchaseNumber || "—"}</dd>
         <dt>Sales order</dt><dd className="mono">{p.salesOrderNumber || "—"}</dd>
         <dt>Contract valid until</dt><dd>{p.contractValidUntil || "—"}</dd>
         <dt>Account manager</dt><dd>{p.accountManager || "Not assigned"}</dd>

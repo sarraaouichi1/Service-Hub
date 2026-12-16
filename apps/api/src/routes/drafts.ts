@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { auditRequest } from "../data/audit.js";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import {
@@ -148,6 +149,7 @@ export async function draftRoutes(app: FastifyInstance) {
     const origin = parsed.data.files.filter((f) => sheets.some((s) => s.file === f.name && !("error" in s))).map((f) => f.name).join(", ");
     const row = await createDraft(request.authUser!.id, form, origin.slice(0, 500));
     if (!row) return reply.code(409).send(tooMany);
+    await auditRequest(request, { action: "draft.imported", targetType: "draft", targetId: row.id, targetName: preview.draft.title, summary: `${origin} · ${preview.draft.filled} fields filled` });
     return reply.code(201).send({ ...preview, created: opened(row) });
   });
 

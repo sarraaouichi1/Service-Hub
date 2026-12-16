@@ -1,7 +1,11 @@
 import { useState } from "react";
 import type { PlatformConfig, PlatformConfigBoolKey, PlatformConfigTextKey } from "../../../types";
 import { AsyncSection } from "../../../components/AsyncSection";
+import { Link } from "@tanstack/react-router";
+import { auditActionLabel } from "@service-hub/shared";
 import { useAuditLog, useSettings, useUpdateSettings } from "../../../queries";
+import { Can } from "../../auth/Can";
+import { Icon } from "../../../components/Icon";
 
 export function AdminSettings() {
   const query = useSettings();
@@ -20,7 +24,7 @@ export function AdminSettings() {
 function SettingsForm({ settings }: { settings: PlatformConfig }) {
   const [draft, setDraft] = useState<PlatformConfig | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const auditLog = useAuditLog();
+  const auditLog = useAuditLog({ limit: 8 });
   const cfg = draft ?? settings;
 
   const save = useUpdateSettings({
@@ -98,20 +102,23 @@ function SettingsForm({ settings }: { settings: PlatformConfig }) {
           ))}
         </div>
 
-        {/* Audit Log */}
-        <div style={{ background: "var(--color-surface)", border: "1px solid var(--gray-200)", borderRadius: 10, padding: 24, boxShadow: "var(--shadow-sm)", gridColumn: "span 2" }}>
-          <div style={{ fontSize: 14, fontWeight: 700, color: "var(--navy)", marginBottom: 18, paddingBottom: 12, borderBottom: "1px solid var(--gray-100)" }}>Recent Audit Log</div>
-          <div style={{ display: "grid", gap: 8 }}>
-            {(auditLog.data ?? []).map((log, i) => (
-              <div key={i} style={{ display: "grid", gridTemplateColumns: "130px 160px 160px 1fr", gap: 12, padding: "8px 12px", background: "var(--gray-50)", borderRadius: 7, alignItems: "center" }}>
-                <div style={{ fontSize: 11, color: "var(--gray-400)", fontFamily: "var(--mono)" }}>{log.time}</div>
-                <div style={{ fontSize: 12, fontWeight: 600, color: "var(--navy)" }}>{log.user}</div>
-                <div style={{ fontSize: 12, fontWeight: 600, color: log.color }}>{log.action}</div>
-                <div style={{ fontSize: 12, color: "var(--gray-600)" }}>{log.target}</div>
+        {/* The newest entries; the whole trail is on the Audit log page. */}
+        <Can permission="audit:read">
+          <div className="card audit-recent" style={{ gridColumn: "span 2" }}>
+            <div className="audit-recent-head">
+              <span>Recent activity</span>
+              <Link to="/onboarding/admin/audit" className="btn btn-ghost btn-sm">Open the audit log <Icon name="arrowRight" size={13} /></Link>
+            </div>
+            {(auditLog.data?.entries ?? []).map((e) => (
+              <div key={e.id} className="audit-recent-row">
+                <span className="mono small">{new Date(e.createdAt).toLocaleString()}</span>
+                <strong>{e.actorName}</strong>
+                <span>{auditActionLabel(e.action)}</span>
+                <span className="text-muted">{e.targetName}</span>
               </div>
             ))}
           </div>
-        </div>
+        </Can>
       </div>
 
       <div style={{ marginTop: 24, display: "flex", gap: 12, alignItems: "center" }}>

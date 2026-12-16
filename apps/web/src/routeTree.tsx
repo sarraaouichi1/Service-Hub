@@ -24,6 +24,7 @@ import { AdminRules } from "./modules/onboarding/admin/AdminRules";
 import { AdminUsers } from "./modules/onboarding/admin/AdminUsers";
 import { AdminSettings } from "./modules/onboarding/admin/AdminSettings";
 import { AdminNotifications } from "./modules/onboarding/admin/AdminNotifications";
+import { AuditLogView } from "./modules/onboarding/admin/AuditLogView";
 import { InstallationsView } from "./modules/onboarding/installations/InstallationsView";
 import { InstallationDetailView } from "./modules/onboarding/installations/InstallationDetailView";
 import { InstallationChangeView } from "./modules/onboarding/installations/InstallationChangeView";
@@ -253,7 +254,7 @@ const reviewQueueRoute = createRoute({
   getParentRoute: () => onboardingRoute,
   path: "review-queue",
   component: ReviewQueueView,
-  staticData: { title: "Sales Delivery Confirmation" } satisfies RouteStaticData,
+  staticData: { title: "Delivery Check" } satisfies RouteStaticData,
 });
 
 const approvedRoute = createRoute({
@@ -291,6 +292,13 @@ const adminSettingsRoute = createRoute({
   staticData: { title: "Admin — Platform Settings" } satisfies RouteStaticData,
 });
 
+const adminAuditRoute = createRoute({
+  getParentRoute: () => onboardingRoute,
+  path: "admin/audit",
+  component: AuditLogView,
+  staticData: { title: "Admin — Audit log" } satisfies RouteStaticData,
+});
+
 const adminNotificationsRoute = createRoute({
   getParentRoute: () => onboardingRoute,
   path: "admin/notifications",
@@ -323,7 +331,12 @@ const notificationPreferencesRoute = createRoute({
 const patchRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "patch",
-  beforeLoad: requireSession,
+  // Patch Management can be switched off for a deployment; then nobody holds patch:read.
+  beforeLoad: async () => {
+    const { session } = await requireSession();
+    if (!session.user.permissions.includes("patch:read")) throw redirect({ to: "/" });
+    return { session };
+  },
   component: PatchLayout,
 });
 
@@ -429,6 +442,7 @@ export const routeTree = rootRoute.addChildren([
     adminUsersRoute,
     adminSettingsRoute,
     adminNotificationsRoute,
+    adminAuditRoute,
     installationsRoute,
     installationRoute,
     installationChangeRoute,

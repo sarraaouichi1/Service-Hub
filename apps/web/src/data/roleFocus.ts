@@ -72,7 +72,7 @@ const EVERYTHING: ProjectFocus = {
   description: "Every onboarding project across all partners and products.",
   cards: [
     total("Every request in the hub"),
-    { key: "sales", label: "Delivery Check", note: "Waiting for Sales to approve", tone: "sales-approval", match: (p) => p.status === "sales-approval", target: { to: "/onboarding/review-queue" } },
+    { key: "sales", label: "Delivery Check", note: "Waiting for the ISA team", tone: "sales-approval", match: (p) => p.status === "sales-approval", target: { to: "/onboarding/review-queue" } },
     { key: "devops", label: "Ready for deployment", note: "Waiting for DevOps to set up", tone: "approved", match: (p) => p.status === "approved", target: { to: "/onboarding/approved" } },
     { key: "live", label: "Onboarded", note: "Live on entervo smart", tone: "onboarded", match: (p) => p.status === "onboarded", target: { to: "/onboarding/projects", status: "onboarded" } },
   ],
@@ -92,7 +92,7 @@ const SALES: ProjectFocus = {
   cards: [
     total("Waiting, approved or rejected"),
     { key: "waiting", label: "Delivery Check", note: "Waiting for your approval", tone: "sales-approval", match: (p) => p.status === "sales-approval", target: { to: "/onboarding/review-queue" } },
-    { key: "approved", label: "Approved", note: "Approved by Sales — with DevOps or live", tone: "approved", match: releasedBySales, target: { to: "/onboarding/projects", status: "released" } },
+    { key: "approved", label: "Approved", note: "Released by the ISA team — with DevOps or live", tone: "approved", match: releasedBySales, target: { to: "/onboarding/projects", status: "released" } },
     { key: "rejected", label: "Rejected", note: "Closed without onboarding", tone: "rejected", match: (p) => p.status === "rejected", target: { to: "/onboarding/projects", status: "rejected" } },
   ],
 };
@@ -102,7 +102,7 @@ const DEVOPS: ProjectFocus = {
   description: "Onboardings and change requests to set up, and the installations already live.",
   cards: [
     total("To set up, or already live"),
-    { key: "new", label: "New onboardings", note: "Approved by Sales, to set up", tone: "approved", match: (p) => p.status === "approved" && !isChange(p), target: { to: "/onboarding/approved" } },
+    { key: "new", label: "New onboardings", note: "Released by the ISA team, to set up", tone: "approved", match: (p) => p.status === "approved" && !isChange(p), target: { to: "/onboarding/approved" } },
     { key: "changes", label: "Change requests", note: "To apply to an installation", tone: "approved", match: (p) => p.status === "approved" && isChange(p), target: { to: "/onboarding/approved" } },
     { key: "live", label: "Onboarded", note: "Live on entervo smart", tone: "onboarded", match: (p) => p.status === "onboarded", target: { to: "/onboarding/projects", status: "onboarded" } },
   ],

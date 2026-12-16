@@ -1,4 +1,5 @@
 import { createHmac, randomBytes } from "node:crypto";
+import { patchModuleEnabled } from "../env.js";
 import type { AuthUser } from "@service-hub/shared";
 import { permissionsFor } from "@service-hub/shared";
 import type { UserRole, UserStatus } from "@service-hub/shared";
@@ -61,7 +62,9 @@ export function toAuthUser(user: UserRow): AuthUser {
     color: user.color,
     status: user.status as UserStatus,
     roles,
-    permissions: permissionsFor(roles),
+    // A module switched off takes its permissions with it, so its screens and
+    // endpoints disappear the way any permission does.
+    permissions: patchModuleEnabled ? permissionsFor(roles) : permissionsFor(roles).filter((p) => !p.startsWith("patch:")),
     issuer: user.issuer,
     customerId: user.customerId ?? null,
     lastLoginAt: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,

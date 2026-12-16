@@ -75,11 +75,12 @@ function Detail({ inst }: { inst: InstallationDetail }) {
       <section className="inst-section" aria-labelledby="inst-products">
         <h2 id="inst-products" className="admin-section-title"><Icon name="package" size={16} /> Products</h2>
         <div className="admin-table inst-products">
-          <div className="admin-table-head"><div>Product</div><div>Status</div><div>Sales order</div><div>Contract valid until</div><div>Since</div></div>
+          <div className="admin-table-head"><div>Product</div><div>Status</div><div>Purchase no.</div><div>Sales order</div><div>Contract valid until</div><div>Since</div></div>
           {inst.products.map((p) => (
             <div key={p.id} className="admin-table-row" data-product={p.product}>
               <div className="strong">{p.name}</div>
               <div><span className={`badge ${p.status === "active" ? "badge-onboarded" : "badge-draft"}`}>{p.status === "active" ? "Active" : "Removed"}</span></div>
+              <div className="mono small">{p.purchaseNumber || "—"}</div>
               <div className="mono small">{p.salesOrderNumber || "—"}</div>
               <div className="small">{p.contractValidUntil ? date(p.contractValidUntil) : "—"}</div>
               <div className="small">{date(p.activatedAt)}{p.removedAt ? ` – ${date(p.removedAt)}` : ""}</div>

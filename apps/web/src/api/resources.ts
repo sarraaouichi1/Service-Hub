@@ -1,5 +1,5 @@
 import type {
-  AppNotification, AuditLogEntry, CountryTemplate, OnboardingForm, PatchBulletin,
+  AppNotification, AuditEntry, CountryTemplate, OnboardingForm, PatchBulletin,
   PatchServiceTier, PatchStage, PlatformConfig, ProductDefinition, Project, Psp,
   TemplateDraft, ValidationRule, AuthUser, UserRole, ProjectsView,
   AccountManager, AccountManagerInput, OutboundMessage, ProjectEvent, LifecycleAction, DraftSummary, ImportNote, AttachmentInfo,
@@ -235,8 +235,18 @@ export const updatePlatformConfig = (patch: Partial<PlatformConfig>) =>
 export const getSettings = getPlatformConfig;
 export const updateSettings = updatePlatformConfig;
 
-export const listAuditLog = () =>
-  request<{ entries: AuditLogEntry[] }>("/audit-log").then((r) => r.entries);
+/** Narrows the audit trail; every field is optional. `before` pages back from an entry's id. */
+export interface AuditFilters {
+  q?: string; area?: string; role?: string; actor?: string; project?: number;
+  from?: string; to?: string; before?: number; limit?: number;
+}
+
+export const listAuditLog = (filters: AuditFilters = {}) => {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) if (value !== undefined && value !== "") params.set(key, String(value));
+  const query = params.toString();
+  return request<{ entries: AuditEntry[]; more: boolean }>(`/audit-log${query ? `?${query}` : ""}`);
+};
 
 // ─── Notifications ─────────────────────────────────────────────────────────
 export const listNotifications = () =>
@@ -338,7 +348,7 @@ export interface InstallationDetail {
   status: string;
   customer: { id: number; name: string; operatorId: string | null; country: string; partner: string; email: string; phone: string; address: string };
   country: string; lang: string; currency: string; vat: string; version: string; domain: string;
-  products: { id: number; product: string; name: string; status: string; salesOrderNumber: string; contractValidUntil: string; activatedAt: string; removedAt: string | null; projectId: number | null }[];
+  products: { id: number; product: string; name: string; status: string; salesOrderNumber: string; purchaseNumber: string; contractValidUntil: string; activatedAt: string; removedAt: string | null; projectId: number | null }[];
   cellComputers: { id: number; key: string; name: string; cellId: string; ip: string; port: string; url: string; uiUserId: string; deviceId: string; hostName: string; address: string; passwordOnFile: boolean }[];
   facilities: { id: number; key: string; name: string; city: string; address: string; carparkType: string; timezone: string; inpayEntry: string; inpayPayment: string; services: string[]; cellComputer: string | null }[];
   payment: { provider: string; methods: string[]; fields: Record<string, string>; credentialsOnFile: string[] } | null;

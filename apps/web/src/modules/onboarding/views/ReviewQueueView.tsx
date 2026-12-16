@@ -28,15 +28,15 @@ export function ReviewQueueView() {
     return (
       <div className="fade-in">
         <div className="page-header">
-          <div className="page-title">Sales Delivery Confirmation</div>
-          <div className="page-desc">Dedicated to Sales Team members.</div>
+          <div className="page-title">Delivery Check</div>
+          <div className="page-desc">For the ISA team.</div>
         </div>
         <div className="callout callout-warning">
           <Icon name="shield" size={18} />
           <div>
             <strong>Access Restricted</strong>
             <p style={{ margin: "4px 0 0 0", fontSize: 13 }}>
-              This page is dedicated exclusively to the <strong>Sales Team</strong> to verify customer payment and contract validity. Requesters and other roles cannot confirm delivery.
+              This page is for the <strong>ISA team</strong> to check the purchase number and contract and enter the sales order number. Requesters and other roles cannot confirm delivery.
             </p>
           </div>
         </div>
@@ -47,7 +47,7 @@ export function ReviewQueueView() {
   return (
     <div className="fade-in">
       <div className="page-header">
-        <div className="page-title">Sales Delivery Confirmation</div>
+        <div className="page-title">Delivery Check</div>
         <div className="page-desc">Review customer payment and contract validity before releasing requests for deployment.</div>
       </div>
 
@@ -55,16 +55,16 @@ export function ReviewQueueView() {
       <div className="callout callout-info" style={{ marginBottom: 20 }}>
         <Icon name="info" size={18} />
         <div>
-          <strong style={{ fontSize: 14 }}>Awaiting Sales Delivery Confirmation</strong>
+          <strong style={{ fontSize: 14 }}>Waiting for the Delivery Check</strong>
           <p style={{ margin: "4px 0 0 0", fontSize: 13, color: "var(--gray-700)", lineHeight: 1.5 }}>
-            This page is dedicated only for the <strong>Sales Team</strong>. Before granting delivery confirmation, please verify that the customer has confirmed payment and the contract is active and valid. Once confirmed, the request will immediately pass to the final step of onboarding (<strong>Ready for deployment</strong>) for the DevOps team.
+            For the <strong>ISA team</strong>. Check the requester's purchase number and that the contract is valid, then enter the sales order number. Once confirmed, the request will immediately pass to the final step of onboarding (<strong>Ready for deployment</strong>) for the DevOps team.
           </p>
         </div>
       </div>
 
       {/* Awaiting Sales Delivery Confirmation List */}
       <div style={{ fontSize: 11, fontWeight: 700, color: "var(--gray-400)", textTransform: "uppercase", letterSpacing: "1px", marginBottom: 12 }}>
-        Pending Sales Delivery Confirmations ({awaitingProjects.length})
+        Waiting for the Delivery Check ({awaitingProjects.length})
       </div>
 
       {awaitingProjects.map(p => (
@@ -101,7 +101,7 @@ function PendingDeliveryCard({ project: p, onOpen }: { project: Project; onOpen:
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6, flexWrap: "wrap" }}>
           <div className="project-name">{p.name}</div>
           <span className={`badge ${STATUS_MAP[p.status]?.cls || "badge-sales"}`}>
-            {p.status === "sales-approval" ? "Awaiting Sales Confirmation" : STATUS_MAP[p.status]?.label}
+            {p.status === "sales-approval" ? "Waiting for the ISA team" : STATUS_MAP[p.status]?.label}
           </span>
           {p.kind === "change" && <span className="badge badge-outline">Change request</span>}
           <span style={{ fontSize: 11, color: "var(--gray-500)", background: "var(--gray-100)", padding: "2px 8px", borderRadius: 4 }}>
@@ -116,7 +116,7 @@ function PendingDeliveryCard({ project: p, onOpen }: { project: Project; onOpen:
         </div>
       </div>
       <div className="delivery-card-actions">
-        <Can permission="payment:confirm" fallback={<span style={{ fontSize: 11, color: "var(--gray-400)" }}>Sales role required</span>}>
+        <Can permission="payment:confirm" fallback={<span style={{ fontSize: 11, color: "var(--gray-400)" }}>ISA team only</span>}>
           <ConfirmDelivery key={p.version} project={p} />
         </Can>
         <ConfigurationLink projectId={p.id} className="btn btn-secondary" />

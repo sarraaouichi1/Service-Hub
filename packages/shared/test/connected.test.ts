@@ -66,6 +66,7 @@ const typedAfterImport = (form: OnboardingForm): OnboardingForm => ({
   opEmail: "info@example.com",
   cellComputers: form.cellComputers?.map((c) => ({ ...c, uiPassword: "pw12345" })),
   contractDate: "2099-01-01",
+  purchaseNumber: "PO-1",
 });
 
 // ── Required by the sheet ⇔ required by the form ───────────────────────────

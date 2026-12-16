@@ -17,7 +17,7 @@ const COPY: Record<DialogAction, { title: (p: Project) => string; desc: string; 
   },
   reject: {
     title: (p) => `Reject ${p.name}`,
-    desc: "The request is closed and the submitter is told why. Sales can reopen it later if the reason no longer holds.",
+    desc: "The request is closed and the submitter is told why. The ISA team can reopen it later if the reason no longer holds.",
     label: "Reason",
     placeholder: "e.g. No signed contract for this site.",
     confirm: "Reject request",

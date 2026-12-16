@@ -1,7 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { prisma } from "../db.js";
-import { AUDIT_LOG, DEFAULT_PLATFORM_CONFIG } from "../data/seed-data.js";
+import { DEFAULT_PLATFORM_CONFIG } from "../data/seed-data.js";
+import { audit } from "../data/audit.js";
+import { valueChanges, type AuditTargetType } from "@service-hub/shared";
+import type { Prisma } from "@prisma/client";
 import { requirePermission } from "../rbac/guard.js";
 
 const templateSchema = z.object({
@@ -41,6 +44,27 @@ function fieldErrorsFrom(issues: z.ZodError["issues"]) {
   return fieldErrors;
 }
 
+const auditQuerySchema = z.object({
+  q: z.string().trim().max(200).optional(),
+  area: z.string().regex(/^[a-z-]+$/).optional(),
+  action: z.string().regex(/^[a-z-]+\.[a-z-]+$/).optional(),
+  actor: z.string().max(100).optional(),
+  role: z.string().max(40).optional(),
+  project: z.coerce.number().int().positive().optional(),
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  before: z.coerce.number().int().positive().optional(),
+  limit: z.coerce.number().int().min(1).max(5000).default(200),
+});
+
+/** A template's fields as the audit trail compares them. */
+const TEMPLATE_FIELDS = (t: { title: string; country: string; lang: string; currency: string; vat: string; psp: string; status: string }) => ({
+  title: t.title, country: t.country, lang: t.lang, currency: t.currency, vat: t.vat, psp: t.psp, status: t.status,
+});
+
+const pickKeys = (row: object | null, keys: string[]) =>
+  Object.fromEntries(keys.map((k) => [k, row ? (row as Record<string, unknown>)[k] : undefined]));
+
 export async function adminRoutes(app: FastifyInstance) {
   // ── Country templates ─────────────────────────────────────────────────
   app.get("/templates", { preHandler: requirePermission("template:read") }, async () => ({
@@ -52,7 +76,11 @@ export async function adminRoutes(app: FastifyInstance) {
     if (!parsed.success) {
       return reply.code(422).send({ message: "Check the form", fieldErrors: fieldErrorsFrom(parsed.error.issues) });
     }
-    const template = await prisma.template.create({ data: { ...parsed.data, projects: 0 } });
+    const template = await prisma.$transaction(async (tx) => {
+      const created = await tx.template.create({ data: { ...parsed.data, projects: 0 } });
+      await audit(tx, { actor: request.authUser!, ip: request.ip, action: "template.created", targetType: "template", targetId: created.id, targetName: created.title, changes: valueChanges({}, TEMPLATE_FIELDS(created)) });
+      return created;
+    });
     return reply.code(201).send({ template });
   });
 
@@ -65,10 +93,17 @@ export async function adminRoutes(app: FastifyInstance) {
         return reply.code(422).send({ message: "Check the form", fieldErrors: fieldErrorsFrom(parsed.error.issues) });
       }
       const id = Number(request.params.id);
-      if (!(await prisma.template.findUnique({ where: { id } }))) {
+      const before = await prisma.template.findUnique({ where: { id } });
+      if (!before) {
         return reply.code(404).send({ message: "No such template" });
       }
-      return { template: await prisma.template.update({ where: { id }, data: parsed.data }) };
+      const template = await prisma.$transaction(async (tx) => {
+        const after = await tx.template.update({ where: { id }, data: parsed.data });
+        const changes = valueChanges(TEMPLATE_FIELDS(before), TEMPLATE_FIELDS(after));
+        if (changes.length) await audit(tx, { actor: request.authUser!, ip: request.ip, action: "template.updated", targetType: "template", targetId: id, targetName: after.title, changes });
+        return after;
+      });
+      return { template };
     },
   );
 
@@ -77,10 +112,14 @@ export async function adminRoutes(app: FastifyInstance) {
     { preHandler: requirePermission("template:write") },
     async (request, reply) => {
       const id = Number(request.params.id);
-      if (!(await prisma.template.findUnique({ where: { id } }))) {
+      const before = await prisma.template.findUnique({ where: { id } });
+      if (!before) {
         return reply.code(404).send({ message: "No such template" });
       }
-      await prisma.template.delete({ where: { id } });
+      await prisma.$transaction(async (tx) => {
+        await tx.template.delete({ where: { id } });
+        await audit(tx, { actor: request.authUser!, ip: request.ip, action: "template.deleted", targetType: "template", targetId: id, targetName: before.title, changes: valueChanges(TEMPLATE_FIELDS(before), {}) });
+      });
       return reply.code(204).send();
     },
   );
@@ -120,10 +159,17 @@ export async function adminRoutes(app: FastifyInstance) {
         return reply.code(422).send({ message: "Check the form", fieldErrors: fieldErrorsFrom(parsed.error.issues) });
       }
       const id = Number(request.params.id);
-      if (!(await prisma.rule.findUnique({ where: { id } }))) {
+      const before = await prisma.rule.findUnique({ where: { id } });
+      if (!before) {
         return reply.code(404).send({ message: "No such rule" });
       }
-      return { rule: await prisma.rule.update({ where: { id }, data: parsed.data }) };
+      const rule = await prisma.$transaction(async (tx) => {
+        const after = await tx.rule.update({ where: { id }, data: parsed.data });
+        const changes = valueChanges({ active: before.active, severity: before.severity }, { active: after.active, severity: after.severity }, { active: "Active", severity: "Severity" });
+        if (changes.length) await audit(tx, { actor: request.authUser!, ip: request.ip, action: "rule.updated", targetType: "rule", targetId: id, targetName: before.field, changes });
+        return after;
+      });
+      return { rule };
     },
   );
 
@@ -145,11 +191,45 @@ export async function adminRoutes(app: FastifyInstance) {
     if (!parsed.success) {
       return reply.code(422).send({ message: "Check the form", fieldErrors: fieldErrorsFrom(parsed.error.issues) });
     }
-    const settings = await prisma.platformSetting.update({ where: { id: "platform" }, data: parsed.data });
+    const before = await prisma.platformSetting.findUnique({ where: { id: "platform" } });
+    const settings = await prisma.$transaction(async (tx) => {
+      const after = await tx.platformSetting.update({ where: { id: "platform" }, data: parsed.data });
+      const keys = Object.keys(parsed.data);
+      const changes = valueChanges(pickKeys(before, keys), pickKeys(after, keys));
+      if (changes.length) await audit(tx, { actor: request.authUser!, ip: request.ip, action: "settings.updated", targetType: "settings", targetId: "platform", targetName: "Platform settings", changes });
+      return after;
+    });
     return { settings, config: settings };
   });
 
-  app.get("/audit-log", { preHandler: requirePermission("audit:read") }, async () => ({ entries: AUDIT_LOG }));
+  /**
+   * The audit trail, newest first. Filters narrow it; `before` pages back from
+   * an entry's id. Read-only: there is no route that changes or removes an entry.
+   */
+  app.get<{ Querystring: Record<string, string | undefined> }>("/audit-log", { preHandler: requirePermission("audit:read") }, async (request, reply) => {
+    const parsed = auditQuerySchema.safeParse(request.query);
+    if (!parsed.success) return reply.code(422).send({ message: "Check the filters", fieldErrors: fieldErrorsFrom(parsed.error.issues) });
+    const q = parsed.data;
+    const where: Prisma.AuditEntryWhereInput = { AND: [
+      q.area ? { action: { startsWith: `${q.area}.` } } : {},
+      q.action ? { action: q.action } : {},
+      q.actor ? { actorId: q.actor } : {},
+      q.role ? { actorRoles: { has: q.role } } : {},
+      q.project ? { projectId: q.project } : {},
+      q.from ? { createdAt: { gte: new Date(`${q.from}T00:00:00.000Z`) } } : {},
+      q.to ? { createdAt: { lte: new Date(`${q.to}T23:59:59.999Z`) } } : {},
+      q.before ? { id: { lt: q.before } } : {},
+      q.q ? { OR: [
+        { actorName: { contains: q.q, mode: "insensitive" } },
+        { targetName: { contains: q.q, mode: "insensitive" } },
+        { summary: { contains: q.q, mode: "insensitive" } },
+      ] } : {},
+    ] };
+    const rows = await prisma.auditEntry.findMany({ where, orderBy: { id: "desc" }, take: q.limit + 1 });
+    const more = rows.length > q.limit;
+    const entries = rows.slice(0, q.limit).map((r) => ({ ...r, targetType: r.targetType as AuditTargetType, createdAt: r.createdAt.toISOString() }));
+    return { entries, more };
+  });
 
   // ── Notifications ─────────────────────────────────────────────────────
   // Workflow notifications are addressed to one person; the seeded ones (no

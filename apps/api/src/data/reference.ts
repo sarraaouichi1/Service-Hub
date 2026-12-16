@@ -9,7 +9,6 @@ export const PRODUCTS: ProductDefinition[] = [
     id: "smart-web-pay",
     name: "entervo smart web pay",
     desc: "Mobile web payment solution — allows drivers to pay for parking via QR code or web browser without downloading an app.",
-    icon: "💳",
     color: "#1A6FD4",
     bg: "#E8F0FB",
     fields: ["Operator & e-mail lists", "Cell computer host & access", "Payment settings & fees", "PSP credentials & methods"],
@@ -18,7 +17,6 @@ export const PRODUCTS: ProductDefinition[] = [
     id: "entervo-connect",
     name: "entervo connect",
     desc: "Real-time data exchange platform — connects entervo parking systems with third-party mobility apps and city platforms.",
-    icon: "🔗",
     color: "#7C3AED",
     bg: "#EDE9FE",
     fields: ["Business partner & contact person", "Administrator & cell participant", "Services (YES / NO)", "Facilities & carpark type"],
@@ -27,7 +25,6 @@ export const PRODUCTS: ProductDefinition[] = [
     id: "smart-validation",
     name: "entervo smart validation",
     desc: "Web validation tenant request — lets local shops, hotels, and businesses validate parking tickets for customers.",
-    icon: "✅",
     color: "#1AB870",
     bg: "#E8FAF1",
     fields: ["Tenant & generated URLs", "SUBtech & incident e-mail", "Cell computer IP/port or URL", "Facility time zone & media types"],
@@ -36,7 +33,6 @@ export const PRODUCTS: ProductDefinition[] = [
     id: "mobility-connect",
     name: "mobility CONNECT",
     desc: "Full-service garage integration interface — connects car parks with mobility service providers and EV charging networks.",
-    icon: "🚗",
     color: "#0284C7",
     bg: "#E0F2FE",
     fields: ["Car Park Data & Lanes", "Opening Hours per Weekday", "Address & Geo Coordinates", "Invoice Address & Mobility Provider"],
@@ -45,7 +41,6 @@ export const PRODUCTS: ProductDefinition[] = [
     id: "smart-select",
     name: "entervo smart select",
     desc: "Custom webshop & product selection portal — offers season parking, time cards, time slot bundles, and prepaid options.",
-    icon: "🎛️",
     color: "#D97706",
     bg: "#FEF3C7",
     fields: ["Portal URL, Branding & DKIM Email", "Payment Provider & Type", "Car Parks & Special Functions", "Contract, Time Card, Slot Bundle & Prepaid"],
@@ -54,7 +49,6 @@ export const PRODUCTS: ProductDefinition[] = [
     id: "smart-tenant",
     name: "entervo smart tenant",
     desc: "Multi-tenant digital management portal — enables commercial tenants to oversee parking allocations, access, and rules.",
-    icon: "🏢",
     color: "#E11D48",
     bg: "#FFE4E6",
     fields: ["Tenant URL & Project Name", "Branding & DKIM Email", "Car Park Information", "Automatic Closing & Boost"],
@@ -101,3 +95,6 @@ export const PATCH_SERVICE_TIERS: PatchServiceTier[] = [
     ],
   },
 ];
+
+/** A product's catalogue name; an id the catalogue doesn't list reads as itself. */
+export const productName = (id: string) => PRODUCTS.find((p) => p.id === id)?.name ?? id;

@@ -1,4 +1,6 @@
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
+import { valueChanges } from "@service-hub/shared";
+import { auditRequest } from "../data/audit.js";
 import { z } from "zod";
 import { DEMO_PASSWORD, SHOWN_DEMO_ACCOUNTS, changePasswordSchema, loginSchema, passwordSchema } from "@service-hub/shared";
 import { prisma } from "../db.js";
@@ -31,6 +33,17 @@ const updateProfileSchema = z.object({
   notificationSettings: z.any().optional(),
   privacySettings: z.any().optional(),
 });
+
+const PROFILE_FIELDS = ["name", "username", "phone", "jobTitle", "company", "department", "country", "language", "timezone"] as const;
+
+/**
+ * A failed sign-in, under the address that was typed. Nothing says whether an
+ * account has that address, and the password is never recorded.
+ */
+function auditFailedSignIn(request: FastifyRequest, attempted: unknown) {
+  const typed = typeof attempted === "string" ? attempted.trim().toLowerCase().slice(0, 120) : "";
+  return auditRequest(request, { actor: null, actorName: typed || "(no address)", action: "account.sign-in-failed", targetType: "account", targetName: typed });
+}
 
 export async function authRoutes(app: FastifyInstance) {
   /** What the login screen needs to know before drawing itself. */
@@ -104,6 +117,9 @@ export async function authRoutes(app: FastifyInstance) {
         },
       });
 
+      const profile = (u: Record<string, unknown>) => Object.fromEntries(PROFILE_FIELDS.map((k) => [k, u[k]]));
+      const changes = valueChanges(profile(request.authUser! as unknown as Record<string, unknown>), profile(updated as unknown as Record<string, unknown>));
+      if (changes.length) await auditRequest(request, { action: "account.profile-updated", targetType: "account", targetId: updated.id, targetName: updated.name, changes });
       return { user: toAuthUser(updated) };
     },
   );
@@ -140,6 +156,7 @@ export async function authRoutes(app: FastifyInstance) {
         activationExpiresAt: null,
       },
     });
+    await auditRequest(request, { actor: { id: user.id, name: user.name, roles: user.roles }, action: "account.activated", targetType: "account", targetId: user.id, targetName: user.name });
     return { email: user.email };
   });
 
@@ -159,6 +176,7 @@ export async function authRoutes(app: FastifyInstance) {
     const parsed = loginSchema.safeParse(request.body);
     if (!parsed.success) {
       recordFailedLogin(request, attempted);
+      await auditFailedSignIn(request, attempted);
       const fieldErrors: Record<string, string> = {};
       for (const issue of parsed.error.issues) {
         const key = String(issue.path[0]);
@@ -178,11 +196,13 @@ export async function authRoutes(app: FastifyInstance) {
       });
 
       clearLoginAttempts(parsed.data.email);
+      await auditRequest(request, { actor: { id: user.id, name: user.name, roles: user.roles }, action: "account.signed-in", targetType: "account", targetId: user.id, targetName: user.name });
       reply.setCookie(SESSION_COOKIE, token, { ...cookieOptions, expires: expiresAt });
       return { user: toAuthUser(user), expiresAt };
     } catch (error) {
       if (error instanceof AuthenticationError) {
         recordFailedLogin(request, parsed.data.email);
+        await auditFailedSignIn(request, parsed.data.email);
         return reply.code(error.status).send({
           message: error.message,
           fieldErrors: error.fieldErrors,
@@ -193,6 +213,7 @@ export async function authRoutes(app: FastifyInstance) {
   });
 
   app.post("/auth/logout", async (request, reply) => {
+    if (request.authUser) await auditRequest(request, { action: "account.signed-out", targetType: "account", targetId: request.authUser.id, targetName: request.authUser.name });
     await revokeSession(request.cookies[SESSION_COOKIE]);
     reply.clearCookie(SESSION_COOKIE, cookieOptions);
     return { ok: true };
@@ -228,6 +249,7 @@ export async function authRoutes(app: FastifyInstance) {
         data: { passwordHash: await hashPassword(parsed.data.newPassword) },
       });
 
+      await auditRequest(request, { action: "account.password-changed", targetType: "account", targetId: user.id, targetName: user.name });
       // Everything signed in with the old password is done, this tab included.
       await revokeAllSessions(user.id);
       reply.clearCookie(SESSION_COOKIE, cookieOptions);

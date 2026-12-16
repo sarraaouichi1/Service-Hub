@@ -23,7 +23,7 @@ const base = (product: string, over: Partial<OnboardingForm> = {}): OnboardingFo
   product, opName: "Op", opId: "55555", opEmail: "a@b.co", country: "GB", lang: "en-GB", currency: "GBP", city: "London",
   cellComputers: [{ key: "k", name: "CC-01", cellId: "7020", url: "", ip: "1.2.3.4", port: "8443", uiUserId: "42", uiPassword: "", deviceId: "799", sshPort: "", hostName: "Host" }],
   facilities: [{ id: "1", name: "F", city: "", inpayEntry: 0, inpayPayment: 0, cellComputer: "k", services: [product as never], timezone: "Europe/London", mediaTypes: ["LPN"], carparkType: "PA" }],
-  contractDate: "2099-01-01", salesApproved: true, ...over,
+  contractDate: "2099-01-01", purchaseNumber: "PO-1", salesApproved: true, ...over,
 });
 
 // ── smart validation v4.4 ──────────────────────────────────────────────────

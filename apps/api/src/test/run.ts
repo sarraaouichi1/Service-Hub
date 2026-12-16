@@ -1117,8 +1117,9 @@ async function main() {
     check("with a valid contract date it goes to DevOps", [ok.status, (ok.body?.project as { status: string; contractValidUntil: string }).status, (ok.body?.project as { contractValidUntil: string }).contractValidUntil], [200, "approved", "2099-12-31"]);
     const cfg = (await call(`/api/projects/${pid}/configuration`, { cookie: salesC })).body?.configuration as { contractDate?: string };
     check("and the date is kept with the configuration", cfg.contractDate, "2099-12-31");
-    const evs = (await call(`/api/projects/${pid}/events`, { cookie: cust })).body?.events as { kind: string; message: string }[];
-    check("the history says what Sales confirmed", evs.some(e => e.kind === "confirmed" && /4500123999/.test(e.message) && /Contract valid until 2099-12-31/.test(e.message)), true);
+    const evs = (await call(`/api/projects/${pid}/events`, { cookie: cust })).body?.events as { kind: string; changes: { field: string; to: string }[] }[];
+    const confirmed = evs.find((e) => e.kind === "confirmed")?.changes ?? [];
+    check("the history says what Sales confirmed", ["salesOrderNumber:4500123999", "contractDate:2099-12-31"].every((c) => confirmed.some((x) => `${x.field}:${x.to}` === c)), true);
     await removeProject(pid);
   }
 
@@ -1233,6 +1234,89 @@ async function main() {
     ], [403, 403, 403]);
     check("an unknown action is 404", (await post(`/api/projects/${b.id}/actions/delete`, salesL, {})).status, 404);
     check("its history", (await events(b.id)).map(e => e.kind), ["submitted", "rejected", "reopened", "withdrawn"]);
+  }
+
+  // ── v1.8: purchase number and the audit trail ───────────────────────────
+  {
+    resetLoginRateLimits();
+    const pmL = (await login(PM)).cookie;
+    const salesL = (await login(SALES)).cookie;
+    const devopsL = (await login("devops@scheidt-bachmann.de")).cookie;
+    const post = (path: string, cookie: string, body: unknown) => call(path, { method: "POST", cookie, body: JSON.stringify(body) });
+    const patch = (path: string, cookie: string, body: unknown) => call(path, { method: "PATCH", cookie, body: JSON.stringify(body) });
+    type P = { id: number; status: string; version: number; purchaseNumber: string; salesOrderNumber: string };
+    type Change = { field: string; label: string; from: string; to: string; secret?: boolean };
+    type Ev = { kind: string; actorRoles: string[]; changes: Change[] };
+    type Entry = { action: string; actorId: string | null; actorName: string; actorRoles: string[]; projectId: number | null; changes: Change[]; summary: string; targetName: string };
+    const log = async (query: string, cookie = admin.cookie) => (await call(`/api/audit-log?${query}`, { cookie })).body as { entries: Entry[]; more: boolean };
+
+    // The purchase number is the requester's; the sales order number the ISA team's.
+    const { purchaseNumber: _pn, ...noPurchase } = { ...DEMO_ONBOARDING_DRAFT, opName: "Audit Trail Garage" } as typeof DEMO_ONBOARDING_DRAFT & { purchaseNumber?: string };
+    void _pn;
+    const missing = await post("/api/projects/submit", pmL, noPurchase);
+    check("a requester can't submit without the purchase number", [missing.status, (missing.body?.fieldErrors as Record<string, string>)?.purchaseNumber], [422, "Enter the purchase number"]);
+    const made = await post("/api/projects/submit", pmL, { ...noPurchase, purchaseNumber: "PO-AUD-1", salesOrderNumber: "4500000099" });
+    const p = made.body?.project as P;
+    check("the request carries the purchase number", [made.status, p?.purchaseNumber], [201, "PO-AUD-1"]);
+    check("and no sales order number: that is the ISA team's to enter", p?.salesOrderNumber, "");
+
+    const released = await patch(`/api/projects/${p.id}`, salesL, { status: "approved", salesOrderNumber: "4500777001", contractDate: "2099-12-31", version: p.version });
+    check("the ISA team releases it with the sales order number", [released.status, (released.body?.project as P)?.salesOrderNumber], [200, "4500777001"]);
+    const deployed = await patch(`/api/projects/${p.id}`, devopsL, { status: "onboarded", version: (released.body?.project as P).version });
+    check("DevOps completes the deployment", deployed.status, 200);
+
+    const history = (await call(`/api/projects/${p.id}/events`, { cookie: pmL })).body?.events as Ev[];
+    check("each step records the role it was done in", history.map((e) => [e.kind, e.actorRoles]), [["submitted", ["Requester"]], ["confirmed", ["Sales"]], ["deployed", ["DevOps"]]]);
+    const submittedChanges = history[0]!.changes;
+    const pn = submittedChanges.find((c) => c.field === "purchaseNumber");
+    check("the submission records what was filled in", [pn?.label, pn?.from, pn?.to], ["Purchase number", "", "PO-AUD-1"]);
+    check("cell computer passwords are recorded as set, never their value", submittedChanges.filter((c) => c.field.endsWith(".uiPassword")).every((c) => c.secret === true && c.to === ""), true);
+    check("no credential reaches the history", ["pw123", "api-pw", "shh"].some((secret) => JSON.stringify(history).includes(secret)), false);
+    const release = history[1]!.changes;
+    check("the release records exactly what the ISA team changed", release.filter((c) => c.field !== "status").map((c) => [c.label, c.from, c.to]),
+      [["Contract valid until", "2027-12-31", "2099-12-31"], ["Sales order number", "", "4500777001"]]);
+    const moved = release.find((c) => c.field === "status");
+    check("and the status it moved", [moved?.label, moved?.from, moved?.to], ["Status", "sales-approval", "approved"]);
+
+    // The audit log: everything, newest first, for those who hold audit:read.
+    const byRequest = await log(`project=${p.id}`);
+    check("the audit log lists the request's steps, newest first", byRequest.entries.map((e) => e.action), ["request.deployed", "request.confirmed", "request.submitted"]);
+    check("with who did them", byRequest.entries.map((e) => e.actorRoles[0]), ["DevOps", "Sales", "Requester"]);
+    check("the log is the administrator's", [(await call("/api/audit-log", { cookie: pmL })).status, (await call("/api/audit-log", { cookie: salesL })).status, (await call("/api/audit-log", { cookie: devopsL })).status], [403, 403, 403]);
+    check("and nothing can change or remove an entry", [(await call("/api/audit-log", { method: "DELETE", cookie: admin.cookie })).status, (await post("/api/audit-log", admin.cookie, {})).status], [404, 404]);
+    check("filters are checked", (await call("/api/audit-log?from=yesterday", { cookie: admin.cookie })).status, 422);
+
+    // A send-back and the corrected resubmission: field by field.
+    const second = (await post("/api/projects/submit", pmL, { ...DEMO_ONBOARDING_DRAFT, opName: "Audit Resubmit Garage", purchaseNumber: "PO-AUD-2" })).body?.project as P;
+    const rel2 = (await patch(`/api/projects/${second.id}`, salesL, { status: "approved", salesOrderNumber: "4500777002", contractDate: "2099-12-31", version: second.version })).body?.project as P;
+    const back = (await post(`/api/projects/${second.id}/actions/send-back`, devopsL, { message: "Wrong phone", sections: ["operator"], version: rel2.version })).body?.project as P;
+    const fixed = { ...DEMO_ONBOARDING_DRAFT, opName: "Audit Resubmit Garage", purchaseNumber: "PO-AUD-2", phone: "+44 1634 999 000", contractDate: "2099-12-31" };
+    const resub = await post(`/api/projects/${second.id}/resubmit`, pmL, { configuration: fixed, message: "Phone corrected", version: back.version });
+    check("the requester resubmits", resub.status, 200);
+    const resubmitted = ((await call(`/api/projects/${second.id}/events`, { cookie: pmL })).body?.events as Ev[]).find((e) => e.kind === "resubmitted")!;
+    check("the resubmission records exactly what was corrected", resubmitted.changes.map((c) => [c.field, c.to]), [["phone", "+44 1634 999 000"], ["status", "approved"]]);
+    const sentBack = (await log(`project=${second.id}&area=request`)).entries.find((e) => e.action === "request.sent-back")!;
+    check("the send-back keeps its reason and sections", /Wrong phone/.test(sentBack.summary) && /operator/.test(sentBack.summary), true);
+
+    // Sign-ins: who, and failures under the typed address, without the password.
+    await login(PM, "Not-The-Password-9");
+    const failures = await log("action=account.sign-in-failed&q=requester@scheidt-bachmann.de");
+    check("a failed sign-in is recorded under the address typed", [failures.entries[0]?.actorId, failures.entries[0]?.actorName], [null, PM]);
+    check("never with the password", JSON.stringify(failures).includes("Not-The-Password-9"), false);
+    const signIns = await log("action=account.signed-in&role=DevOps");
+    check("sign-ins carry the person's roles", signIns.entries[0]?.actorRoles, ["DevOps"]);
+
+    // Administrator changes.
+    const temp = (await post("/api/users", admin.cookie, { email: "audit.temp@example.com", name: "Audit Temp", partner: "S&B", roles: ["Requester"] })).body?.user as { id: string };
+    await patch(`/api/users/${temp.id}`, admin.cookie, { roles: ["DevOps"] });
+    await call(`/api/users/${temp.id}`, { method: "DELETE", cookie: admin.cookie });
+    const userLog = await log("area=user&q=Audit Temp");
+    // The trail is append-only, so earlier runs' entries are there too: the newest three are this run's.
+    check("inviting, changing and deleting a user are recorded", userLog.entries.slice(0, 3).map((e) => e.action), ["user.deleted", "user.updated", "user.invited"]);
+    check("a role change records old and new roles", userLog.entries[1]?.changes.map((c) => [c.field, c.from, c.to]), [["roles", "Requester", "DevOps"]]);
+    await patch("/api/rules/53", admin.cookie, { severity: "warning" });
+    await patch("/api/rules/53", admin.cookie, { severity: "error" });
+    check("switching a rule's severity is recorded both ways", (await log("action=rule.updated&q=Phone Number")).entries.slice(0, 2).map((e) => e.changes[0]?.to), ["error", "warning"]);
   }
 
   // ── Sign out ────────────────────────────────────────────────────────────

@@ -59,10 +59,10 @@ const withSecrets = (d) => ({
 });
 // A customer's request has no Delivery Check: no contract date, no sales order.
 const customerDraft = (name, n) => {
-  const { contractDate: _c, salesApproved: _s, salesOrderNumber: _o, ...rest } = withSecrets({ ...demo, opName: name, opId: opId(n) });
+  const { contractDate: _c, salesApproved: _s, salesOrderNumber: _o, purchaseNumber: _p, ...rest } = withSecrets({ ...demo, opName: name, opId: opId(n) });
   return rest;
 };
-const staffDraft = (name, n) => ({ ...withSecrets({ ...demo, opName: name, opId: opId(n) }), contractDate: CONTRACT, salesOrderNumber: "" });
+const staffDraft = (name, n) => ({ ...withSecrets({ ...demo, opName: name, opId: opId(n) }), contractDate: CONTRACT, purchaseNumber: `PO-${n}`, salesOrderNumber: "" });
 
 (async () => {
   const browser = await chromium.launch();
@@ -243,7 +243,14 @@ const staffDraft = (name, n) => ({ ...withSecrets({ ...demo, opName: name, opId:
   await page.fill('input[type="date"]', CONTRACT);
   await page.waitForTimeout(150);
   check("a valid contract shows as valid", (await page.textContent(".slide-in")).includes(`Valid until ${CONTRACT}`));
-  check("the step says what happens after submitting", (await page.textContent(".slide-in")).includes("The Sales team is notified"));
+  check("the requester is asked for the purchase number, not the sales order number",
+    (await page.isVisible('input[name="purchaseNumber"]')) && !(await page.isVisible('input[name="salesOrderNumber"]')));
+  await page.fill('input[name="purchaseNumber"]', "");
+  await page.click('button:has-text("Continue")');
+  await page.waitForTimeout(300);
+  check("the purchase number is required", /wizard\/5/.test(page.url()) && (await page.textContent(".slide-in")).includes("Enter the purchase number"));
+  await page.fill('input[name="purchaseNumber"]', "PO-TEST-ALL");
+  check("the step says what happens after submitting", (await page.textContent(".slide-in")).includes("The ISA team is notified"));
   await shot("test-all-delivery-check");
   await page.click('button:has-text("Continue")');
   await page.waitForURL(/wizard\/6/);
@@ -278,6 +285,7 @@ const staffDraft = (name, n) => ({ ...withSecrets({ ...demo, opName: name, opId:
   const card = page.locator(".delivery-card", { hasText: "Test ALL" });
   check("Test ALL is in Sales' queue", await card.isVisible());
   check("with the contract date the submitter entered", (await card.locator('input[type="date"]').inputValue()) === CONTRACT);
+  check("the ISA team sees the requester's purchase number", (await card.locator("[data-purchase-number]").innerText()).trim() === "PO-TEST-ALL");
   const confirm = card.locator('button:has-text("Confirm delivery")');
   check("the release waits for the sales order number", await confirm.isDisabled());
   await card.locator('input[id^="son-"]').fill("4500100001");
@@ -291,6 +299,7 @@ const staffDraft = (name, n) => ({ ...withSecrets({ ...demo, opName: name, opId:
   const released = await projectNamed("Test ALL");
   check("Test ALL is released to DevOps", released.status === "approved", released.status);
   check("with the sales order number", released.salesOrderNumber === "4500100001");
+  check("and the purchase number kept beside it", released.purchaseNumber === "PO-TEST-ALL", released.purchaseNumber);
   await logout();
 
   section("Test ALL — DevOps sets it up");
@@ -355,7 +364,7 @@ const staffDraft = (name, n) => ({ ...withSecrets({ ...demo, opName: name, opId:
   await openRequest(cust.id);
   check("the customer sees where it is", (await page.textContent(".request-stepper")).length > 0);
   await page.goto(`${BASE}/onboarding/review-queue`);
-  check("and can't reach Sales' confirmation page", (await page.textContent(".content")).includes("dedicated exclusively to the Sales Team"));
+  check("and can't reach Sales' confirmation page", (await page.textContent(".content")).includes("for the ISA team to check"));
   await shot("test-customer");
   await logout();
 
@@ -455,6 +464,36 @@ const staffDraft = (name, n) => ({ ...withSecrets({ ...demo, opName: name, opId:
   await page.fill('input[placeholder^="Search projects"]', "Test ");
   await page.waitForTimeout(500);
   await shot("all-projects-test-requests");
+  await logout();
+
+  // ═══════════════════════════════════════════════════════════════════════
+  section("Audit trail — who did what, in which role, and exactly what changed");
+  await login(USERS.admin);
+  const testAll = await projectNamed("Test ALL");
+  // An administrator holds project:deploy, so the request opens on its configuration; the history is on the overview.
+  await page.goto(`${BASE}/onboarding/projects/${testAll.id}?tab=overview`);
+  await page.waitForSelector(".activity-list");
+  const activity = await page.textContent(".activity-list");
+  check("the request's history names each role", ["Requester", "ISA team", "DevOps"].every((r) => activity.includes(r)), activity.slice(0, 300));
+  check("and shows exactly what the ISA team changed", activity.includes("Sales order number") && activity.includes("4500100001"));
+  await page.goto(`${BASE}/onboarding/admin/audit`);
+  await page.waitForSelector(".audit-table");
+  check("the administrator has an Audit log", await page.isVisible('.nav-item:has-text("Audit log")'));
+  await page.fill('input[aria-label="Search the audit log"]', "Test ALL");
+  await page.waitForTimeout(900);
+  const rows = await page.locator(".audit-table .admin-table-row").allInnerTexts();
+  check("the log lists Test ALL's steps", ["Submitted a request", "Released to DevOps", "Completed the deployment"].every((a) => rows.some((r) => r.includes(a))), rows.slice(0, 4).join(" || "));
+  await page.selectOption('select[aria-label="Role"]', "Sales");
+  await page.waitForTimeout(900);
+  const isaRows = await page.locator(".audit-table .admin-table-row").allInnerTexts();
+  check("filtered to the ISA team, only their actions remain", isaRows.length > 0 && isaRows.every((r) => r.includes("ISA team")), isaRows.length);
+  await shot("audit-log");
+  const [download] = await Promise.all([page.waitForEvent("download"), page.click('button:has-text("Export to Excel")')]);
+  check("the log exports to Excel", /service-hub-audit-log-\d{4}-\d{2}-\d{2}\.xlsx$/.test(download.suggestedFilename()), download.suggestedFilename());
+  await logout();
+  await login(USERS.sales);
+  await page.goto(`${BASE}/onboarding/dashboard`);
+  check("the ISA team has no Audit log", !(await page.isVisible('.nav-item:has-text("Audit log")')));
   await logout();
 
   check("no page errors anywhere", errors.length === 0, errors.join(" | "));

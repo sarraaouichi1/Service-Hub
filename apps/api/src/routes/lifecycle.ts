@@ -4,15 +4,14 @@ import { z } from "zod";
 import {
   ACTION_NEEDS_MESSAGE, REQUEST_SECTION_IDS, actionTarget, availableActions, createOnboardingSchemas, describeWarnings,
   describeChanges, normalizeDraft, splitConfiguration,
-  type AuthUser, type LifecycleAction, type OnboardingForm, type ProjectStatus,
-} from "@service-hub/shared";
+  type AuthUser, type LifecycleAction, type OnboardingForm, type ProjectStatus, configurationChanges } from "@service-hub/shared";
 import { prisma } from "../db.js";
 import { requirePermission } from "../rbac/guard.js";
 import { announce, type WorkflowEvent } from "../notify/workflow.js";
 import { dropUnusedPsp, mergeSecrets } from "../data/secrets.js";
 import { loadRuleOverrides } from "../data/ruleOverrides.js";
 import { installationForm, loadInstallation } from "../data/installations.js";
-import { PRODUCTS } from "../data/reference.js";
+import { productName } from "../data/reference.js";
 import { StaleVersionError, recordEvent, writeProject } from "../data/projectEvents.js";
 import { accountManagerNames, canSeeProject, toPublicProject } from "../data/projectAccess.js";
 
@@ -44,7 +43,6 @@ const resubmitSchema = z.object({
   version: z.number().int().positive().optional(),
 });
 
-const productName = (id: string) => PRODUCTS.find((p) => p.id === id)?.name ?? id;
 
 /** The request if this person may see it, otherwise null (answered as 404, so ids can't be probed). */
 async function visibleProject(id: number, user: AuthUser) {
@@ -93,7 +91,7 @@ export async function lifecycleRoutes(app: FastifyInstance) {
     if (!project) return reply.code(404).send({ message: "No such project" });
     const parsed = commentSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(422).send({ message: "Check the comment", fieldErrors: { message: parsed.error.issues[0]?.message ?? "Invalid comment" } });
-    const event = await recordEvent(prisma, { projectId: project.id, kind: "comment", actor: { id: user.id, name: user.name }, message: parsed.data.message });
+    const event = await recordEvent(prisma, { projectId: project.id, kind: "comment", actor: user, message: parsed.data.message, ip: request.ip });
     announce("comment", project, user.id, { actorName: user.name, note: parsed.data.message, bySubmitter: project.createdById === user.id });
     const { actorId: _a, projectId: _p, ...rest } = event;
     void _a; void _p;
@@ -132,8 +130,9 @@ export async function lifecycleRoutes(app: FastifyInstance) {
       updated = await prisma.$transaction(async (tx) => {
         await writeProject(tx, project.id, version, data);
         await recordEvent(tx, {
-          projectId: project.id, kind: ACTION_KIND[action], actor: { id: user.id, name: user.name },
+          projectId: project.id, kind: ACTION_KIND[action], actor: user,
           fromStatus: project.status, toStatus: target, message, sections: action === "send-back" ? sections : [],
+          ip: request.ip,
         });
         return tx.project.findUniqueOrThrow({ where: { id: project.id } });
       });
@@ -205,8 +204,11 @@ export async function lifecycleRoutes(app: FastifyInstance) {
       updated = await prisma.$transaction(async (tx) => {
         await writeProject(tx, project.id, parsed.data.version, data);
         await recordEvent(tx, {
-          projectId: project.id, kind: "resubmitted", actor: { id: user.id, name: user.name },
+          projectId: project.id, kind: "resubmitted", actor: user,
           fromStatus: project.status, toStatus: target,
+          // What the submitter corrected, field by field.
+          changes: configurationChanges(stored, proposed, productName),
+          ip: request.ip,
           message: [parsed.data.message, describeWarnings(schemas.draftWarnings(proposed)).replace(/^Submitted/, "Resubmitted")].filter(Boolean).join("\n\n"),
         });
         return tx.project.findUniqueOrThrow({ where: { id: project.id } });
@@ -224,8 +226,8 @@ export async function lifecycleRoutes(app: FastifyInstance) {
 function refusal(action: LifecycleAction, status: string): string {
   switch (action) {
     case "send-back": return status === "changes-requested" ? "This request is already back with the submitter" : "Only whoever holds the request at this step can send it back";
-    case "reject": return "Only Sales can reject a request, and only before it is released for deployment";
-    case "reopen": return "Only Sales can reopen a rejected request";
+    case "reject": return "Only the ISA team can reject a request, and only before it is released for deployment";
+    case "reopen": return "Only the ISA team can reopen a rejected request";
     case "withdraw": return "Only the submitter can withdraw a request, and only while it is still open";
     case "resubmit": return status === "changes-requested" ? "Only the submitter can resubmit this request" : "Only a request sent back for changes can be resubmitted";
   }

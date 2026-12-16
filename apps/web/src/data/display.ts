@@ -69,7 +69,7 @@ export const USER_ROLES: UserRole[] = [
  * key permissions and existing accounts); only the wording people see changes.
  */
 export const ROLE_LABELS: Record<UserRole, string> = {
-  Admin: "Admin", Requester: "Requester", Sales: "Sales", Reviewer: "Reviewer",
+  Admin: "Admin", Requester: "Requester", Sales: "ISA team", Reviewer: "Reviewer",
   DevOps: "DevOps", Partner: "Partner", Customer: "Customer / Operator",
 };
 export const roleLabel = (role: UserRole | string) => ROLE_LABELS[role as UserRole] ?? role;
@@ -131,3 +131,14 @@ export function onboardingLayoutFor(roles: readonly UserRole[] = []) {
     simple: !prefersStepByStep && roles.some((r) => SIMPLE_FORM_ROLES.includes(r)),
   };
 }
+
+/** Each product's icon on the product cards; an unknown product gets the package. */
+export const PRODUCT_ICONS: Record<string, IconName> = {
+  "smart-web-pay": "creditCard",
+  "entervo-connect": "layers",
+  "smart-validation": "check",
+  "mobility-connect": "mapPin",
+  "smart-select": "grid",
+  "smart-tenant": "building",
+};
+export const productIcon = (id: string): IconName => PRODUCT_ICONS[id] ?? "package";

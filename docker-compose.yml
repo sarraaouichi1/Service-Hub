@@ -29,6 +29,7 @@ services:
       AUTH_PROVIDER: ${AUTH_PROVIDER:-local}
       # Local demo: the sign-in page offers the demo accounts and db:seed may create them.
       DEMO_ACCOUNTS: ${DEMO_ACCOUNTS:-true}
+      PATCH_MODULE: ${PATCH_MODULE:-true}
     depends_on:
       db:
         condition: service_healthy

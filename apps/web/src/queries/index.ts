@@ -51,7 +51,7 @@ export const keys = {
   rules: ["rules"] as const,
   ruleEnforcement: ["rules", "enforcement"] as const,
   settings: ["settings"] as const,
-  auditLog: ["audit-log"] as const,
+  auditLog: (filters: api.AuditFilters = {}) => ["audit-log", filters] as const,
   notifications: ["notifications"] as const,
   users: ["users"] as const,
 };
@@ -124,7 +124,7 @@ export function useFieldRules(key: FormTextKey) {
     : undefined), [key, rules]);
 }
 export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: api.getSettings });
-export const useAuditLog = () => useQuery({ queryKey: keys.auditLog, queryFn: api.listAuditLog });
+export const useAuditLog = (filters: api.AuditFilters = {}) => useQuery({ queryKey: keys.auditLog(filters), queryFn: () => api.listAuditLog(filters) });
 // Polled, so a workflow notification arrives without a reload.
 export const useNotifications = () => useQuery({ queryKey: keys.notifications, queryFn: api.listNotifications, refetchInterval: 15_000 });
 export const useUsers = () => useQuery({ queryKey: keys.users, queryFn: api.listUsers });

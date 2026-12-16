@@ -20,7 +20,7 @@ const medway: OnboardingForm = {
   ],
   facilities: [{ id: "4439", name: "Car Park D", city: "Gillingham", inpayEntry: 30, inpayPayment: 30, cellComputer: "cc-1", services: ["smart-web-pay"] }],
   // Belong to the request, not the installation:
-  salesApproved: true, contractDate: "2027-12-31", salesOrderNumber: "4500000001",
+  salesApproved: true, contractDate: "2027-12-31", purchaseNumber: "PO-1", salesOrderNumber: "4500000001",
 };
 
 test("a configuration splits into customer, installation, products, cells, car parks and settings", () => {
@@ -41,12 +41,12 @@ test("a configuration splits into customer, installation, products, cells, car p
 
 test("request-only fields stay with the request", () => {
   const s = splitConfiguration(medway);
-  for (const key of ["salesApproved", "contractDate", "salesOrderNumber"]) assert.equal(key in s.settings, false, key);
+  for (const key of ["salesApproved", "contractDate", "purchaseNumber", "salesOrderNumber"]) assert.equal(key in s.settings, false, key);
 });
 
 test("assembling gives the same configuration back (less the request-only fields)", () => {
   const back = assembleConfiguration(splitConfiguration(medway));
-  const { salesApproved: _a, contractDate: _b, salesOrderNumber: _c, ...expected } = normalizeDraft(medway);
+  const { salesApproved: _a, contractDate: _b, purchaseNumber: _p, salesOrderNumber: _c, ...expected } = normalizeDraft(medway);
   void _a; void _b; void _c;
   assert.deepEqual(back, expected);
 });
@@ -57,7 +57,7 @@ test("the round trip holds for every field a form can carry", () => {
     ...medway, providerId: "P1", carparkType: "MSCP", parkingLots: "420", latitude: "51.38", tenantShortname: "medway",
     mediatypes: "barcode", portalUrl: "https://p.example", contractMaxBookings: "5", deviceControl: true, open247: false,
   };
-  const { salesApproved: _a, contractDate: _b, salesOrderNumber: _c, ...expected } = normalizeDraft(wide);
+  const { salesApproved: _a, contractDate: _b, purchaseNumber: _p, salesOrderNumber: _c, ...expected } = normalizeDraft(wide);
   void _a; void _b; void _c;
   assert.deepEqual(assembleConfiguration(splitConfiguration(wide)), expected);
 });

@@ -19,7 +19,8 @@ export interface ConfigSection {
   icon: IconName;
   rows: [string, string][];
   /** Nested blocks, one per cell computer or facility. */
-  groups?: { title: string; rows: [string, string][] }[];
+  /** `id` is stable (a cell computer's key, a car park's ID): two blocks may share a title. */
+  groups?: { id: string; title: string; rows: [string, string][] }[];
 }
 
 const dash = (v: unknown) => (v === undefined || v === null || v === "" ? "—" : String(v));
@@ -79,6 +80,7 @@ export function buildConfigurationSections(
         ...shown("lfk", ["LPR / Barcode / LFK", [data.lpr && "LPR", data.barcode && "Barcode", data.lfk && "LFK"].filter(Boolean).join(", ") || "—"] as [string, string]),
       ],
       groups: cells.map((c, i) => ({
+        id: `cell-${c.key || i}`,
         title: c.name || (c.cellId ? `Cell computer ${c.cellId}` : `Cell computer ${i + 1}`),
         rows: [
           ["Cell computer ID", dash(c.cellId)],
@@ -100,6 +102,7 @@ export function buildConfigurationSections(
       id: "facilities", title: `Facilities (${data.facilities?.length ?? 0})`, icon: "mapPin",
       rows: [],
       groups: (data.facilities ?? []).map((f, i) => ({
+        id: `facility-${i}-${f.id}`,
         title: `${dash(f.id)} — ${f.name || `Facility ${i + 1}`}`,
         rows: [
           ...(carParkRows(f).some(([k]) => k === "City") ? [] : shown("facility.city", ["City", dash(f.city)] as [string, string])),
@@ -225,6 +228,7 @@ export function buildConfigurationSections(
       groups: SELECT_PRODUCT_TYPES.flatMap(type => SELECT_PRODUCT_SLOTS
         .filter(n => selectProductUsed(data as Record<string, unknown>, type.id, n))
         .map(n => ({
+          id: `select-${type.id}-${n}`,
           title: `${type.title} ${n} — ${dash(value(type.id, n, "name"))}`,
           rows: type.fields.filter(f => f.key !== "name").map(f => {
             const v = value(type.id, n, f.key);
@@ -262,6 +266,7 @@ export function buildConfigurationSections(
   sections.push({
     id: "delivery", title: "Delivery check & contract", icon: "check",
     rows: [
+      ["Purchase number", dash(data.purchaseNumber)],
       ["Sales order number", dash(data.salesOrderNumber)],
       ["Contract valid until", dash(data.contractDate)],
     ],

@@ -413,6 +413,38 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   filled-in customer sheet to pin down. `test/selectTenantMobility.test.ts`
   lists every sheet row with the form key that holds it.
 
+### Purchase number and the audit trail (v1.8)
+
+- **Two numbers, two owners.** The requester gives the customer's
+  `purchaseNumber` in the Delivery Check step (required there, rule 56); it
+  stays in `Project.data` and is shown to the ISA team on the release card.
+  The ISA team enters the `salesOrderNumber` when releasing — submit no longer
+  copies one from the draft. Both are carried onto each product the request
+  brings (`ProductSubscription.purchaseNumber`).
+- **"Sales" is the ISA team on screen** (`ROLE_LABELS`, the copy). The stored
+  role, its permissions and `payment:confirm` keep their names.
+- **Every request step writes its history row and an audit entry together**
+  (`recordEvent` → `audit`, same transaction). The row carries the actor's
+  roles at the time and `changes`: field by field, from `configurationChanges`
+  (whole configurations: submit, resubmit, change requests) or `valueChanges`
+  (flat records: a PATCH, a user, a rule, settings). A status move is always
+  one of the changes. Credentials (`SECRET_KEYS`, every PSP field) are recorded
+  as changed, never with a value — add a new credential key there.
+- **Outside requests, routes call `audit` / `auditRequest`** (data/audit.ts):
+  users, customers, rules, templates, settings, account managers, the Teams
+  link, test sends, imports, sign-in, failed sign-in (under the typed address,
+  never the password), sign-out, activation, profile and password changes.
+  A new write endpoint gets an entry too; its action needs a label in
+  `AUDIT_ACTION_LABELS`.
+- **`AuditEntry` is append-only and has no foreign keys**, so it outlives what
+  it describes. No route updates or deletes it; only `clean-demo.ts` empties it.
+  `GET /audit-log` (audit:read, Admin) filters by area, action, role, person,
+  request and dates, newest first, paged with `before`. The page
+  (`/onboarding/admin/audit`) exports what the filters show to Excel.
+- **Patch Management is off in production unless `PATCH_MODULE=true`**: off,
+  `toAuthUser` drops the `patch:*` permissions, so its screens and endpoints
+  go the way any permission does. Its content is still example data.
+
 ### Deployment readiness (v1.7)
 
 - **`DEPLOYMENT.md` is the DevOps guide; `.env.production.example` lists every
@@ -550,9 +582,8 @@ Don't re-report these as new findings.
 - **Rate limiting is in-memory**, so it protects one instance and resets with the
   process. More than one API instance means moving those counters to Redis; the
   shape doesn't change.
-- **The workflow writes no audit entries** — notifications announce each step,
-  but `AUDIT_LOG` doesn't record them.
-- **`AUDIT_LOG` is still static seed data**, not written by anything.
+- **Audit entries are kept forever.** There is no retention or archiving yet;
+  `AuditEntry` grows with use (a few rows per request step and sign-in).
 - **Comments are visible to everyone on the request**, partners and customers
   included. There are no S&B-internal notes yet.
 - **Attachments are stored in Postgres** (`AttachmentBlob`), not an object

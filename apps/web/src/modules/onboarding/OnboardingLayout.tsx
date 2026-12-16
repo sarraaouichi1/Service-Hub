@@ -60,7 +60,7 @@ function OnboardingShell() {
     {
       to: "/onboarding/review-queue",
       icon: "eye",
-      label: "Sales Delivery Confirmation",
+      label: "Delivery Check",
       badge: countByStatus(projects, "sales-approval"),
       permission: "payment:confirm",
     },
@@ -80,6 +80,7 @@ function OnboardingShell() {
     { to: "/onboarding/admin/users", icon: "users", label: "User management", permission: "user:read" },
     { to: "/onboarding/admin/notifications", icon: "bell", label: "Notifications", permission: "account-manager:read" },
     { to: "/onboarding/admin/settings", icon: "settings", label: "Settings", permission: "settings:read" },
+    { to: "/onboarding/admin/audit", icon: "activity", label: "Audit log", permission: "audit:read" },
   ];
 
   // A section with nothing the user may reach shouldn't leave a heading behind.

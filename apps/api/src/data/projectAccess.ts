@@ -17,13 +17,15 @@ export function toPublicProject<T extends { data?: unknown; createdById: string 
 ) {
   const { data: configuration, createdById, submissionKey: _key, ...rest } = project as T & { submissionKey?: unknown };
   void _key;
-  // The contract date is the one configuration value the projects table shows.
-  // It is no credential, and it is read here rather than copied into a column
-  // so it can't drift from what was submitted.
-  const contractDate = (configuration as { contractDate?: unknown } | null | undefined)?.contractDate;
+  // The contract date and the purchase number are the configuration values the
+  // projects table shows. Neither is a credential, and they are read here
+  // rather than copied into columns so they can't drift from what was submitted.
+  const stored = configuration as { contractDate?: unknown; purchaseNumber?: unknown } | null | undefined;
+  const contractDate = stored?.contractDate;
   return {
     ...rest,
     contractValidUntil: typeof contractDate === "string" ? contractDate : "",
+    purchaseNumber: typeof stored?.purchaseNumber === "string" ? stored.purchaseNumber : "",
     // The first demo requests were stored without one; there is nothing to
     // hold a contract date, and nothing for DevOps to copy.
     hasConfiguration: configuration != null,

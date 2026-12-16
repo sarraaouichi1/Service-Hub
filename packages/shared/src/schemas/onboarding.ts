@@ -342,8 +342,10 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
         if (problem) ctx.addIssue({ code: "custom", message: problem });
       }),
     ),
-    // Optional here: whoever fills in the Delivery Check may already know it,
-    // but Sales Administration enters or confirms it when releasing the project.
+    // The requester's: what the customer bought the products under. The sales
+    // order number is the ISA team's, entered when they release the request;
+    // the key stays here only for drafts saved before the two were split.
+    purchaseNumber: text("purchaseNumber", requireDeliveryCheck ? "Enter the purchase number" : undefined),
     salesOrderNumber: text("salesOrderNumber"),
     // Kept for requests submitted before v1.5, when the form had the submitter
     // tick Sales' approval. Sales now confirms after submission, on the request

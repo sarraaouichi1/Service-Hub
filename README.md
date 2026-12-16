@@ -276,6 +276,24 @@ example a smart validation port outside 8400–8450) no longer block and are no
 longer silent: they are listed on the review step, put to the person in a
 "Submit anyway?" dialog, and recorded in the request's history as confirmed.
 
+## Purchase number and the audit trail (v1.8)
+
+- **The requester gives the purchase number** in the Delivery Check step
+  (required); the **ISA team** sees it on the release card and enters the
+  **sales order number** when releasing. Both show on the request, in All
+  projects (*Purchase no.* column), the Excel export and each installation's
+  products. "Sales" reads as "ISA team" on every screen.
+- **Every step records who did it, in which role, when, and exactly what
+  changed** — on the request's Activity (field by field, old value struck
+  through) and in **Administration → Audit log** (administrators): request
+  steps, files, user and rule changes, settings, templates, account managers,
+  the Teams link, Excel imports, sign-ins (failed ones too), sign-outs and
+  password changes. Filter by area, role, dates or text; export to Excel.
+  Credentials are recorded as changed, never with their value. Nothing in the
+  app edits or deletes an entry.
+- **Patch Management** shows example data, so it is off in production unless
+  `PATCH_MODULE=true`.
+
 ## The New Onboarding process, end to end
 
 1. **Submit** — a Requester or Partner (step-by-step wizard) or a

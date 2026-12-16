@@ -206,19 +206,20 @@ async function writeInstallation(
   // Products: what was bought stays on record; one taken away is marked removed, not deleted.
   const current = await tx.productSubscription.findMany({ where: { installationId } });
   const contractValidUntil = typeof form.contractDate === "string" ? form.contractDate : "";
+  const purchaseNumber = typeof form.purchaseNumber === "string" ? form.purchaseNumber.trim() : "";
   for (const product of split.products) {
     const had = current.find((p) => p.product === product);
     if (!had) {
       await tx.productSubscription.create({
         data: {
-          installationId, product, salesOrderNumber: request?.salesOrderNumber ?? "", contractValidUntil,
+          installationId, product, salesOrderNumber: request?.salesOrderNumber ?? "", purchaseNumber, contractValidUntil,
           projectId: request?.id ?? null, activatedAt: request?.completedAt ?? new Date(),
         },
       });
     } else if (had.status !== "active") {
       await tx.productSubscription.update({
         where: { id: had.id },
-        data: { status: "active", removedAt: null, activatedAt: request?.completedAt ?? new Date(), salesOrderNumber: request?.salesOrderNumber || had.salesOrderNumber, projectId: request?.id ?? had.projectId },
+        data: { status: "active", removedAt: null, activatedAt: request?.completedAt ?? new Date(), salesOrderNumber: request?.salesOrderNumber || had.salesOrderNumber, purchaseNumber: purchaseNumber || had.purchaseNumber, projectId: request?.id ?? had.projectId },
       });
     }
   }

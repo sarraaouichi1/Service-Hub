@@ -41,6 +41,8 @@ export interface Project {
   onboardedAt?: string | null;
   /** The contract date entered in the Delivery Check, "" when none. Set by the API. */
   contractValidUntil?: string;
+  /** What the customer bought the products under, given by the requester in the Delivery Check. */
+  purchaseNumber?: string;
   /** False for the early requests stored without a configuration. Set by the API. */
   hasConfiguration?: boolean;
   /** The Account Manager assigned to this project's partner, "" when none. Set by the API. */
@@ -74,6 +76,10 @@ export interface ProjectEvent {
   message: string;
   /** For a send-back: which parts of the request to look at again. */
   sections: string[];
+  /** The roles the person held when they did it. */
+  actorRoles?: string[];
+  /** Exactly what changed, field by field; credentials as changed, never their value. */
+  changes?: import("./audit.js").AuditChange[];
   createdAt: string;
   /** True when the signed-in person wrote it. Set by the API. */
   mine?: boolean;
@@ -89,7 +95,6 @@ export interface ProductDefinition {
   id: ProductId;
   name: string;
   desc: string;
-  icon: string;
   color: string;
   bg: string;
   fields: string[];
@@ -305,7 +310,7 @@ export type FormTextKey =
   | "stUrl" | "stProjectName" | "stSenderEmail" | "stSenderDomain" | "stLogo" | "stBranding"
   | "stOperatorEmails" | "stMarketingContact" | "stCloseMinDuration" | "stCloseInterval" | "stCloseDuration"
   // Delivery & contract validation
-  | "contractDate" | "salesOrderNumber";
+  | "contractDate" | "purchaseNumber" | "salesOrderNumber";
 
 /** Feature switches captured by the onboarding wizard across all products. */
 export type FormBoolKey =
@@ -387,14 +392,6 @@ export type PlatformConfigTextKey =
 export type PlatformConfigBoolKey =
   | "notifyOnSubmit" | "notifyOnApprove" | "notifyOnReject"
   | "requireDualApproval" | "autoExportOnApprove";
-
-export interface AuditLogEntry {
-  time: string;
-  user: string;
-  action: string;
-  target: string;
-  color: string;
-}
 
 export type PatchSeverity = "Critical" | "High" | "Medium" | "Low";
 export type PatchStatus = "deployed" | "testing" | "scheduled" | "pending";

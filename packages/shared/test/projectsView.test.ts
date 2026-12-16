@@ -89,7 +89,7 @@ test("Sales Order Number: letters, digits, - and /, up to 30", () => {
 test("the Delivery Check accepts a blank sales order number but not a malformed one", () => {
   const { STEP_SCHEMAS } = createOnboardingSchemas();
   const step = STEP_SCHEMAS[5]!;
-  const base = { contractDate: "2099-01-01", salesApproved: true };
+  const base = { contractDate: "2099-01-01", purchaseNumber: "PO-1", salesApproved: true };
   assert.equal(step.safeParse(base).success, true);
   assert.equal(step.safeParse({ ...base, salesOrderNumber: "4500123456" }).success, true);
   assert.equal(step.safeParse({ ...base, salesOrderNumber: "45 00" }).success, false);

@@ -4,7 +4,7 @@ import { hashPassword } from "../src/auth/password.js";
 import { syncRules } from "../src/data/syncRules.js";
 import { syncInstallations } from "../src/data/installations.js";
 import {
-  AUDIT_LOG, DEFAULT_PLATFORM_CONFIG, DEMO_ONBOARDING_DRAFT, INITIAL_NOTIFS,
+  DEFAULT_PLATFORM_CONFIG, DEMO_ONBOARDING_DRAFT, INITIAL_NOTIFS,
   DEMO_INSTALLATIONS, INITIAL_ACCOUNT_MANAGERS, INITIAL_TEMPLATES, PROJECTS,
 } from "../src/data/seed-data.js";
 
@@ -114,7 +114,7 @@ async function main() {
 
   console.log(
     `Seeded ${users.length} users, ${PROJECTS.length} projects, ${INITIAL_TEMPLATES.length} templates, ` +
-    `${VALIDATION_RULES.length} rules, ${INITIAL_NOTIFS.length} notifications, ${AUDIT_LOG.length} audit entries.`,
+    `${VALIDATION_RULES.length} rules, ${INITIAL_NOTIFS.length} notifications.`,
   );
   console.log(`Password: ${SEED_PASSWORD}`);
 }

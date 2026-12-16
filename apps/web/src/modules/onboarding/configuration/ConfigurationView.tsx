@@ -142,7 +142,7 @@ export function ConfigurationView({ data, title }: { data: OnboardingForm; title
               <div className="config-section-body" id={bodyId}>
                 {section.rows.map(([k, v]) => <CopyRow key={k} label={k} value={v} context={section.title} clip={clip} canCopy={canCopy} />)}
                 {section.groups?.map(group => (
-                  <div className="config-group" key={group.title}>
+                  <div className="config-group" key={group.id}>
                     <div className="config-group-head">
                       <div className="config-group-title">{group.title}</div>
                       {canCopy && <CopyBlockButton label={group.title} text={rowsToText(group)} clip={clip} />}

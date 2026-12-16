@@ -1,7 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { blockingRulesFor, can, contractProblem, createOnboardingSchemas, describeWarnings, normalizeDraft } from "@service-hub/shared";
+import { blockingRulesFor, can, contractProblem, createOnboardingSchemas, describeWarnings, normalizeDraft, configurationChanges, valueChanges } from "@service-hub/shared";
 import type { OnboardingForm } from "@service-hub/shared";
+import { productName } from "../data/reference.js";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "../db.js";
 import { requireAnyPermission, requirePermission } from "../rbac/guard.js";
@@ -28,7 +29,7 @@ const SALES_ORDER_REQUIRED = "Enter the sales order number before releasing the 
  * project's details, it does not let anyone skip the Sales or DevOps step.
  */
 const TRANSITIONS: Record<string, { to: string; permission: "payment:confirm" | "project:deploy" | "project:approve"; message: string }[]> = {
-  "sales-approval": [{ to: "approved", permission: "payment:confirm", message: "Only Sales may confirm sales delivery" }],
+  "sales-approval": [{ to: "approved", permission: "payment:confirm", message: "Only the ISA team may release a request to DevOps" }],
   review: [{ to: "approved", permission: "project:approve", message: "Only a reviewer may approve" }],
   approved: [{ to: "onboarded", permission: "project:deploy", message: "Only DevOps may complete deployment" }],
 };
@@ -182,7 +183,7 @@ export async function projectRoutes(app: FastifyInstance) {
       let son = existing.salesOrderNumber;
       if (salesOrderNumber !== undefined && salesOrderNumber.trim() !== existing.salesOrderNumber) {
         if (!can(user.permissions, "payment:confirm")) {
-          return reply.code(403).send({ message: "Only Sales Administration may set the sales order number" });
+          return reply.code(403).send({ message: "Only the ISA team may set the sales order number" });
         }
         son = salesOrderNumber.trim();
         const broken = son ? blockingRulesFor("salesOrderNumber", await loadRuleOverrides()).find((rule) => !rule.check!(son)) : undefined;
@@ -209,7 +210,7 @@ export async function projectRoutes(app: FastifyInstance) {
       let contract = storedContract;
       if (contractDate !== undefined && contractDate !== storedContract) {
         if (!can(user.permissions, "payment:confirm")) {
-          return reply.code(403).send({ message: "Only Sales Administration may confirm the contract date" });
+          return reply.code(403).send({ message: "Only the ISA team may confirm the contract date" });
         }
         if (!stored) return reply.code(422).send({ message: "This request has no configuration to hold a contract date" });
         contract = contractDate;
@@ -241,14 +242,23 @@ export async function projectRoutes(app: FastifyInstance) {
           await writeProject(tx, id, version, data);
           const row = await tx.project.findUniqueOrThrow({ where: { id } });
           if (row.status === "onboarded" && existing.status !== "onboarded") await applyProject(tx, row, user.id);
-          if (moved || sonNote) {
+          const changes = valueChanges(
+            { ...pick(existing, Object.keys(details)), salesOrderNumber: existing.salesOrderNumber, contractDate: storedContract, status: existing.status },
+            { ...pick(existing, Object.keys(details)), ...details, salesOrderNumber: son, contractDate: contract, status: row.status },
+          );
+          if (moved || changes.length > 0) {
+            const deployed = moved && status === "onboarded";
             await recordEvent(tx, {
               projectId: id,
-              kind: !moved ? "updated" : status === "onboarded" ? "deployed" : status === "approved" ? "confirmed" : "updated",
-              actor: { id: user.id, name: user.name },
+              kind: !moved ? "updated" : deployed ? "deployed" : status === "approved" ? "confirmed" : "updated",
+              action: deployed && existing.kind === "change" ? "request.change-applied" : undefined,
+              actor: user,
               fromStatus: moved ? existing.status : null,
               toStatus: moved ? status : null,
-              message: sonNote,
+              // The changes say it field by field; the note is kept only where there are none.
+              message: changes.length ? "" : sonNote,
+              changes,
+              ip: request.ip,
             });
           }
           return tx.project.findUniqueOrThrow({ where: { id } });
@@ -333,9 +343,9 @@ export async function projectRoutes(app: FastifyInstance) {
       psp: draft.psp ?? "",
       country: draft.country ?? "",
       product: draft.product ?? "smart-web-pay",
-      // Known at submission if whoever filled in the Delivery Check had it;
-      // Sales Administration confirms or enters it when releasing the project.
-      salesOrderNumber: (draft.salesOrderNumber ?? "").trim(),
+      // The ISA team enters the sales order number when releasing the request;
+      // the requester gives the purchase number, which stays in the configuration.
+      salesOrderNumber: "",
       data: draft as unknown as Prisma.InputJsonObject,
       createdById: request.authUser!.id,
     };
@@ -346,8 +356,11 @@ export async function projectRoutes(app: FastifyInstance) {
         // The draft's files go with it.
         if (savedDraft) await moveDraftAttachments(tx, savedDraft.id, created.id);
         await recordEvent(tx, {
-          projectId: created.id, kind: "submitted", actor: { id: request.authUser!.id, name: request.authUser!.name },
+          projectId: created.id, kind: "submitted", actor: request.authUser!,
           toStatus: created.status, message: describeWarnings(schemas.draftWarnings(draft)),
+          // Everything the request holds, as it was submitted.
+          changes: configurationChanges({}, draft, productName),
+          ip: request.ip,
         });
         return created;
       });
@@ -366,4 +379,9 @@ export async function projectRoutes(app: FastifyInstance) {
     announce("delivery-check", project, request.authUser!.id);
     return reply.code(201).send({ project: toPublicProject(project, request.authUser!, await accountManagerNames()) });
   });
+}
+
+/** The listed keys of a row, for comparing what a PATCH changed. */
+function pick(row: object, keys: string[]): Record<string, unknown> {
+  return Object.fromEntries(keys.map((k) => [k, (row as Record<string, unknown>)[k]]));
 }

@@ -42,7 +42,7 @@ export function ApprovedView() {
           <div>
             <strong>Access Restricted</strong>
             <p style={{ margin: "4px 0 0 0", fontSize: 13 }}>
-              This section is dedicated exclusively to the <strong>DevOps Team</strong> for deploying approved customer installations. Requesters and Sales do not have deployment clearance.
+              This section is dedicated exclusively to the <strong>DevOps Team</strong> for deploying approved customer installations. Requesters and the ISA team do not have deployment clearance.
             </p>
           </div>
         </div>
@@ -55,7 +55,7 @@ export function ApprovedView() {
       <div className="page-header">
         <div className="page-title">Ready for deployment</div>
         <div className="page-desc">
-          What Sales released and what requesters asked to change. Set it up from the configuration, then mark it done — the requester is told.
+          What the ISA team released and what requesters asked to change. Set it up from the configuration, then mark it done — the requester is told.
         </div>
       </div>
 

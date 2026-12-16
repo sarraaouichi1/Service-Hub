@@ -185,9 +185,40 @@ model ProjectEvent {
   message    String   @default("")
   /// For a send-back: the parts of the request to look at again.
   sections   String[] @default([])
+  /// The roles the person held when they did it.
+  actorRoles String[] @default([])
+  /// Exactly what changed: [{ field, label, from, to, secret? }], credentials without their values.
+  changes    Json     @default("[]")
   createdAt  DateTime @default(now())
 
   @@index([projectId, createdAt])
+}
+
+/// The audit trail: one row per thing someone did — every request step, file
+/// action, administrator change and sign-in. Append-only: nothing updates or
+/// deletes a row, and it has no foreign keys, so it outlives what it describes.
+model AuditEntry {
+  id         Int      @id @default(autoincrement())
+  createdAt  DateTime @default(now())
+  actorId    String?
+  /// Kept as written: the log still reads right after an account is renamed or removed.
+  actorName  String
+  actorRoles String[] @default([])
+  /// e.g. request.confirmed, user.updated, account.signed-in (AUDIT_ACTION_LABELS)
+  action     String
+  targetType String
+  targetId   String   @default("")
+  targetName String   @default("")
+  summary    String   @default("")
+  changes    Json     @default("[]")
+  projectId  Int?
+  /// The address the request came from.
+  ip         String   @default("")
+
+  @@index([createdAt])
+  @@index([actorId, createdAt])
+  @@index([targetType, targetId])
+  @@index([projectId])
 }
 
 /// An operator company — the customer S&B onboards. Several sites
@@ -261,6 +292,8 @@ model ProductSubscription {
   /// "active", or "removed" once a change request takes it away. Never deleted: it is purchase history.
   status             String       @default("active")
   salesOrderNumber   String       @default("")
+  /// The customer's purchase number, from the request that brought the product.
+  purchaseNumber     String       @default("")
   contractValidUntil String       @default("")
   activatedAt        DateTime     @default(now())
   removedAt          DateTime?

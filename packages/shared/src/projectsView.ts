@@ -26,6 +26,7 @@ export const PROJECT_COLUMNS = [
   { id: "createdAt", label: "Submitted" },
   { id: "onboardedAt", label: "Onboarded on" },
   { id: "contractValidUntil", label: "Contract valid until" },
+  { id: "purchaseNumber", label: "Purchase no." },
   { id: "updatedAt", label: "Last updated" },
 ] as const;
 
@@ -83,6 +84,7 @@ export function projectCellText(project: Project, column: ProjectColumnId, label
     case "country": return (project.country ?? "").trim().toUpperCase();
     case "psp": return project.psp ? labels.pspName(project.psp) : "";
     case "salesOrderNumber": return project.salesOrderNumber ?? "";
+    case "purchaseNumber": return project.purchaseNumber ?? "";
     case "accountManager": return project.accountManager ?? "";
     case "status": return labels.statusLabel(project.status);
     case "progress": return processStage(project.status).text;

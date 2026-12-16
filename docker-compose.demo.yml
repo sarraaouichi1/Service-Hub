@@ -34,6 +34,7 @@ services:
       NODE_ENV: production
       # A demo: offers the one-click demo accounts and lets the seed create them.
       DEMO_ACCOUNTS: "true"
+      PATCH_MODULE: "true"
       PORT: 3001
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
       SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET}

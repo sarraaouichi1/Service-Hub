@@ -42,7 +42,8 @@ Secrets (store them in the secrets manager, inject at start):
 `DATABASE_URL`, `SESSION_SECRET`, `SMTP_PASS`, `TEAMS_WEBHOOK_URL`.
 
 Must be right per environment: `NODE_ENV=production`, `WEB_ORIGIN` and
-`APP_URL` (the exact public address), `DEMO_ACCOUNTS=false`.
+`APP_URL` (the exact public address), `DEMO_ACCOUNTS=false`, `PATCH_MODULE=false`
+(Patch Management still shows example data; off, its screens and endpoints are gone).
 
 ## First deployment
 
@@ -89,6 +90,10 @@ rewrites data says so in its notes and rolls back by restoring the snapshot.
 - Every e-mail and Teams message is also recorded in the app
   (Administration → Notifications → Message log) with its delivery status.
 - Uploaded files are stored in the database; include it in backups.
+- The audit trail (who did what, when, in which role, and what changed) is the
+  `AuditEntry` table, append-only: the app never updates or deletes a row.
+  Administrators read and export it under Administration → Audit log. It is
+  part of the database backups; it has no retention limit yet.
 - Rotating `SESSION_SECRET` signs everyone out (intended for revoking all sessions).
 
 ## Local development is different

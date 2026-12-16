@@ -851,6 +851,16 @@
 .attachments .attachments-add .attachments-kind { width: auto; min-width: 200px; flex: 0 0 auto; }
 .attachments-add .btn { cursor: pointer; }
 .attachments-add .btn.disabled { opacity: .6; pointer-events: none; }
+.activity-role { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 999px; background: var(--color-surface-muted); border: 1px solid var(--color-border-subtle); font-size: 11px; color: var(--color-text-muted); vertical-align: 1px; }
+.change-details { margin-top: 6px; }
+.change-details > summary { cursor: pointer; font-size: 12px; color: var(--color-link, var(--color-text)); font-weight: var(--weight-semibold); }
+.change-rows { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12px; }
+.change-rows li { display: grid; grid-template-columns: minmax(120px, 40%) 1fr; gap: 8px; }
+.change-label { color: var(--color-text-muted); }
+.change-values { color: var(--color-text); word-break: break-word; }
+.change-from { color: var(--color-text-subtle); text-decoration: line-through; }
+.change-to { text-decoration: none; font-weight: var(--weight-semibold); }
+.change-empty, .change-secret { font-style: italic; color: var(--color-text-subtle); }
 .activity-note.warning { color: var(--color-warning-text); background: var(--color-warning-soft); border-radius: 6px; padding: 6px 8px; }
 .warnings-list { list-style: none; padding: 0; margin: var(--space-3) 0 var(--space-4); display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .warnings-list li { background: var(--color-warning-soft); border-radius: 6px; padding: 8px 10px; }
@@ -860,9 +870,33 @@
 .pt-config-link:hover { border-color: var(--color-text); }
 .pt-config-link:focus-visible { outline: none; box-shadow: var(--ring-focus); }
 .contract-field { width: 200px; }
+.purchase-field { width: 200px; }
+.purchase-value { display: flex; align-items: center; min-height: 38px; padding: 0 var(--space-3); border: 1px dashed var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface-muted, transparent); font-size: 13px; }
+.purchase-value.missing { color: var(--color-text-muted); font-family: inherit; }
 .form-hint.contract-ok { color: var(--color-success-text, #137a4b); }
 
 /* mobility CONNECT: from–to per weekday, as on its sheet. */
 .weekday-hours { margin-top: var(--space-3); }
 .weekday-row { display: grid; grid-template-columns: 110px 130px 16px 130px; gap: var(--space-2); align-items: center; margin-top: 6px; font-size: 13px; }
 .weekday-row .form-input { padding-top: 6px; padding-bottom: 6px; }
+
+/* ── Audit log ─────────────────────────────────────────────────────────── */
+.audit-header { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-4); }
+.audit-export-note { margin: calc(-1 * var(--space-2)) 0 var(--space-3); font-size: 12.5px; color: var(--color-text-muted); }
+.audit-filters { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; margin-bottom: var(--space-4); }
+.audit-filters .form-input { width: auto; min-width: 150px; }
+.audit-search { position: relative; display: flex; align-items: center; flex: 1 1 260px; }
+.audit-search svg { position: absolute; left: 10px; color: var(--color-text-subtle); }
+.audit-search .form-input { width: 100%; padding-left: 30px; }
+.audit-date { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--color-text-muted); }
+.audit-table .admin-table-head, .audit-table .admin-table-row { grid-template-columns: 170px minmax(150px, 1fr) minmax(200px, 1.3fr) minmax(260px, 2.4fr); align-items: start; }
+.audit-table .admin-table-row { border-top: 1px solid var(--color-border-subtle); }
+.audit-when { color: var(--color-text-muted); }
+.audit-action { font-weight: var(--weight-semibold); color: var(--color-text); }
+.audit-action.area-account { color: var(--color-text-muted); }
+.audit-details { min-width: 0; }
+.audit-more { display: flex; justify-content: center; margin-top: var(--space-4); }
+.audit-recent { padding: var(--space-5); }
+.audit-recent-head { display: flex; justify-content: space-between; align-items: center; font-size: 14px; font-weight: 700; margin-bottom: var(--space-3); padding-bottom: var(--space-3); border-bottom: 1px solid var(--color-border-subtle); }
+.audit-recent-row { display: grid; grid-template-columns: 170px 170px 220px 1fr; gap: 12px; padding: 7px 10px; font-size: 12.5px; border-radius: 6px; }
+.audit-recent-row:nth-child(odd) { background: var(--color-surface-muted); }

@@ -1,12 +1,12 @@
 import type { FastifyInstance } from "fastify";
+import { auditRequest } from "../data/audit.js";
 import type { Prisma } from "@prisma/client";
 import {
   OPEN_STATUSES, can, createOnboardingSchemas, describeChanges, describeWarnings, normalizeDraft, splitConfiguration,
-  type AuthUser, type OnboardingForm,
-} from "@service-hub/shared";
+  type AuthUser, type OnboardingForm, configurationChanges } from "@service-hub/shared";
 import { prisma } from "../db.js";
 import { requirePermission } from "../rbac/guard.js";
-import { PRODUCTS } from "../data/reference.js";
+import { productName } from "../data/reference.js";
 import { installationForm, installationScope, loadInstallation, type InstallationGraph } from "../data/installations.js";
 import { dropUnusedPsp, mergeSecrets } from "../data/secrets.js";
 import { loadRuleOverrides } from "../data/ruleOverrides.js";
@@ -17,7 +17,6 @@ import { moveDraftAttachments } from "./attachments.js";
 /** Statuses a change request is still open in: a second one would race it. */
 const OPEN = [...OPEN_STATUSES];
 
-const productName = (id: string) => PRODUCTS.find((p) => p.id === id)?.name ?? id;
 
 /** An installation for the screen: everything but the credentials, which are reported as "on file". */
 function toDetail(inst: InstallationGraph) {
@@ -33,7 +32,7 @@ function toDetail(inst: InstallationGraph) {
     },
     country: inst.country, lang: inst.lang, currency: inst.currency, vat: inst.vat, version: inst.version, domain: inst.domain,
     products: inst.products.map((p) => ({
-      id: p.id, product: p.product, name: productName(p.product), status: p.status, salesOrderNumber: p.salesOrderNumber,
+      id: p.id, product: p.product, name: productName(p.product), status: p.status, salesOrderNumber: p.salesOrderNumber, purchaseNumber: p.purchaseNumber,
       contractValidUntil: p.contractValidUntil, activatedAt: p.activatedAt, removedAt: p.removedAt, projectId: p.projectId,
     })),
     cellComputers: inst.cellComputers.map(({ uiPassword, installationId: _i, ...c }) => {
@@ -244,8 +243,11 @@ export async function installationRoutes(app: FastifyInstance) {
         },
       });
       await recordEvent(tx, {
-        projectId: created.id, kind: "submitted", actor: { id: user.id, name: user.name }, toStatus: created.status,
+        projectId: created.id, kind: "submitted", action: "request.change-requested", actor: user, toStatus: created.status,
         message: describeWarnings(schemas.draftWarnings(proposed)),
+        // Against the installation as it is live.
+        changes: configurationChanges(current, proposed, productName),
+        ip: request.ip,
       });
       if (fromDraft) {
         await moveDraftAttachments(tx, fromDraft.id, created.id);
@@ -276,12 +278,18 @@ export async function installationRoutes(app: FastifyInstance) {
     const user = email ? await prisma.user.findFirst({ where: { email: { equals: email, mode: "insensitive" } } }) : null;
     if (!user) return reply.code(422).send({ message: "No account with that email — invite the person first", fieldErrors: { email: "No account with that email" } });
     await prisma.user.update({ where: { id: user.id }, data: { customerId: customer.id } });
+    await auditRequest(request, { action: "customer.user-linked", targetType: "customer", targetId: customer.id, targetName: customer.name, summary: `${user.name} <${user.email}>` });
     return { user: { id: user.id, name: user.name, email: user.email } };
   });
 
   app.delete<{ Params: { id: string; userId: string } }>("/customers/:id/users/:userId", { preHandler: requirePermission("customer:manage") }, async (request, reply) => {
     const updated = await prisma.user.updateMany({ where: { id: request.params.userId, customerId: Number(request.params.id) }, data: { customerId: null } });
     if (updated.count === 0) return reply.code(404).send({ message: "That account isn't linked to this customer" });
+    const [customer, unlinked] = await Promise.all([
+      prisma.customer.findUnique({ where: { id: Number(request.params.id) }, select: { id: true, name: true } }),
+      prisma.user.findUnique({ where: { id: request.params.userId }, select: { name: true, email: true } }),
+    ]);
+    await auditRequest(request, { action: "customer.user-unlinked", targetType: "customer", targetId: request.params.id, targetName: customer?.name ?? "", summary: unlinked ? `${unlinked.name} <${unlinked.email}>` : request.params.userId });
     return reply.code(204).send();
   });
 }

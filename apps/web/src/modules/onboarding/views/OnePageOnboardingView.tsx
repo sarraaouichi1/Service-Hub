@@ -104,7 +104,7 @@ export function OnePageOnboardingView() {
         <p>
           {showDeliveryCheck
             ? "Your onboarding request has been submitted for review."
-            : "Thank you — your onboarding request is with Scheidt & Bachmann. Sales will confirm the contract and the team will be in touch."}
+            : "Thank you — your onboarding request is with Scheidt & Bachmann. The ISA team will confirm the contract and the team will be in touch."}
         </p>
         <div className="onepage-done-actions">
           <Link to="/onboarding/projects" search={{ status: "all", q: undefined }} className="btn btn-secondary">See my requests</Link>

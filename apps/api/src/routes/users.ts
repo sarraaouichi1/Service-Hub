@@ -1,4 +1,6 @@
 import type { FastifyInstance } from "fastify";
+import { valueChanges } from "@service-hub/shared";
+import { auditRequest } from "../data/audit.js";
 import { z } from "zod";
 import { passwordSchema } from "@service-hub/shared";
 import { prisma } from "../db.js";
@@ -50,6 +52,11 @@ async function wouldOrphanAdmins(userId: string): Promise<boolean> {
   return admins.length <= 1 && admins.some((admin) => admin.id === userId);
 }
 
+/** A user's fields as the audit trail compares them. */
+const USER_FIELDS = (u: { name: string; email: string; partner: string; roles: string[]; status: string }) => ({
+  name: u.name, email: u.email, partner: u.partner, roles: [...u.roles].sort(), status: u.status,
+});
+
 export async function userRoutes(app: FastifyInstance) {
   app.get("/users", { preHandler: requirePermission("user:read") }, async () => {
     const users = await prisma.user.findMany({ orderBy: { createdAt: "asc" } });
@@ -85,6 +92,7 @@ export async function userRoutes(app: FastifyInstance) {
     // link. Email isn't wired up yet, so the link comes back for the
     // administrator to copy and send.
     const invitation = parsed.data.password ? null : await issueActivationLink(user.id);
+    await auditRequest(request, { action: "user.invited", targetType: "user", targetId: user.id, targetName: user.name, changes: valueChanges({}, USER_FIELDS(user)) });
     return reply.code(201).send({ user: toAuthUser(user), invitation });
   });
 
@@ -98,7 +106,9 @@ export async function userRoutes(app: FastifyInstance) {
       if (target.status !== "pending") {
         return reply.code(409).send({ message: "This account is already active — it doesn't need an invitation link" });
       }
-      return { invitation: await issueActivationLink(target.id) };
+      const invitation = await issueActivationLink(target.id);
+      await auditRequest(request, { action: "user.invite-resent", targetType: "user", targetId: target.id, targetName: target.name });
+      return { invitation };
     },
   );
 
@@ -132,6 +142,8 @@ export async function userRoutes(app: FastifyInstance) {
       // A user who has been deactivated or had roles cut should not keep browsing
       // on the session they already hold.
       if (goesInactive || parsed.data.roles) await revokeAllSessions(user.id);
+      const changes = valueChanges(USER_FIELDS(target), USER_FIELDS(user));
+      if (changes.length) await auditRequest(request, { action: "user.updated", targetType: "user", targetId: user.id, targetName: user.name, changes });
 
       return { user: toAuthUser(user) };
     },
@@ -151,6 +163,7 @@ export async function userRoutes(app: FastifyInstance) {
       }
 
       await prisma.user.delete({ where: { id: target.id } });
+      await auditRequest(request, { action: "user.deleted", targetType: "user", targetId: target.id, targetName: target.name, changes: valueChanges(USER_FIELDS(target), {}) });
       return reply.code(204).send();
     },
   );

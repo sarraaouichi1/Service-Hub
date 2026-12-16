@@ -1,7 +1,7 @@
 // What a fresh database starts with. Seeded once by prisma/seed.ts; after
 // that these rows are ordinary server state and this file is not consulted.
 
-import type { AppNotification, AuditLogEntry, CountryTemplate, PlatformConfig, Project } from "@service-hub/shared";
+import type { AppNotification, CountryTemplate, PlatformConfig, Project } from "@service-hub/shared";
 
 export const PROJECTS: Project[] = [
   { id: 1, name: "Medway Hospital", partner: "S&B UK", pm: "Requester Test", step: 4, total: 6, status: "progress", psp: "Fiserv", country: "UK", product: "smart-web-pay" },
@@ -43,43 +43,6 @@ export const DEFAULT_PLATFORM_CONFIG: PlatformConfig = {
   exportFormat: "json",
 };
 
-export const AUDIT_LOG: AuditLogEntry[] = [
-  {
-    time: "Today 09:14",
-    user: "Kai Harperscheidt",
-    action: "Approved",
-    target: "Frankfurt Airport P3",
-    color: "var(--green)",
-  },
-  {
-    time: "Today 08:50",
-    user: "Requester Test",
-    action: "Submitted",
-    target: "Medway Hospital — Step 4",
-    color: "var(--blue-bright)",
-  },
-  {
-    time: "Yesterday 16:32",
-    user: "Reviewer Test",
-    action: "Requested correction",
-    target: "Geneva Centre Mall",
-    color: "var(--amber)",
-  },
-  {
-    time: "Yesterday 11:05",
-    user: "Stefan Brandt",
-    action: "Created project",
-    target: "Frankfurt Airport P3",
-    color: "var(--blue)",
-  },
-  {
-    time: "2 days ago",
-    user: "Kai Harperscheidt",
-    action: "Updated rule",
-    target: "Smart Validation Port range",
-    color: "var(--gray-400)",
-  },
-];
 
 /**
  * A pre-filled Medway Hospital draft, seeded as each user's saved draft so the
@@ -125,6 +88,7 @@ export const DEMO_ONBOARDING_DRAFT = {
   psp: "fiserv",
   pspConfig: { fields: { storeId: "FIS-MED-001" }, methods: ["visa", "mastercard", "applepay"] },
   contractDate: "2027-12-31",
+  purchaseNumber: "PO-2026-0142",
   facilities: [
     { id: "4439", name: "Car Park D – Public", city: "Gillingham", inpayEntry: 30, inpayPayment: 30, cellComputer: "cc-medway-1", services: ["smart-web-pay"] },
     { id: "4440", name: "Car Park D – Public (2)", city: "Gillingham", inpayEntry: 30, inpayPayment: 30, cellComputer: "cc-medway-1", services: ["smart-web-pay"] },

@@ -452,6 +452,13 @@ export const VALIDATION_RULES: RuleDefinition[] = [
     message: "Use letters, digits, - or / only (up to 30 characters), e.g. 4500123456",
     check: (value) => /^[A-Za-z0-9][A-Za-z0-9/-]{0,29}$/.test(value),
   },
+  {
+    id: 56, key: "purchaseNumber", field: "Purchase Number", category: "Finance", type: "Text",
+    pattern: "Letters, digits, space, - . and /; up to 40", severity: "error", active: true,
+    description: "The customer's purchase number for the products, given by the requester",
+    message: "Use letters, digits, spaces, - . or / only (up to 40 characters), e.g. PO-2026-0142",
+    check: (value) => /^[A-Za-z0-9][A-Za-z0-9 ./-]{0,39}$/.test(value),
+  },
   // One rule per phone field: a rule belongs to one field, and the admin table lists each.
   { id: 53, key: "phone", field: "Phone Number", ...PHONE_RULE },
   { id: 54, key: "contactPhone", field: "Contact Phone (entervo connect)", ...PHONE_RULE },

@@ -4,7 +4,7 @@ import {
 } from "@service-hub/shared";
 
 const WIDTHS: Partial<Record<ProjectColumnId, number>> = {
-  name: 32, product: 30, partner: 22, salesOrderNumber: 18, status: 22, pm: 22, contractValidUntil: 20,
+  name: 32, product: 30, partner: 22, salesOrderNumber: 18, purchaseNumber: 18, status: 22, pm: 22, contractValidUntil: 20,
 };
 
 /**

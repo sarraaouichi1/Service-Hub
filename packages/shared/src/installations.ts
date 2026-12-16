@@ -39,7 +39,7 @@ export const INSTALLATION_COLUMNS = {
 } as const satisfies Partial<Record<keyof OnboardingForm, string>>;
 
 /** Belong to one request, not to the installation: each change has its own. */
-export const REQUEST_ONLY_FIELDS = ["salesApproved", "contractDate", "salesOrderNumber"] as const;
+export const REQUEST_ONLY_FIELDS = ["salesApproved", "contractDate", "purchaseNumber", "salesOrderNumber"] as const;
 
 /** Kept with the PSP configuration rather than in the general settings. */
 const PSP_FIELDS = ["pspMid", "pspTid", "pspKey", "pspSecret"] as const;

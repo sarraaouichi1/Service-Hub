@@ -5,7 +5,8 @@ import { useFieldRules, useUpdateProject } from "../../../queries";
 import { ApiError } from "../../../api";
 
 /**
- * Sales' release of a request to DevOps: the sales order number and, for a new
+ * The ISA team's release of a request to DevOps. They see the requester's
+ * purchase number, and enter the sales order number and, for a new
  * onboarding, the contract date — each entered or confirmed — and the button
  * that needs them. The server refuses a release without them (`contractProblem`
  * on both sides), so the button waits too. Used in the Sales queue and on the
@@ -42,6 +43,13 @@ export function ConfirmDelivery({ project: p, onDone }: { project: Project; onDo
 
   return (
     <div className="confirm-delivery">
+      {p.hasConfiguration !== false && p.kind !== "change" && (
+        <div className="son-field purchase-field">
+          <span className="son-label">Purchase number</span>
+          <span className={`purchase-value mono${p.purchaseNumber ? "" : " missing"}`} data-purchase-number>{p.purchaseNumber || "Not given"}</span>
+          <span className="form-hint">From the requester — check it against the order</span>
+        </div>
+      )}
       <div className="son-field">
         <label htmlFor={inputId} className="son-label">Sales order number {needsNumber && <span className="required">*</span>}</label>
         <input id={inputId} className={`form-input mono${fieldError ? " error" : ""}`} value={son}
@@ -50,7 +58,7 @@ export function ConfirmDelivery({ project: p, onDone }: { project: Project; onDo
           onBlur={() => setTouched(true)} />
         {fieldError
           ? <span className="error-msg" role="alert">⚠ {fieldError}</span>
-          : <span className="form-hint">{p.salesOrderNumber ? "Given in the Delivery Check — confirm or correct it" : needsNumber ? "Required before deployment" : "Optional — this change adds no product"}</span>}
+          : <span className="form-hint">{needsNumber ? "Required before deployment" : "Optional — this change adds no product"}</span>}
       </div>
       {needsContract && (
         <div className="son-field contract-field">

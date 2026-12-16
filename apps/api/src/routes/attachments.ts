@@ -153,7 +153,7 @@ export async function attachmentRoutes(app: FastifyInstance) {
     }
     const created = await store({ projectId: project.id }, user, request.body, reply);
     if (!created || !("id" in created)) return created;
-    await recordEvent(prisma, { projectId: project.id, kind: "updated", actor: { id: user.id, name: user.name }, message: `Attached ${created.name}` });
+    await recordEvent(prisma, { projectId: project.id, kind: "updated", action: "request.file-added", actor: user, message: `Attached ${created.name}`, ip: request.ip });
     return reply.code(201).send({ attachment: info(created, access) });
   });
 
@@ -166,7 +166,7 @@ export async function attachmentRoutes(app: FastifyInstance) {
     if (!access.download(a)) return reply.code(403).send({ message: "This is a credential: only whoever uploaded it and DevOps can download it." });
     if (!a.blob) return reply.code(410).send({ message: "The file's contents are no longer stored." });
     if (a.restricted && a.projectId) {
-      await recordEvent(prisma, { projectId: a.projectId, kind: "updated", actor: { id: user.id, name: user.name }, message: `Downloaded the key file ${a.name}` });
+      await recordEvent(prisma, { projectId: a.projectId, kind: "updated", action: "request.file-downloaded", actor: user, message: `Downloaded the key file ${a.name}`, ip: request.ip });
     }
     const ascii = a.name.replace(/[^\x20-\x7e]/g, "_");
     return reply
@@ -185,7 +185,7 @@ export async function attachmentRoutes(app: FastifyInstance) {
     if (!a || !access || !access.list) return reply.code(404).send({ message: "No such file" });
     if (!access.manage(a)) return reply.code(403).send({ message: "Only whoever added a file can remove it, while the request is open." });
     await prisma.attachment.delete({ where: { id: a.id } });
-    if (a.projectId) await recordEvent(prisma, { projectId: a.projectId, kind: "updated", actor: { id: user.id, name: user.name }, message: `Removed ${a.name}` });
+    if (a.projectId) await recordEvent(prisma, { projectId: a.projectId, kind: "updated", action: "request.file-removed", actor: user, message: `Removed ${a.name}`, ip: request.ip });
     return reply.code(204).send();
   });
 }

@@ -22,7 +22,7 @@ const complete = (over: Partial<OnboardingForm> = {}): OnboardingForm => ({
   tenantShortname: "centralgarage", tenantDescription: "Central Garage validation", subtechEmail: "it@example.com",
   cellComputers: [cell()],
   facilities: [{ id: "1", name: "P1", city: "", inpayEntry: "", inpayPayment: "", cellComputer: "k1", services: ["smart-validation"], timezone: "Europe/London", mediaTypes: ["Barcode"] }],
-  contractDate: "2099-01-01", salesApproved: true,
+  contractDate: "2099-01-01", purchaseNumber: "PO-1", salesApproved: true,
   ...over,
 });
 
@@ -147,6 +147,15 @@ test("the delivery check is required only of roles that do it", () => {
   assert.equal(result.success, true);
   const expired = relaxed.onboardingDraftSchema.safeParse(complete({ salesApproved: false, contractDate: "2001-01-01" }));
   assert.equal(expired.success, false, "a given contract date is still checked");
+});
+
+test("the requester gives the purchase number; the sales order number stays the ISA team's", () => {
+  assert.equal(errorsOf(complete({ purchaseNumber: "" })).purchaseNumber, "Enter the purchase number");
+  assert.equal(errorsOf(complete({ purchaseNumber: "PO 2026/0142-A" })).purchaseNumber, undefined);
+  assert.ok(errorsOf(complete({ purchaseNumber: "PO#1" })).purchaseNumber, "only letters, digits, spaces, - . and /");
+  assert.equal(errorsOf(complete({ salesOrderNumber: "" })).salesOrderNumber, undefined, "the requester is never asked for the sales order number");
+  const relaxed = createOnboardingSchemas(undefined, { requireDeliveryCheck: false });
+  assert.equal(relaxed.onboardingDraftSchema.safeParse(complete({ purchaseNumber: "" })).success, true, "customers don't fill in the Delivery Check");
 });
 
 test("DevOps deploys but files no requests; only staff who do the delivery check have it", () => {

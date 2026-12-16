@@ -20,6 +20,8 @@ async function main() {
     const drafts = await tx.draft.deleteMany({});
     const notifications = await tx.notification.deleteMany({});
     const messages = await tx.outboundMessage.deleteMany({});
+    // The demo's audit trail goes with the demo; nothing in the hub deletes entries.
+    await tx.auditEntry.deleteMany({});
     await tx.platformSetting.updateMany({ data: { exampleDataRemoved: true } });
     return { projects: projects.count, installations: installations.count, customers: customers.count, drafts: drafts.count, notifications: notifications.count, messages: messages.count };
   });

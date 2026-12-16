@@ -1,3 +1,5 @@
+import { Icon } from "../../../components/Icon";
+import { productIcon } from "../../../data/display";
 import { clickable } from "../../../components/clickable";
 import { AsyncSection } from "../../../components/AsyncSection";
 import { useProducts } from "../../../queries";
@@ -55,7 +57,7 @@ export function ProductSelectionStep() {
       <input type="hidden" {...register("product")} />
       <div style={{ marginBottom: 16, padding: "12px 16px", background: "var(--blue-pale)", border: "1px solid var(--blue-mid)", borderRadius: 8, fontSize: 13, color: "var(--blue)", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
         <div>
-          Select one or more <strong>entervo smart</strong> products you want to onboard. All fields are stored in the database, and matching fields are automatically synchronized so you never fill them twice.
+          Choose the <strong>entervo smart</strong> products the customer is getting. The next steps ask only for what those products need, and anything two products share is asked once.
         </div>
         {selectedList.length > 0 && (
           <span style={{ fontSize: 12, fontWeight: 700, padding: "4px 12px", borderRadius: 20, background: "var(--navy)", color: "white", flexShrink: 0, marginLeft: 12 }}>
@@ -124,8 +126,8 @@ export function ProductSelectionStep() {
                 position: "relative",
               }}>
               <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
-                <div style={{ width: 48, height: 48, borderRadius: 10, background: p.bg, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, flexShrink: 0, border: `1px solid ${p.color}30` }}>
-                  {p.icon}
+                <div style={{ width: 48, height: 48, borderRadius: 10, background: p.bg, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, border: `1px solid ${p.color}30`, color: p.color }}>
+                  <Icon name={productIcon(p.id)} size={22} />
                 </div>
                 <div style={{ flex: 1 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>

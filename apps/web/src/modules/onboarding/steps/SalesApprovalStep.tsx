@@ -5,9 +5,9 @@ import { Badge, Callout, Card, IconTile, Icon } from "../../../design-system";
 import { useProducts, usePsps } from "../../../queries";
 
 /**
- * Wizard step 05 — what the submitter knows about the contract: its end date
- * and, if they have it, the sales order number. Sales checks both after the
- * request is submitted and releases it to DevOps (ConfirmDelivery); this step
+ * Wizard step 05 — the contract's end date and the customer's purchase number.
+ * The ISA team checks both after the request is submitted, enters its own
+ * sales order number and releases it to DevOps (ConfirmDelivery); this step
  * only collects them. The validity check is `contractProblem`, shared with the
  * server and the Sales card.
  */
@@ -26,6 +26,7 @@ export function SalesApprovalStep() {
     { label: "Customer", value: (values.opName as string) || "—" },
     { label: "Product", value: productNames || "—" },
     { label: "Payment provider", value: psps.data?.find((p) => p.id === values.psp)?.name ?? ((values.psp as string) || "—") },
+    { label: "Purchase number", value: (values.purchaseNumber as string) || "Not entered yet" },
     { label: "Contract", value: !contractDate ? "Not entered yet" : valid ? `Valid until ${contractDate}` : `Expired on ${contractDate}` },
   ];
 
@@ -37,7 +38,7 @@ export function SalesApprovalStep() {
             <IconTile name="creditCard" tone="ink" />
             <div>
               <div className="card-title">Contract &amp; purchase number</div>
-              <div className="card-desc">Sales checks these after you submit</div>
+              <div className="card-desc">The ISA team checks these after you submit</div>
             </div>
           </div>
           {valid ? <Badge tone="success">Contract valid</Badge> : contractDate ? <Badge tone="danger">Contract expired</Badge> : <Badge tone="warning">Contract date needed</Badge>}
@@ -50,9 +51,9 @@ export function SalesApprovalStep() {
               value={contractDate} aria-label="Contract valid until"
               onChange={(e) => choose("contractDate", e.target.value)} />
           </Field>
-          <Field label="Purchase number" error={message("salesOrderNumber")}
-            hint="If you already have it. Sales enters or confirms it before deployment">
-            <input {...input("salesOrderNumber", "mono")} placeholder="e.g. 4500123456" autoComplete="off" />
+          <Field label="Purchase number" required error={message("purchaseNumber")}
+            hint="The customer's purchase number for these products">
+            <input {...input("purchaseNumber", "mono")} placeholder="e.g. PO-2026-0142" autoComplete="off" />
           </Field>
         </div>
 
@@ -74,8 +75,8 @@ export function SalesApprovalStep() {
 
       <Callout tone="neutral" title="What happens after you submit">
         <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
-          <Icon name="bell" size={13} /> The Sales team is notified. They check the contract and the purchase number, then pass the request to DevOps, who set the customer up.
-          You are notified when it is live, or if Sales sends it back with a question.
+          <Icon name="bell" size={13} /> The ISA team is notified. They check the contract and the purchase number, add the sales order number and pass the request to DevOps, who set the customer up.
+          You are notified when it is live, or if it is sent back with a question.
         </span>
       </Callout>
     </div>

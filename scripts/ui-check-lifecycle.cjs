@@ -79,7 +79,7 @@ const draft = (name) => ({
   await open(a.id);
   check("its page names it and where it stands", (await page.locator(".request-title-row h1").innerText()).toLowerCase() === A.toLowerCase() && (await badge()) === "Delivery Check");
   check("the stepper marks the Delivery Check as current", (await page.locator(".request-stepper li.current").innerText()).includes("Delivery Check"));
-  check("the customer only waits here", (await page.locator(".next-step").innerText()).includes("Waiting for Sales"));
+  check("the customer only waits here", (await page.locator(".next-step").innerText()).includes("Waiting for the ISA team"));
   check("but may withdraw it", await page.isVisible(".request-withdraw"));
   check("the history starts with the submission", (await page.locator(".activity-item.submitted").count()) === 1);
   await shot("70-request-customer");

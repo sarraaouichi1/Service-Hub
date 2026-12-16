@@ -55,7 +55,7 @@ const GROUP_LABELS: Record<ProjectGroupBy, string> = {
 /** Grid track per column; the table scrolls sideways rather than squeezing them. */
 const TRACK: Record<ProjectColumnId, string> = {
   name: "minmax(180px, 2fr)", product: "minmax(150px, 1.4fr)", partner: "minmax(110px, 1.1fr)",
-  country: "minmax(70px, .6fr)", psp: "minmax(90px, .9fr)", accountManager: "minmax(130px, 1fr)", salesOrderNumber: "minmax(120px, 1fr)",
+  country: "minmax(70px, .6fr)", psp: "minmax(90px, .9fr)", accountManager: "minmax(130px, 1fr)", salesOrderNumber: "minmax(120px, 1fr)", purchaseNumber: "minmax(120px, 1fr)",
   status: "minmax(175px, 1.2fr)", progress: "minmax(110px, 1fr)", pm: "minmax(120px, 1fr)",
   createdAt: "minmax(100px, .9fr)", onboardedAt: "minmax(110px, .9fr)", contractValidUntil: "minmax(130px, 1fr)",
   updatedAt: "minmax(110px, .9fr)",
@@ -96,7 +96,7 @@ export function ProjectsView() {
   const groups = useMemo(() => applyProjectsView(
     all.filter(p =>
       matchesStatus(p, status) &&
-      (needle === "" || [p.name, p.partner, p.pm, p.salesOrderNumber ?? ""].some(v => v.toLowerCase().includes(needle)))),
+      (needle === "" || [p.name, p.partner, p.pm, p.salesOrderNumber ?? "", p.purchaseNumber ?? ""].some(v => v.toLowerCase().includes(needle)))),
     view, labels, focus.first,
   ), [all, status, needle, view, labels, focus]);
   const shownCount = groups.reduce((n, g) => n + g.projects.length, 0);
@@ -155,7 +155,9 @@ export function ProjectsView() {
       case "salesOrderNumber":
         return p.salesOrderNumber
           ? <span className="mono">{p.salesOrderNumber}</span>
-          : <span className="pt-missing">{p.status === "sales-approval" ? "Awaiting Sales" : "—"}</span>;
+          : <span className="pt-missing">{p.status === "sales-approval" ? "Awaiting ISA team" : "—"}</span>;
+      case "purchaseNumber":
+        return p.purchaseNumber ? <span className="mono">{p.purchaseNumber}</span> : <span className="pt-missing">—</span>;
       case "createdAt": case "updatedAt": case "onboardedAt": case "contractValidUntil": {
         const value = p[id];
         return <span>{value ? formatDate(String(value).slice(0, 10)) : "—"}</span>;
