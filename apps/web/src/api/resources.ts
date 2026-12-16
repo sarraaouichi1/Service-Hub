@@ -248,6 +248,15 @@ export const listAuditLog = (filters: AuditFilters = {}) => {
   return request<{ entries: AuditEntry[]; more: boolean }>(`/audit-log${query ? `?${query}` : ""}`);
 };
 
+// ─── The person's own sessions and sign-ins ───────────────────────────────
+export interface MySession { id: string; createdAt: string; expiresAt: string; device: string; current: boolean }
+export interface MySignIn { id: number; at: string; ok: boolean; ip: string }
+
+export const listMySessions = () => request<{ sessions: MySession[] }>("/auth/sessions").then((r) => r.sessions);
+export const endSession = (id: string) => request<void>(`/auth/sessions/${encodeURIComponent(id)}`, { method: "DELETE" });
+export const endOtherSessions = () => request<{ ended: number }>("/auth/sessions/end-others", { method: "POST" });
+export const listMySignIns = () => request<{ signIns: MySignIn[] }>("/auth/sign-ins").then((r) => r.signIns);
+
 // ─── Notifications ─────────────────────────────────────────────────────────
 export const listNotifications = () =>
   request<{ notifications: AppNotification[] }>("/notifications").then((r) => r.notifications);

@@ -22,7 +22,7 @@ export interface AuditChange {
   secret?: boolean;
 }
 
-export type AuditTargetType = "request" | "installation" | "user" | "rule" | "settings" | "template" | "account-manager" | "messaging" | "customer" | "draft" | "account";
+export type AuditTargetType = "request" | "installation" | "user" | "rule" | "settings" | "template" | "account-manager" | "messaging" | "customer" | "draft" | "account" | "patch";
 
 export interface AuditEntry {
   id: number;
@@ -41,6 +41,8 @@ export interface AuditEntry {
   projectId: number | null;
   /** The address the request came from. */
   ip?: string;
+  /** False once the request it concerns has been deleted: the entry stays, the link goes. */
+  projectExists?: boolean;
 }
 
 /**
@@ -80,9 +82,13 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "messaging.teams-updated": "Changed the Teams channel",
   "messaging.test-sent": "Sent a test message",
   "messaging.log-cleared": "Cleared the message log",
+  "patch.ticket-created": "Opened a patch ticket",
+  "patch.inquiry-sent": "Sent a patch inquiry",
   "account.signed-in": "Signed in",
   "account.sign-in-failed": "Failed sign-in",
   "account.signed-out": "Signed out",
+  "account.session-ended": "Signed out another session",
+  "account.other-sessions-ended": "Signed out every other session",
   "account.activated": "Activated their account",
   "account.profile-updated": "Changed their profile",
   "account.password-changed": "Changed their password",

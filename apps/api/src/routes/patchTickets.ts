@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { auditRequest } from "../data/audit.js";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { requirePermission } from "../rbac/guard.js";
@@ -50,7 +51,8 @@ export async function patchTicketsRoutes(app: FastifyInstance) {
       ticketNum = generateTicketNumber();
     }
 
-    const ticket = await prisma.patchTicket.create({
+    const ticket = await prisma.$transaction(async (tx) => {
+      const created = await tx.patchTicket.create({
       data: {
         ticketNumber: ticketNum,
         carparkName: parsed.data.carparkName,
@@ -74,6 +76,9 @@ export async function patchTicketsRoutes(app: FastifyInstance) {
         status: "Open",
         notes: parsed.data.notes || "",
       },
+      });
+      await auditRequest(request, { action: "patch.ticket-created", targetType: "patch", targetId: created.id, targetName: created.ticketNumber, summary: `${created.carparkName} · ${created.priority} priority` }, tx);
+      return created;
     });
 
     request.log.info({ ticketId: ticket.id, ticketNumber: ticket.ticketNumber }, "New Patch Ticket Created");

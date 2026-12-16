@@ -51,8 +51,10 @@ const auditQuerySchema = z.object({
   actor: z.string().max(100).optional(),
   role: z.string().max(40).optional(),
   project: z.coerce.number().int().positive().optional(),
-  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  // Instants, not dates: the page sends the start and end of the days the
+  // person picked in their own time zone, so "16 Dec" means their 16 Dec.
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
   before: z.coerce.number().int().positive().optional(),
   limit: z.coerce.number().int().min(1).max(5000).default(200),
 });
@@ -216,8 +218,8 @@ export async function adminRoutes(app: FastifyInstance) {
       q.actor ? { actorId: q.actor } : {},
       q.role ? { actorRoles: { has: q.role } } : {},
       q.project ? { projectId: q.project } : {},
-      q.from ? { createdAt: { gte: new Date(`${q.from}T00:00:00.000Z`) } } : {},
-      q.to ? { createdAt: { lte: new Date(`${q.to}T23:59:59.999Z`) } } : {},
+      q.from ? { createdAt: { gte: new Date(q.from) } } : {},
+      q.to ? { createdAt: { lte: new Date(q.to) } } : {},
       q.before ? { id: { lt: q.before } } : {},
       q.q ? { OR: [
         { actorName: { contains: q.q, mode: "insensitive" } },
@@ -227,7 +229,15 @@ export async function adminRoutes(app: FastifyInstance) {
     ] };
     const rows = await prisma.auditEntry.findMany({ where, orderBy: { id: "desc" }, take: q.limit + 1 });
     const more = rows.length > q.limit;
-    const entries = rows.slice(0, q.limit).map((r) => ({ ...r, targetType: r.targetType as AuditTargetType, createdAt: r.createdAt.toISOString() }));
+    // Entries outlive their requests: say which requests are still there, so
+    // the page links only to those.
+    const page = rows.slice(0, q.limit);
+    const ids = [...new Set(page.map((r) => r.projectId).filter((id): id is number => id !== null))];
+    const existing = new Set((await prisma.project.findMany({ where: { id: { in: ids } }, select: { id: true } })).map((p) => p.id));
+    const entries = page.map((r) => ({
+      ...r, targetType: r.targetType as AuditTargetType, createdAt: r.createdAt.toISOString(),
+      projectExists: r.projectId !== null && existing.has(r.projectId),
+    }));
     return { entries, more };
   });
 

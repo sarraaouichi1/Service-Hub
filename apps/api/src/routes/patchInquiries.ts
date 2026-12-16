@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { auditRequest } from "../data/audit.js";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { requirePermission } from "../rbac/guard.js";
@@ -17,7 +18,8 @@ export async function patchInquiriesRoutes(app: FastifyInstance) {
       return reply.code(422).send({ message: "Check the form", fieldErrors: parsed.error.issues });
     }
 
-    const inquiry = await prisma.patchInquiry.create({
+    const inquiry = await prisma.$transaction(async (tx) => {
+      const created = await tx.patchInquiry.create({
       data: {
         userName: parsed.data.userName || request.authUser?.name || "Customer",
         userEmail: parsed.data.userEmail || request.authUser?.email || "customer@scheidt-bachmann.de",
@@ -29,6 +31,9 @@ export async function patchInquiriesRoutes(app: FastifyInstance) {
         ],
         status: "submitted",
       },
+      });
+      await auditRequest(request, { action: "patch.inquiry-sent", targetType: "patch", targetId: created.id, targetName: created.company || created.userName }, tx);
+      return created;
     });
 
     request.log.info(

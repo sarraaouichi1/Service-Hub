@@ -1323,6 +1323,45 @@ async function main() {
     check("switching a rule's severity is recorded both ways", (await log("action=rule.updated&q=Phone Number")).entries.slice(0, 2).map((e) => e.changes[0]?.to), ["error", "warning"]);
   }
 
+  // ── v1.8: Patch Management can be switched off for a deployment ─────────
+  {
+    const { modulePermissions } = await import("../auth/session.js");
+    check("with Patch Management on, DevOps holds its permissions", modulePermissions(["DevOps"], { patch: true }).filter((p) => p.startsWith("patch:")), ["patch:read", "patch:schedule"]);
+    check("switched off, nobody does — administrators included", [modulePermissions(["DevOps"], { patch: false }), modulePermissions(["Admin"], { patch: false })].some((ps) => ps.some((p) => p.startsWith("patch:"))), false);
+    check("and nothing else is taken away", modulePermissions(["DevOps"], { patch: false }), ["project:read", "project:read-any", "project:deploy", "template:read", "installation:read"]);
+    const devops = (await login("devops@scheidt-bachmann.de")).cookie;
+    const ticket = await call("/api/patch/inquiries", { method: "POST", cookie: devops, body: JSON.stringify({ message: "Audit check inquiry" }) });
+    check("a patch inquiry is recorded in the audit trail", [ticket.status, ((await call("/api/audit-log?action=patch.inquiry-sent&limit=1", { cookie: admin.cookie })).body as { entries: { actorRoles: string[] }[] }).entries[0]?.actorRoles], [201, ["DevOps"]]);
+    // A draft saved when the requester's number was still stored as the sales order number.
+    const old = await prisma.draft.create({ data: { userId: (await prisma.user.findUniqueOrThrow({ where: { email: PM } })).id, data: { opName: "Old Number Draft", salesOrderNumber: "PO-OLD-7" } } });
+    const reopened = (await call(`/api/drafts/${old.id}`, { cookie: (await login(PM)).cookie })).body as { draft: { purchaseNumber?: string; salesOrderNumber?: string } };
+    check("an older draft opens with its number as the purchase number", [reopened.draft?.purchaseNumber, reopened.draft?.salesOrderNumber], ["PO-OLD-7", undefined]);
+    await prisma.draft.delete({ where: { id: old.id } });
+  }
+
+  // ── v1.8: a person's own sessions and sign-ins (Settings → Security) ───
+  {
+    resetLoginRateLimits();
+    const laptop = (await login(SALES)).cookie;
+    const phone = (await login(SALES)).cookie;
+    type S = { id: string; current: boolean; device: string };
+    const mine = ((await call("/api/auth/sessions", { cookie: laptop })).body as { sessions: S[] }).sessions;
+    check("a person sees their sessions, this one marked", mine.filter((x) => x.current).length === 1 && mine.length >= 2, true);
+    check("the token never leaves the server", JSON.stringify(mine).includes("tokenHash"), false);
+    const thisOne = mine.find((x) => x.current)!;
+    check("this browser isn't ended from the list", (await call(`/api/auth/sessions/${thisOne.id}`, { method: "DELETE", cookie: laptop })).status, 409);
+    const someoneElses = await prisma.session.findFirst({ where: { user: { email: PM } } });
+    check("nor anyone else's session", (await call(`/api/auth/sessions/${someoneElses?.id ?? "x"}`, { method: "DELETE", cookie: laptop })).status, 404);
+    const ended = (await call("/api/auth/sessions/end-others", { method: "POST", cookie: laptop })).body as { ended: number };
+    check("signing out everywhere else ends the others", ended.ended >= 1, true);
+    check("the other browser is signed out", (await call("/api/auth/me", { cookie: phone })).status, 401);
+    check("this one isn't", (await call("/api/auth/me", { cookie: laptop })).status, 200);
+    await login(SALES, "Wrong-Password-123");
+    const signIns = ((await call("/api/auth/sign-ins", { cookie: laptop })).body as { signIns: { ok: boolean }[] }).signIns;
+    check("recent sign-ins include the failed attempt with this address", [signIns[0]?.ok, signIns.some((x) => x.ok)], [false, true]);
+    check("ending sessions is in the audit trail", ((await call("/api/audit-log?action=account.other-sessions-ended&limit=1", { cookie: admin.cookie })).body as { entries: { actorRoles: string[] }[] }).entries[0]?.actorRoles, ["Sales"]);
+  }
+
   // ── Sign out ────────────────────────────────────────────────────────────
   check("logout succeeds", (await call("/api/auth/logout", { method: "POST", cookie: admin.cookie })).status, 200);
   check("the session is dead afterwards", (await call("/api/auth/me", { cookie: admin.cookie })).status, 401);

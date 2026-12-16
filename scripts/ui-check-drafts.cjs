@@ -88,7 +88,8 @@ const withSecrets = (d) => ({
   await page.waitForURL(/onboarding\/request/);
   check("New onboarding opens an empty form", (await page.inputValue('input[name="opName"]')) === "");
   await page.click("text=entervo smart validation");
-  await page.waitForFunction(async () => (await (await fetch("/api/drafts")).json()).drafts.length === 3);
+  await page.waitForTimeout(800);
+  check("choosing a product alone saves no draft", (await drafts()).length === 2);
   await page.fill('input[name="opName"]', `Brand New ${stamp}`);
   await page.click('button:has-text("Save draft")');
   await page.waitForFunction(async (n) => (await (await fetch("/api/drafts")).json()).drafts.some((d) => d.title === n), `Brand New ${stamp}`);

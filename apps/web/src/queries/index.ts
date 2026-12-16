@@ -52,6 +52,8 @@ export const keys = {
   ruleEnforcement: ["rules", "enforcement"] as const,
   settings: ["settings"] as const,
   auditLog: (filters: api.AuditFilters = {}) => ["audit-log", filters] as const,
+  mySessions: ["me", "sessions"] as const,
+  mySignIns: ["me", "sign-ins"] as const,
   notifications: ["notifications"] as const,
   users: ["users"] as const,
 };
@@ -124,6 +126,16 @@ export function useFieldRules(key: FormTextKey) {
     : undefined), [key, rules]);
 }
 export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: api.getSettings });
+export const useMySessions = () => useQuery({ queryKey: keys.mySessions, queryFn: api.listMySessions });
+export const useMySignIns = () => useQuery({ queryKey: keys.mySignIns, queryFn: api.listMySignIns });
+/** Ends one of the person's other sessions, or every other one (`id` null). */
+export const useEndSessions = () => {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string | null) => { if (id) await api.endSession(id); else await api.endOtherSessions(); },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: keys.mySessions }),
+  });
+};
 export const useAuditLog = (filters: api.AuditFilters = {}) => useQuery({ queryKey: keys.auditLog(filters), queryFn: () => api.listAuditLog(filters) });
 // Polled, so a workflow notification arrives without a reload.
 export const useNotifications = () => useQuery({ queryKey: keys.notifications, queryFn: api.listNotifications, refetchInterval: 15_000 });

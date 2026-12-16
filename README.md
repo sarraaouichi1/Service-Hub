@@ -293,6 +293,11 @@ longer silent: they are listed on the review step, put to the person in a
   app edits or deletes an entry.
 - **Patch Management** shows example data, so it is off in production unless
   `PATCH_MODULE=true`.
+- **Drafts** are saved when Continue is pressed with an operator name filled
+  in (or with *Save draft*), not when products are chosen.
+- **Settings** (the account menu): Account (profile, password), Security (where
+  you are signed in — sign any browser out — and your recent sign-ins) and
+  Notifications (what you are told, and where).
 
 ## The New Onboarding process, end to end
 

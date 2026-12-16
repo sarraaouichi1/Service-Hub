@@ -444,9 +444,23 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   `GET /audit-log` (audit:read, Admin) filters by area, action, role, person,
   request and dates, newest first, paged with `before`. The page
   (`/onboarding/admin/audit`) exports what the filters show to Excel.
+- **The audit log's dates are the person's own days**: the page sends each
+  picked day's start and end as instants (`toInstants`), the API takes ISO
+  datetimes. Entries for deleted requests say so (`projectExists`) and don't link.
+- **A draft is created on Continue once the request has an operator name, or
+  on Save draft** — never by choosing products (that filled My drafts with
+  "Untitled onboarding"s). Continue saves before it validates, so a missing
+  field never costs typed work; closing the tab with unsaved typing asks first.
+  Opening a draft saved before v1.8 moves its `salesOrderNumber` to
+  `purchaseNumber` (`withPurchaseNumber`, drafts only).
+- **Personal settings show only what works**: Account (profile, password with
+  the server's `passwordSchema`), Security (the person's real sessions —
+  `/auth/sessions`, end one or all others — and sign-ins from the audit trail,
+  `/auth/sign-ins`), Notifications (what the workflow tells this role; no
+  switches, since nothing would read them). Don't add a setting nothing reads.
 - **Patch Management is off in production unless `PATCH_MODULE=true`**: off,
-  `toAuthUser` drops the `patch:*` permissions, so its screens and endpoints
-  go the way any permission does. Its content is still example data.
+  `modulePermissions` drops the `patch:*` permissions, so its screens and
+  endpoints go the way any permission does. Its content is still example data.
 
 ### Deployment readiness (v1.7)
 
@@ -542,7 +556,7 @@ anything user-facing, drive the running app.
   with "Browser extension is not connected". Use Playwright
   (`/opt/homebrew/bin/playwright`, Python, Chromium already downloaded).
   `chromium-cli` is not installed.
-- `scripts/ui-check*.cjs` are the browser checks (ten suites, see README).
+- `scripts/ui-check*.cjs` are the browser checks (twelve suites, see README).
   `ui-check.cjs` consumes the partner's seeded draft and invites
   `ola.operator@example.com`: re-seed and delete that user between runs.
 - Write browser checks as labelled PASS/FAIL assertions and re-run them after

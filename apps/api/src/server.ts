@@ -3,6 +3,7 @@ import cors from "@fastify/cors";
 import Fastify from "fastify";
 import type { FastifyError } from "fastify";
 import { authRoutes } from "./auth/routes.js";
+import { sessionRoutes } from "./auth/sessions.js";
 import { prisma } from "./db.js";
 import { SESSION_COOKIE, readSession } from "./auth/session.js";
 import { allowedOrigins, env, isProduction } from "./env.js";
@@ -100,6 +101,7 @@ export async function buildServer() {
 
   await app.register(async (api) => {
     await authRoutes(api);
+    await sessionRoutes(api);
     await userRoutes(api);
     await projectRoutes(api);
     await lifecycleRoutes(api);

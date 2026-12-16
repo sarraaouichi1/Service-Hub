@@ -11,17 +11,17 @@ export function UserSettingsTabs() {
   const tabs = [
     {
       to: "/onboarding/settings/account",
-      label: "Account Settings",
+      label: "Account",
       icon: "users" as const,
     },
     {
       to: "/onboarding/settings/privacy",
-      label: "Privacy & Security",
+      label: "Security",
       icon: "shield" as const,
     },
     {
       to: "/onboarding/settings/notifications",
-      label: "Notification Preferences",
+      label: "Notifications",
       icon: "bell" as const,
     },
   ];

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
 import { WIZARD_STEPS } from "../../../data/wizardSteps";
 import { Icon } from "../../../components/Icon";
@@ -28,8 +28,8 @@ export function WizardView() {
   const navigate = useNavigate();
   const { step } = route.useParams();
   const { project } = route.useSearch();
-  const { declared, setDeclared, submitted, setSubmitted } = useOnboarding();
-  const { trigger, getValues, setError } = useFormContext<OnboardingForm>();
+  const { declared, setDeclared, submitted, setSubmitted, activeDraftId } = useOnboarding();
+  const { trigger, getValues, setError, formState } = useFormContext<OnboardingForm>();
   const [failure, setFailure] = useState<string | null>(null);
   const schemas = useOnboardingSchemas();
   const products = useProducts();
@@ -41,7 +41,24 @@ export function WizardView() {
   const selectedProducts = productVal ? productVal.split(",").filter(Boolean) : [];
   const startingProduct = (products.data ?? []).find((p) => p.id === selectedProducts[0]);
 
-  const saveDraft = useSaveDraft({ onError: (error) => setFailure(error.message) });
+  // What was last saved, to tell whether closing the tab would lose anything.
+  const lastSaved = useRef<string | null>(null);
+  const saveDraft = useSaveDraft({
+    onSuccess: (_saved, values) => { lastSaved.current = JSON.stringify(values); },
+    onError: (error) => setFailure(error.message),
+  });
+
+  // Moving around the app keeps the form; closing or reloading the tab doesn't.
+  // The browser asks first when there is typing that no save has kept.
+  const { isDirty } = formState;
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (submitted || !isDirty || JSON.stringify(getValues()) === lastSaved.current) return;
+      event.preventDefault();
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [isDirty, submitted, getValues]);
 
   /**
    * The server re-checks the schema, so a submission can still be refused here.
@@ -95,9 +112,22 @@ export function WizardView() {
    * only moves on once it passes. Back and the step nav stay free, so a partly
    * filled step is never a trap.
    */
+  /**
+   * Continue saves the draft — whether or not the step is complete, once it is
+   * worth keeping. A draft is created
+   * only when the request has an operator name (or the person clicks Save
+   * draft); after that every Continue updates it. So My drafts never fills
+   * with nameless drafts from someone who only looked at the products.
+   */
+  const autosave = () => {
+    if (activeDraftId !== null || String(getValues("opName") ?? "").trim()) saveDraft.mutate(getValues());
+  };
+
   const advance = async () => {
     setFailure(null);
     const fields = schemas.fieldsForStep(wizardStep) as FieldPath<OnboardingForm>[];
+    // Saved before the step is checked: work isn't lost because a field is missing.
+    autosave();
     if (fields.length === 0) {
       goToStep(wizardStep + 1);
       return;

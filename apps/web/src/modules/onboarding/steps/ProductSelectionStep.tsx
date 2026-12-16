@@ -3,19 +3,13 @@ import { productIcon } from "../../../data/display";
 import { clickable } from "../../../components/clickable";
 import { AsyncSection } from "../../../components/AsyncSection";
 import { useProducts } from "../../../queries";
-import { useSaveDraft } from "../context/useSaveDraft";
 import { useStepFields } from "./useStepFields";
-import { useChangeForm } from "../../../components/formMode";
-import { useFormContext } from "react-hook-form";
-import type { OnboardingForm, ProductId } from "../../../types";
+import type { ProductId } from "../../../types";
 import { RUNS_ON_CONNECT, withConnect } from "@service-hub/shared";
 
 export function ProductSelectionStep() {
   const products = useProducts();
   const { values, choose, message, register } = useStepFields();
-  const { getValues } = useFormContext<OnboardingForm>();
-  const saveDraft = useSaveDraft();
-  const change = useChangeForm();
 
   const selectedStr = (values.product as string) || "";
   // Split multiple products by comma (e.g. "smart-web-pay,entervo-connect")
@@ -44,10 +38,9 @@ export function ProductSelectionStep() {
       .map(pId => allProducts.find(p => p.id === pId)?.name || pId)
       .join(", ");
     choose("productName", nextNames);
-
-    // Auto-save draft in DB so already filled matching fields are never lost.
-    // A change request isn't a draft: saving it there would overwrite the person's own.
-    if (!change) saveDraft.mutate(getValues());
+    // Choosing products saves nothing: browsing them shouldn't leave an
+    // "Untitled onboarding" in My drafts. The wizard saves on Continue once
+    // the request has a name (WizardView).
   };
 
   const startingProductObj = (products.data ?? []).find(p => p.id === selectedList[0]);

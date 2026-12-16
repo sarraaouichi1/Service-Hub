@@ -2,7 +2,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import { patchModuleEnabled } from "../env.js";
 import type { AuthUser } from "@service-hub/shared";
 import { permissionsFor } from "@service-hub/shared";
-import type { UserRole, UserStatus } from "@service-hub/shared";
+import type { Permission, UserRole, UserStatus } from "@service-hub/shared";
 import { prisma } from "../db.js";
 import { env, isProduction } from "../env.js";
 
@@ -50,6 +50,15 @@ type UserRow = {
   customerId?: number | null;
 };
 
+/**
+ * A role's permissions, less those of a module switched off for this
+ * deployment: its screens and endpoints then go the way any permission does.
+ */
+export function modulePermissions(roles: UserRole[], modules: { patch: boolean }): Permission[] {
+  const all = permissionsFor(roles);
+  return modules.patch ? all : all.filter((p) => !p.startsWith("patch:"));
+}
+
 /** Shape a database row the way the client expects, deriving permissions from roles. */
 export function toAuthUser(user: UserRow): AuthUser {
   const roles = user.roles as UserRole[];
@@ -64,7 +73,7 @@ export function toAuthUser(user: UserRow): AuthUser {
     roles,
     // A module switched off takes its permissions with it, so its screens and
     // endpoints disappear the way any permission does.
-    permissions: patchModuleEnabled ? permissionsFor(roles) : permissionsFor(roles).filter((p) => !p.startsWith("patch:")),
+    permissions: modulePermissions(roles, { patch: patchModuleEnabled }),
     issuer: user.issuer,
     customerId: user.customerId ?? null,
     lastLoginAt: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,
@@ -102,6 +111,11 @@ export async function readSession(token: string | undefined): Promise<AuthUser |
   if (session.user.status !== "active") return null;
 
   return toAuthUser(session.user);
+}
+
+/** Which stored session a cookie belongs to, to mark "this device" in a list of them. */
+export function sessionKey(token: string | undefined): string | null {
+  return token ? fingerprint(token) : null;
 }
 
 export async function revokeSession(token: string | undefined): Promise<void> {

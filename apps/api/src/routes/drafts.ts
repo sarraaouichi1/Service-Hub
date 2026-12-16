@@ -51,8 +51,20 @@ async function summarise(user: AuthUser, rows: { id: number; data: unknown; orig
 }
 
 function opened(row: { id: number; data: unknown; origin: string; updatedAt: Date }) {
-  const { draft, secretsOnFile } = withoutSecrets(normalizeDraft(row.data as OnboardingForm));
+  const { draft, secretsOnFile } = withoutSecrets(withPurchaseNumber(normalizeDraft(row.data as OnboardingForm)));
   return { id: row.id, draft, secretsOnFile, origin: row.origin, updatedAt: row.updatedAt };
+}
+
+/**
+ * Until v1.8 the Delivery Check's one number box was stored as the sales
+ * order number, even after it was relabelled "Purchase number". The requester
+ * typed a purchase number there; a draft still holding one opens with it where
+ * it now belongs. Only drafts: a submitted request's number was the sales order.
+ */
+function withPurchaseNumber(form: OnboardingForm): OnboardingForm {
+  if (!form.salesOrderNumber || form.purchaseNumber) return form;
+  const { salesOrderNumber, ...rest } = form;
+  return { ...rest, purchaseNumber: salesOrderNumber };
 }
 
 const tooMany = { message: `You have ${MAX_DRAFTS} drafts already. Submit or delete one before starting another.` };

@@ -21,6 +21,7 @@ const AREAS: { value: string; label: string }[] = [
   { value: "account-manager", label: "Account managers" },
   { value: "messaging", label: "Email and Teams" },
   { value: "draft", label: "Excel imports" },
+  { value: "patch", label: "Patch Management" },
 ];
 
 const PAGE = 100;
@@ -43,7 +44,9 @@ export function AuditLogView() {
   const [olderMore, setOlderMore] = useState<boolean | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [exporting, setExporting] = useState<string | null>(null);
-  const query = useAuditLog({ ...filters, limit: PAGE });
+  // The days picked are the person's own: send their start and end as instants.
+  const sent = toInstants(filters);
+  const query = useAuditLog({ ...sent, limit: PAGE });
 
   // Typing in the search box filters after a pause, not on every key.
   useEffect(() => {
@@ -60,7 +63,7 @@ export function AuditLogView() {
     if (!last) return;
     setLoadingOlder(true);
     try {
-      const page = await listAuditLog({ ...filters, limit: PAGE, before: last.id });
+      const page = await listAuditLog({ ...sent, limit: PAGE, before: last.id });
       setOlder((o) => [...o, ...page.entries]);
       setOlderMore(page.more);
     } finally {
@@ -71,7 +74,7 @@ export function AuditLogView() {
   const exportExcel = async () => {
     setExporting("Preparing…");
     try {
-      const { entries: rows, more: truncated } = await listAuditLog({ ...filters, limit: EXPORT_LIMIT });
+      const { entries: rows, more: truncated } = await listAuditLog({ ...sent, limit: EXPORT_LIMIT });
       const bytes = buildXlsx({
         name: "Audit log",
         columns: [
@@ -149,9 +152,9 @@ export function AuditLogView() {
                   <div className={`audit-action area-${e.action.split(".")[0]}`}>{auditActionLabel(e.action)}</div>
                   {/* "Signed in · Kai" under "Kai" says nothing: the target shows when it isn't the person. */}
                   {(e.projectId || (e.targetId !== e.actorId && (e.targetName || e.targetId))) && <div className="small">
-                    {e.projectId
+                    {e.projectId && e.projectExists !== false
                       ? <Link to="/onboarding/projects/$id" params={{ id: String(e.projectId) }}>{e.targetName || `Request #${e.projectId}`}</Link>
-                      : (e.targetName || e.targetId)}
+                      : <>{e.targetName || e.targetId}{e.projectId ? <span className="text-muted"> (deleted)</span> : null}</>}
                   </div>}
                 </div>
                 <div className="audit-details">
@@ -172,4 +175,18 @@ export function AuditLogView() {
       )}
     </div>
   );
+}
+
+/** A picked day's start and end in the person's time zone, as the API expects them. */
+function toInstants(filters: AuditFilters): AuditFilters {
+  const day = (date: string | undefined, end: boolean) => {
+    if (!date) return undefined;
+    const at = new Date(`${date}T00:00:00`);
+    if (end) {
+      at.setDate(at.getDate() + 1);
+      at.setMilliseconds(-1);
+    }
+    return at.toISOString();
+  };
+  return { ...filters, from: day(filters.from, false), to: day(filters.to, true) };
 }
