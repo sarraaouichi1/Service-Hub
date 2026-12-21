@@ -281,7 +281,8 @@ export interface ActivityFilters {
   scope?: ActivityScope; group?: ActivityGroup; q?: string;
   from?: string; to?: string; before?: number; limit?: number;
 }
-export interface ActivityPage { entries: ActivityEntry[]; more: boolean; summary: ActivitySummary }
+/** `summary` comes with the first page only. */
+export interface ActivityPage { entries: ActivityEntry[]; more: boolean; summary: ActivitySummary | null }
 
 export const listActivity = (filters: ActivityFilters = {}) =>
   request<ActivityPage>(`/activity${queryString(filters)}`);

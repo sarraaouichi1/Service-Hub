@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { UseQueryResult } from "@tanstack/react-query";
+import type { UseInfiniteQueryResult, UseQueryResult } from "@tanstack/react-query";
 
 /**
  * Renders a query's three states in one place.
@@ -14,7 +14,8 @@ export function AsyncSection<T>({
   children,
   label = "data",
 }: {
-  query: UseQueryResult<T>;
+  /** A query, or an infinite one (its data is then every page loaded). */
+  query: UseQueryResult<T> | UseInfiniteQueryResult<T>;
   children: (data: T) => ReactNode;
   label?: string;
 }) {
@@ -33,5 +34,5 @@ export function AsyncSection<T>({
     );
   }
 
-  return <>{children(query.data)}</>;
+  return <>{children(query.data as T)}</>;
 }

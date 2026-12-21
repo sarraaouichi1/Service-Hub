@@ -6,8 +6,8 @@ import {
 } from "@service-hub/shared";
 import { AsyncSection } from "../../../components/AsyncSection";
 import { Icon, PageHeader } from "../../../design-system";
-import { listNotifications, type NotificationFilters } from "../../../api";
-import { useMarkNotifications, useNotifications } from "../../../queries";
+import type { NotificationFilters } from "../../../api";
+import { useMarkNotifications, useNotificationPages } from "../../../queries";
 import { NotificationItem } from "./NotificationItem";
 import { byDay, dayRange } from "./time";
 
@@ -26,38 +26,29 @@ export function NotificationsView() {
   const [draft, setDraft] = useState<Filters>({});
   const [filters, setFilters] = useState<Filters>({});
   const [selected, setSelected] = useState<Set<number>>(new Set());
-  const [older, setOlder] = useState<AppNotification[]>([]);
-  const [olderMore, setOlderMore] = useState<boolean | null>(null);
-  const [loadingOlder, setLoadingOlder] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
-  const sent = { ...dayRange(filters), view };
-  const query = useNotifications({ ...sent, limit: PAGE });
+  // Every page loaded so far, refetched together (see useNotificationPages).
+  const query = useNotificationPages({ ...dayRange(filters), view, limit: PAGE });
   const mark = useMarkNotifications();
 
-  // Every change of filter or view starts the list afresh.
-  const restart = () => { setOlder([]); setOlderMore(null); setSelected(new Set()); };
+  // A new filter or view is a new list: what was selected in the old one goes.
+  const restart = () => setSelected(new Set());
   // Search waits for a pause in typing.
   useEffect(() => {
     const timer = window.setTimeout(() => { setFilters(draft); restart(); }, 300);
     return () => window.clearTimeout(timer);
   }, [draft]);
 
-  // Older pages are fetched once; their read state follows what was done here.
-  const fresh = query.data?.notifications;
-  const rows = useMemo(() => [...(fresh ?? []), ...older], [fresh, older]);
-  const more = olderMore ?? query.data?.more ?? false;
-  const counts = query.data?.counts;
+  const pages = query.data?.pages;
+  const rows = useMemo(() => pages?.flatMap((p) => p.notifications) ?? [], [pages]);
+  const counts = pages?.[0]?.counts;
   const set = (patch: Filters) => setDraft((d) => ({ ...d, ...patch }));
 
   const markAs = (body: { ids?: number[]; all?: boolean; read: boolean }) => {
     setFailure(null);
     mark.mutate(body, {
-      onSuccess: () => {
-        const ids = body.all ? null : new Set(body.ids);
-        setOlder((o) => o.map((n) => (!ids || ids.has(n.id) ? { ...n, read: body.read } : n)));
-        setSelected(new Set());
-      },
+      onSuccess: () => setSelected(new Set()),
       onError: (e) => setFailure(`Couldn't update them: ${e.message}. Try again.`),
     });
   };
@@ -67,20 +58,9 @@ export function NotificationsView() {
     if (n.link) void navigate({ to: n.link });
   };
 
-  const showOlder = async () => {
-    const last = rows.at(-1);
-    if (!last) return;
-    setLoadingOlder(true);
-    try {
-      const page = await listNotifications({ ...sent, limit: PAGE, before: last.id });
-      setOlder((o) => [...o, ...page.notifications]);
-      setOlderMore(page.more);
-    } catch (e) {
-      setFailure(`Couldn't load older notifications: ${(e as Error).message}. Try again.`);
-    } finally {
-      setLoadingOlder(false);
-    }
-  };
+  const showOlder = () => query.fetchNextPage().then((r) => {
+    if (r.isFetchNextPageError) setFailure(`Couldn't load older notifications: ${r.error?.message}. Try again.`);
+  });
 
   const tabs: { id: NotificationView; label: string; count?: number }[] = [
     { id: "inbox", label: "Inbox" },
@@ -164,10 +144,10 @@ export function NotificationsView() {
           </div>
         )}
       </AsyncSection>
-      {more && (
+      {query.hasNextPage && (
         <div className="audit-more">
-          <button type="button" className="btn btn-secondary btn-sm" disabled={loadingOlder} onClick={() => void showOlder()}>
-            {loadingOlder ? "Loading…" : "Show older notifications"}
+          <button type="button" className="btn btn-secondary btn-sm" disabled={query.isFetchingNextPage} onClick={() => void showOlder()}>
+            {query.isFetchingNextPage ? "Loading…" : "Show older notifications"}
           </button>
         </div>
       )}

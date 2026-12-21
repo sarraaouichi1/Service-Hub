@@ -12,6 +12,7 @@ import { prisma } from "../db.js";
 import { resetLoginRateLimits } from "../auth/rateLimit.js";
 import { DEMO_ACCOUNTS, DEMO_PASSWORD } from "@service-hub/shared";
 import { deliveryConfig, settle } from "../notify/delivery.js";
+import { announce } from "../notify/workflow.js";
 import { decodeMime, startFakeSmtp, startFakeTeams } from "./fakes.js";
 import { makeWorkbook } from "./workbook.js";
 import { syncInstallations } from "../data/installations.js";
@@ -660,6 +661,20 @@ async function main() {
     check("a kind filter keeps that kind", (await activity(pmCookie, "?group=live")).entries.every(e => e.group === "live"), true);
     check("the summary counts my request going live", mineNow.summary.live >= 1, true);
     check("Sales follows what it released through to live", about(await activity(salesCookie, "?scope=others")).some(e => e.action === "request.deployed"), true);
+    const salesUser = await prisma.user.findUniqueOrThrow({ where: { email: SALES } });
+    await prisma.user.update({ where: { id: salesUser.id }, data: { roles: ["Partner"] } });
+    check("moved to Partner, Sales stops following what it released", about(await activity(salesCookie)).filter(e => !e.mine).length, 0);
+    check("though what it did itself stays in its timeline", about(await activity(salesCookie)).some(e => e.mine && e.action === "request.confirmed"), true);
+    await prisma.user.update({ where: { id: salesUser.id }, data: { roles: salesUser.roles } });
+    const firstPage = (await call("/api/activity?limit=1", { cookie: pmCookie })).body as { entries: { id: number }[]; summary: unknown };
+    const olderPage = (await call(`/api/activity?limit=1&before=${firstPage.entries[0]!.id}`, { cookie: pmCookie })).body as { summary: unknown };
+    check("the summary comes with the first page only", [firstPage.summary !== null, olderPage.summary], [true, null]);
+    // A delivery that lands after the request has moved on (it runs after the response).
+    const live = await prisma.project.findUniqueOrThrow({ where: { id: notifyProject.id } });
+    announce("delivery-check", { ...live, status: "sales-approval" }, null, {});
+    await settle();
+    const late = await prisma.notification.findFirst({ where: { projectId: live.id, category: "action", projectStatus: "sales-approval" }, orderBy: { id: "desc" } });
+    check("a notice delivered after the request moved on is already handled", Boolean(late?.handledAt), true);
     check("someone else's requests aren't in a partner's timeline", about(await activity((await login("partner@scheidt-bachmann.de")).cookie)).length, 0);
     check("signed out, there is no timeline", (await call("/api/activity")).status, 401);
     await prisma.notification.delete({ where: { id: old.id } });

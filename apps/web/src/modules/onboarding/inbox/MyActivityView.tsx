@@ -7,8 +7,8 @@ import {
 import { AsyncSection } from "../../../components/AsyncSection";
 import { Icon, PageHeader, StatCard } from "../../../design-system";
 import { STATUS_COLOR, roleLabel } from "../../../data/display";
-import { listActivity, type ActivityFilters } from "../../../api";
-import { useActivity } from "../../../queries";
+import type { ActivityFilters } from "../../../api";
+import { useActivityPages } from "../../../queries";
 import { ChangeList } from "../components/ChangeList";
 import { byDay, clock, dayRange } from "./time";
 
@@ -23,17 +23,18 @@ const SCOPES: { id: ActivityScope; label: string }[] = [
 ];
 
 /** The 30-day cards: each milestone in the colour of the status it leads to. */
-const CARDS: { id: keyof ActivitySummary; label: string; tone: string }[] = [
-  { id: "submitted", label: "Submitted", tone: STATUS_COLOR["sales-approval"] },
-  { id: "approved", label: "Approved", tone: STATUS_COLOR.approved },
-  { id: "sent-back", label: "Sent back", tone: STATUS_COLOR["changes-requested"] },
-  { id: "live", label: "Live", tone: STATUS_COLOR.onboarded },
+const CARDS: { id: keyof ActivitySummary; label: string; tone: string; note: string }[] = [
+  { id: "submitted", label: "Submitted", tone: STATUS_COLOR["sales-approval"], note: "Requests and changes sent in" },
+  { id: "approved", label: "Approved", tone: STATUS_COLOR.approved, note: "Released to DevOps" },
+  { id: "sent-back", label: "Sent back", tone: STATUS_COLOR["changes-requested"], note: "Returned for changes" },
+  { id: "live", label: "Live", tone: STATUS_COLOR.onboarded, note: "Deployed or changes applied" },
 ];
 
-/** "Submitted a request" → "submitted a request", to follow "You" or a name. */
-const predicate = (action: string) => {
+/** "Submitted a request" → "submitted a request", to follow "You" or a name; "their profile" → "your profile" after "You". */
+const predicate = (action: string, mine: boolean) => {
   const label = auditActionLabel(action);
-  return label.charAt(0).toLowerCase() + label.slice(1);
+  const lower = label.charAt(0).toLowerCase() + label.slice(1);
+  return mine ? lower.replace(/\btheir\b/g, "your") : lower;
 };
 
 /**
@@ -45,58 +46,46 @@ export function MyActivityView() {
   const [scope, setScope] = useState<ActivityScope>("all");
   const [draft, setDraft] = useState<Filters>({});
   const [filters, setFilters] = useState<Filters>({});
-  const [older, setOlder] = useState<ActivityEntry[]>([]);
-  const [olderMore, setOlderMore] = useState<boolean | null>(null);
-  const [loadingOlder, setLoadingOlder] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
-  const sent = { ...dayRange(filters), scope };
-  const query = useActivity({ ...sent, limit: PAGE });
+  // Every page loaded so far, refetched together (see useActivityPages).
+  const query = useActivityPages({ ...dayRange(filters), scope, limit: PAGE });
 
-  // Every change of filter or scope starts the list afresh; search waits for a pause in typing.
-  const restart = () => { setOlder([]); setOlderMore(null); };
+  // Search waits for a pause in typing.
   useEffect(() => {
-    const timer = window.setTimeout(() => { setFilters(draft); restart(); }, 300);
+    const timer = window.setTimeout(() => setFilters(draft), 300);
     return () => window.clearTimeout(timer);
   }, [draft]);
 
-  const fresh = query.data?.entries;
-  const entries = useMemo(() => [...(fresh ?? []), ...older], [fresh, older]);
-  const more = olderMore ?? query.data?.more ?? false;
-  const summary = query.data?.summary;
+  const pages = query.data?.pages;
+  const entries = useMemo(() => pages?.flatMap((p) => p.entries) ?? [], [pages]);
+  // Only the first page carries the summary.
+  const summary = pages?.[0]?.summary;
   const set = (patch: Filters) => setDraft((d) => ({ ...d, ...patch }));
 
-  const showOlder = async () => {
-    const last = entries.at(-1);
-    if (!last) return;
-    setLoadingOlder(true);
-    try {
-      const page = await listActivity({ ...sent, limit: PAGE, before: last.id });
-      setOlder((o) => [...o, ...page.entries]);
-      setOlderMore(page.more);
-    } catch (e) {
-      setFailure(`Couldn't load older activity: ${(e as Error).message}. Try again.`);
-    } finally {
-      setLoadingOlder(false);
-    }
-  };
+  const showOlder = () => query.fetchNextPage().then((r) => {
+    if (r.isFetchNextPageError) setFailure(`Couldn't load older activity: ${r.error?.message}. Try again.`);
+  });
 
   return (
     <div className="fade-in inbox">
       <PageHeader title="My activity" description="What you did, and what happened to the requests you work on: sent back, approved, live." />
 
       {summary && (
-        <div className="stat-grid activity-summary" aria-label={`The last ${ACTIVITY_SUMMARY_DAYS} days`}>
-          {CARDS.map((c) => (
-            <StatCard key={c.id} label={c.label} value={summary[c.id]} tone={c.tone} note={`Last ${ACTIVITY_SUMMARY_DAYS} days`} />
-          ))}
-        </div>
+        <section className="activity-summary" aria-labelledby="activity-summary-title">
+          <h2 id="activity-summary-title" className="activity-summary-title">
+            Last {ACTIVITY_SUMMARY_DAYS} days · by you or on requests you work on
+          </h2>
+          <div className="stat-grid">
+            {CARDS.map((c) => <StatCard key={c.id} label={c.label} value={summary[c.id]} tone={c.tone} note={c.note} />)}
+          </div>
+        </section>
       )}
 
       <div className="inbox-tabs" role="tablist" aria-label="Whose activity">
         {SCOPES.map((s) => (
           <button key={s.id} type="button" role="tab" aria-selected={scope === s.id}
-            className={`inbox-tab${scope === s.id ? " active" : ""}`} onClick={() => { setScope(s.id); restart(); }}>{s.label}</button>
+            className={`inbox-tab${scope === s.id ? " active" : ""}`} onClick={() => setScope(s.id)}>{s.label}</button>
         ))}
       </div>
 
@@ -139,10 +128,10 @@ export function MyActivityView() {
           </div>
         )}
       </AsyncSection>
-      {more && (
+      {query.hasNextPage && (
         <div className="audit-more">
-          <button type="button" className="btn btn-secondary btn-sm" disabled={loadingOlder} onClick={() => void showOlder()}>
-            {loadingOlder ? "Loading…" : "Show older activity"}
+          <button type="button" className="btn btn-secondary btn-sm" disabled={query.isFetchingNextPage} onClick={() => void showOlder()}>
+            {query.isFetchingNextPage ? "Loading…" : "Show older activity"}
           </button>
         </div>
       )}
@@ -155,7 +144,8 @@ function Entry({ e }: { e: ActivityEntry }) {
     ? (e.projectExists
       ? <Link to="/onboarding/projects/$id" params={{ id: String(e.projectId) }}>{e.targetName || `Request #${e.projectId}`}</Link>
       : <>{e.targetName || `Request #${e.projectId}`} <span className="text-muted">(deleted)</span></>)
-    : e.targetName;
+    // An account entry is about the person themself: "You changed your profile · You" says nothing.
+    : e.targetType === "account" ? null : e.targetName;
   return (
     <li className={`timeline-item group-${e.group}${e.mine ? " mine" : ""}`} data-action={e.action}>
       <div className="timeline-time mono small">{clock(e.createdAt)}</div>
@@ -163,7 +153,7 @@ function Entry({ e }: { e: ActivityEntry }) {
         <div>
           {e.mine ? <strong>You</strong> : <><strong>{e.actorName}</strong>
             {e.actorRoles.length > 0 && <span className="activity-role">{e.actorRoles.map(roleLabel).join(", ")}</span>}</>}
-          {" "}{predicate(e.action)}
+          {" "}{predicate(e.action, e.mine)}
           {about && <> · {about}</>}
         </div>
         {e.summary && <div className="timeline-note">{e.group === "comments" ? `“${e.summary}”` : e.summary}</div>}

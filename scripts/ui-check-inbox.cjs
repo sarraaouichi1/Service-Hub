@@ -14,7 +14,11 @@ fs.mkdirSync(SHOTS, { recursive: true });
 let failed = 0;
 const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok ? "PASS" : "FAIL"}  ${label}${ok ? "" : "  " + extra}`); };
 const stamp = Date.now() % 100000;
-const NAME = `Inbox Check ${stamp}`;
+// A fixed name, removed before each run (remove-test-requests.ts), so runs
+// don't pile up requests that other suites then have to sort around.
+const NAME = "Test Inbox";
+const { execSync } = require("node:child_process");
+console.log(execSync("npx tsx prisma/remove-test-requests.ts", { cwd: path.join(__dirname, "../apps/api"), encoding: "utf8" }).trim());
 
 (async () => {
   const browser = await chromium.launch();
@@ -134,6 +138,41 @@ const NAME = `Inbox Check ${stamp}`;
   await page.locator(".timeline-item", { hasText: NAME }).locator("a").first().click();
   await page.waitForURL(new RegExp(`/onboarding/projects/${project.id}`));
   check("an entry links to its request", true);
+
+  // ── Older pages stay whole while new notifications arrive ────────────
+  // The API is stood in for: 60 notifications, two pages of 50; one more
+  // arrives after the second page is open. Every one must show, once.
+  let list = Array.from({ length: 60 }, (_, i) => i + 1);
+  const fake = (id) => ({
+    id, type: "info", category: "update", event: null, title: `Paging note ${id}`, desc: "", actorName: "", read: true, readAt: null,
+    link: null, projectId: null, createdAt: new Date(Date.UTC(2026, 11, 1) + id * 60_000).toISOString(), handledAt: null, handledBy: null, archived: false,
+  });
+  await page.route(/\/api\/notifications\?/, (route) => {
+    const url = new URL(route.request().url());
+    const before = Number(url.searchParams.get("before") || Infinity);
+    const limit = Number(url.searchParams.get("limit") || 50);
+    const newest = [...list].sort((a, b) => b - a).filter((id) => id < before);
+    route.fulfill({ json: { notifications: newest.slice(0, limit).map(fake), more: newest.length > limit, counts: { unread: 0, action: 0 } } });
+  });
+  await page.goto(`${BASE}/onboarding/notifications`);
+  await page.waitForSelector(".notif-row");
+  check("the first page shows 50", (await page.locator(".notif-row").count()) === 50);
+  await page.click('button:has-text("Show older notifications")');
+  await page.waitForFunction(() => document.querySelectorAll(".notif-row").length === 60);
+  list = [...list, 61];
+  // The page refetches every 15 seconds and when the tab regains focus; prompt the latter.
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await page.waitForFunction(() => document.body.textContent.includes("Paging note 61"), null, { timeout: 20000 });
+  const titles = await page.locator(".notif-row .notif-title").allInnerTexts();
+  check("after a new one arrives, all 61 show, each once", titles.length === 61 && new Set(titles).size === 61, `${titles.length} rows, ${new Set(titles).size} distinct`);
+  await page.unrouteAll();
+
+  // The title is the button; the row's controls are not inside another button.
+  await page.goto(`${BASE}/onboarding/notifications`);
+  await page.waitForSelector(".notif-row");
+  check("no control sits inside a button on the Notifications page",
+    (await page.locator('.notif-row [role="button"] input, .notif-row [role="button"] button, .notif-row[role="button"]').count()) === 0);
+  check("each notification's title is a button", (await page.locator(".notif-row button.notif-title-button").count()) === (await page.locator(".notif-row").count()));
 
   check("no errors on the page", errors.length === 0, errors.join(" | "));
   await browser.close();

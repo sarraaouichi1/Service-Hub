@@ -2,7 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { Notification, Prisma } from "@prisma/client";
 import {
   ACTIVITY_EXCLUDED_ACTIONS, ACTIVITY_GROUPS, ACTIVITY_SUMMARY_DAYS, ACTIVITY_SUMMARY_GROUPS, FOLLOWED_ACTIONS,
-  NOTIFICATION_ARCHIVE_DAYS, activityGroupOf, activityQuerySchema, notificationMarkSchema, notificationQuerySchema,
+  NOTIFICATION_ARCHIVE_DAYS, activityGroupOf, can, activityQuerySchema, notificationMarkSchema, notificationQuerySchema,
   type ActivityEntry, type ActivitySummary, type AppNotification, type AuditChange, type NotificationCounts, type NotificationType,
 } from "@service-hub/shared";
 import { prisma } from "../db.js";
@@ -107,7 +107,7 @@ export async function inboxRoutes(app: FastifyInstance) {
     if (!parsed.success) return reply.code(422).send({ message: "Check the filters", fieldErrors: fieldErrorsFrom(parsed.error.issues) });
     const q = parsed.data;
     const me = request.authUser!.id;
-    const followed = await followedRequests(me);
+    const followed = await followedRequests(me, can(request.authUser!.permissions, "project:read-any"));
 
     const mine: Prisma.AuditEntryWhereInput = { actorId: me };
     const others: Prisma.AuditEntryWhereInput = { projectId: { in: followed }, OR: [{ actorId: null }, { actorId: { not: me } }] };
@@ -141,7 +141,9 @@ export async function inboxRoutes(app: FastifyInstance) {
       projectExists: r.projectId !== null && existing.has(r.projectId),
     }));
 
-    // The summary ignores the filters: it is the last 30 days at a glance.
+    // The summary ignores the filters: it is the last 30 days at a glance,
+    // shown once, so older pages don't recount it.
+    if (q.before) return { entries, more: rows.length > q.limit, summary: null };
     const since = new Date(Date.now() - ACTIVITY_SUMMARY_DAYS * 86_400_000);
     const summaryRows = await prisma.auditEntry.groupBy({
       by: ["action"], _count: { _all: true },
@@ -156,11 +158,18 @@ export async function inboxRoutes(app: FastifyInstance) {
   });
 }
 
-/** The requests someone follows: those they submitted, and those they released, set up, sent back or rejected. */
-async function followedRequests(userId: string): Promise<number[]> {
+/**
+ * The requests someone follows: those they submitted, and — while they may
+ * still read any request — those they released, set up, sent back or
+ * rejected. Permissions are today's, not the ones they acted with: someone
+ * moved from the ISA team to Partner stops following other partners' requests.
+ */
+async function followedRequests(userId: string, readsAny: boolean): Promise<number[]> {
   const [submitted, actedOn] = await Promise.all([
     prisma.project.findMany({ where: { createdById: userId }, select: { id: true } }),
-    prisma.auditEntry.findMany({ where: { actorId: userId, action: { in: [...FOLLOWED_ACTIONS] }, projectId: { not: null } }, select: { projectId: true }, distinct: ["projectId"] }),
+    readsAny
+      ? prisma.auditEntry.findMany({ where: { actorId: userId, action: { in: [...FOLLOWED_ACTIONS] }, projectId: { not: null } }, select: { projectId: true }, distinct: ["projectId"] })
+      : Promise.resolve([]),
   ]);
   return [...new Set([...submitted.map((p) => p.id), ...actedOn.map((e) => e.projectId!)])];
 }

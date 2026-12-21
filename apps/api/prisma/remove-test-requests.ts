@@ -1,5 +1,6 @@
 /**
- * Removes the requests the end-to-end check makes (scripts/ui-check-process.cjs),
+ * Removes the requests the end-to-end check makes (scripts/ui-check-process.cjs,
+ * and ui-check-inbox.cjs),
  * with the installations and customers they created, so it can run again
  * from a clean slate. Only these exact names are touched.
  *
@@ -9,6 +10,8 @@ import { prisma } from "../src/db.js";
 
 export const TEST_REQUEST_NAMES = [
   "Test ALL", "Test Customer", "Test Partner", "Test Requester", "Test Sales team", "Test Devops team",
+  // scripts/ui-check-inbox.cjs
+  "Test Inbox",
   // The name before the role was renamed, so older demo data is cleared too.
   "Test Project manager",
 ];

@@ -1,6 +1,6 @@
 import { useMemo, useRef } from "react";
 import {
-  useMutation, useQuery, useQueryClient, type UseMutationOptions,
+  useInfiniteQuery, useMutation, useQuery, useQueryClient, type UseMutationOptions,
 } from "@tanstack/react-query";
 import type {
   CountryTemplate, OnboardingForm, PlatformConfig, ProductDefinition, Project,
@@ -143,8 +143,28 @@ export const useAuditLog = (filters: api.AuditFilters = {}) => useQuery({ queryK
 // Polled, so a workflow notification arrives without a reload.
 export const useNotifications = (filters: api.NotificationFilters = {}) =>
   useQuery({ queryKey: keys.notificationList(filters), queryFn: () => api.listNotifications(filters), refetchInterval: 15_000 });
-export const useActivity = (filters: api.ActivityFilters = {}) =>
-  useQuery({ queryKey: keys.activity(filters), queryFn: () => api.listActivity(filters) });
+/**
+ * The Notifications page and My activity load older entries page by page.
+ * One infinite query holds every page, so a refetch reloads them in order,
+ * each from where the one before it now ends: a notification that arrives
+ * while older pages are open pushes the rest down instead of dropping one
+ * between two pages.
+ */
+export const useNotificationPages = (filters: Omit<api.NotificationFilters, "before"> = {}) =>
+  useInfiniteQuery({
+    queryKey: [...keys.notificationList(filters), "pages"] as const,
+    queryFn: ({ pageParam }) => api.listNotifications({ ...filters, before: pageParam }),
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: (last) => (last.more ? last.notifications.at(-1)?.id : undefined),
+    refetchInterval: 15_000,
+  });
+export const useActivityPages = (filters: Omit<api.ActivityFilters, "before"> = {}) =>
+  useInfiniteQuery({
+    queryKey: keys.activity(filters),
+    queryFn: ({ pageParam }) => api.listActivity({ ...filters, before: pageParam }),
+    initialPageParam: undefined as number | undefined,
+    getNextPageParam: (last) => (last.more ? last.entries.at(-1)?.id : undefined),
+  });
 export const useUsers = () => useQuery({ queryKey: keys.users, queryFn: api.listUsers });
 export const useAttachments = (owner: api.AttachmentOwner | null) =>
   useQuery({ queryKey: owner ? keys.attachments(owner) : ["attachments", "none"], queryFn: () => api.listAttachments(owner!), enabled: !!owner });

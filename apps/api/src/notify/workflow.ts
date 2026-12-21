@@ -246,6 +246,11 @@ async function deliver(event: WorkflowEvent, project: Project, actorId: string |
       })),
     });
   }
+  // Delivery runs after the response, so a later step's delivery may already
+  // have settled this request before these were written. If it has moved on
+  // meanwhile (or gone), they are handled already: nobody is left waiting on them.
+  const now = await prisma.project.findUnique({ where: { id: project.id }, select: { status: true } });
+  if (now?.status !== project.status) await settleActionNotifications(project.id, now?.status ?? null, "");
 
   const sends: Promise<unknown>[] = [];
   if (am && copy.email !== false) {

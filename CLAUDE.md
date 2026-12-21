@@ -446,7 +446,8 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   request and dates, newest first, paged with `before`. The page
   (`/onboarding/admin/audit`) exports what the filters show to Excel.
 - **The audit log's dates are the person's own days**: the page sends each
-  picked day's start and end as instants (`toInstants`), the API takes ISO
+  picked day's start and end as instants (`dayRange` in
+  `inbox/time.ts`, shared with Notifications and My activity), the API takes ISO
   datetimes. Entries for deleted requests say so (`projectExists`) and don't link.
 - **A draft is created on Continue once the request has an operator name, or
   on Save draft** — never by choosing products (that filled My drafts with
@@ -470,8 +471,15 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   activity groups and `NOTIFICATION_ARCHIVE_DAYS`.
 - **My activity is read from `AuditEntry`, never stored on its own**:
   the caller's own entries, plus others' entries on the requests they follow
-  (`followedRequests`: submitted, or acted on with a `FOLLOWED_ACTIONS` step).
-  It never returns `ip`, and sign-ins are left to Settings → Security.
+  (`followedRequests`: submitted, or — only while the caller holds
+  `project:read-any` today — acted on with a `FOLLOWED_ACTIONS` step, so a
+  changed role can't keep showing requests it no longer may read). It never
+  returns `ip`, and sign-ins are left to Settings → Security. The 30-day
+  summary comes with the first page only.
+- **On the Notifications page the title is the button**, not the row: the row
+  holds a checkbox and a read/unread button, and controls inside a button
+  are lost to screen readers. The bell's rows have no controls, so they stay
+  whole-row buttons.
 - **A notification's `category` is decided when it is sent, per recipient**
   (`notificationCategory`): action only for whoever holds the step, so an
   Account Manager copied in is told, not asked. Colours aren't stored — the
@@ -481,10 +489,15 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   and sets `handledAt` / `handledBy` on the request's open ones whose
   `projectStatus` differs from the new status. Pass `actorName` to `announce`
   so the page can say who handled it. A new status-moving route must announce.
+  Delivery runs after the response, so `deliver` re-reads the status after
+  writing and settles its own if the request has already moved on.
 - **Archived is an age, not a job**: older than 90 days is out of the inbox,
   the bell and the counts, and listed under Archived. Nothing deletes them.
 - **Notifications page newest first by `createdAt`, then id**; `before`
-  names the last one shown. The bell and the sidebar badge share one query
+  names the last one shown. Both pages load with one infinite query
+  (`useNotificationPages`, `useActivityPages`): a refetch reloads every page
+  from where the one before now ends, so a notification arriving while older
+  pages are open can't fall between two of them. Don't page with local state. The bell and the sidebar badge share one query
   (`useNotifications({ limit: 10 })`), so they never disagree.
 
 ### Deployment readiness (v1.7)
