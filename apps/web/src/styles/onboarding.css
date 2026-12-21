@@ -37,6 +37,9 @@
 .sidebar-cta { padding: var(--space-4) var(--space-4) 0; }
 
 .sidebar-section { padding: var(--space-5) var(--space-3) var(--space-1); }
+/* A section without a label, set apart from the one above by a thin rule. */
+.sidebar-section-divided { margin: var(--space-3) var(--space-4) 0; padding: var(--space-3) 0 var(--space-1); border-top: 1px solid var(--color-border-subtle); }
+.sidebar.collapsed .sidebar-section-divided { margin-left: var(--space-2); margin-right: var(--space-2); }
 .sidebar-section-label {
   font-size: var(--text-overline);
   font-weight: var(--weight-semibold);

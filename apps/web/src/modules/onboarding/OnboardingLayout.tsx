@@ -57,6 +57,9 @@ function OnboardingShell() {
     { to: "/onboarding/drafts", icon: "fileText", label: "My drafts", badge: drafts.length, permission: "project:create" },
     { to: "/onboarding/projects", icon: "list", label: "All projects", badge: projects.filter(projectFocusFor(can).includes).length },
     { to: "/onboarding/installations", icon: "server", label: "Installations", fuzzy: true, permission: "installation:read" },
+  ];
+  // The person's own lists, apart from the shared project lists.
+  const personalNav: NavLink[] = [
     { to: "/onboarding/activity", icon: "clock", label: "My activity" },
     { to: "/onboarding/notifications", icon: "bell", label: "Notifications", badge: unread || undefined },
   ];
@@ -136,6 +139,9 @@ function OnboardingShell() {
           <div className="sidebar-section">
             <div className="sidebar-section-label">Projects</div>
             {renderNav(allowed(mainNav))}
+          </div>
+          <div className="sidebar-section sidebar-section-divided" aria-label="Your activity and notifications">
+            {renderNav(personalNav)}
           </div>
           {allowed(reviewNav).length > 0 && (
             <div className="sidebar-section">

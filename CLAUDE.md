@@ -384,6 +384,11 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   an optional +, digits and separators, 6–15 digits.
 - **The Customer / Operator demo account is hidden on the sign-in page**
   (`hidden` in `demoAccounts.ts`); the account and role still exist.
+- **`scripts/load-examples.mjs` loads one example per step** (onboarded,
+  ready for deployment, Delivery Check, withdrawn) through the API, as the
+  roles that do each step; `clean-demo.bat` empties the hub and runs it. The
+  browser suites still need the seed's own examples, so never run it on a
+  test database.
 - **`scripts/demo-process.mjs` loads the process through the API** for demos;
   `apps/api/prisma/remove-test-requests.ts` removes those requests by exact
   name, and `ui-check-process.cjs` uses it before each run.
@@ -476,6 +481,8 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   changed role can't keep showing requests it no longer may read). It never
   returns `ip`, and sign-ins are left to Settings → Security. The 30-day
   summary comes with the first page only.
+- **My activity and Notifications are their own sidebar section**, without a
+  label, under Projects and set apart by a thin rule (`sidebar-section-divided`).
 - **On the Notifications page the title is the button**, not the row: the row
   holds a checkbox and a read/unread button, and controls inside a button
   are lost to screen readers. The bell's rows have no controls, so they stay

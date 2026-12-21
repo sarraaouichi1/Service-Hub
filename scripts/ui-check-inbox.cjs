@@ -56,9 +56,11 @@ console.log(execSync("npx tsx prisma/remove-test-requests.ts", { cwd: path.join(
   await login("sales@scheidt-bachmann.de");
   await page.goto(`${BASE}/onboarding/dashboard`);
   await page.waitForSelector('.nav-item:has-text("My activity")');
-  check("the sidebar offers My activity and Notifications under Projects",
-    (await page.locator('.sidebar-section:has(.sidebar-section-label:text-is("Projects")) .nav-item').allInnerTexts()).join("|").match(/My activity\|Notifications/) !== null);
-  const navBadge = await page.locator('.sidebar-section:has(.sidebar-section-label:text-is("Projects")) .nav-item:has-text("Notifications") .nav-badge').innerText().catch(() => "");
+  const personal = page.locator('.sidebar-section:has(.sidebar-section-label:text-is("Projects")) + .sidebar-section-divided');
+  check("My activity and Notifications sit right under Projects, set apart by a line",
+    (await personal.locator(".nav-label").allInnerTexts()).join("|") === "My activity|Notifications"
+      && (await personal.evaluate((el) => getComputedStyle(el).borderTopStyle)) === "solid");
+  const navBadge = await personal.locator('.nav-item:has-text("Notifications") .nav-badge').innerText().catch(() => "");
   check("the Notifications item counts the unread ones", Number(navBadge) > 0, navBadge);
 
   await page.click('button[aria-label^="Notifications"]');

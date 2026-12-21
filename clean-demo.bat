@@ -15,7 +15,9 @@ echo logged email from this computer's Service Hub - the examples and
 echo everything you have tested. Accounts, country templates, validation
 echo rules and settings stay. It cannot be undone.
 echo.
-echo Afterwards it loads the six demo requests (Test ALL, Test Customer, ...).
+echo Afterwards it loads one example request for each step: Brussels Central
+echo Station (onboarded), Rotterdam Harbour (ready for deployment), Manchester
+echo Arena (Delivery Check) and Geneva Centre Mall (withdrawn).
 echo Start run-service-hub.bat first and leave its windows open.
 echo.
 set /p "ANSWER=Type YES to continue: "
@@ -25,7 +27,7 @@ echo.
 call pnpm --filter @service-hub/api exec prisma migrate deploy >nul || goto :fail
 call pnpm --filter @service-hub/api exec tsx prisma/clean-demo.ts || goto :fail
 echo.
-node scripts\demo-process.mjs || goto :fail
+node scripts\load-examples.mjs || goto :fail
 echo.
 echo Done. Refresh the browser (F5).
 goto :end

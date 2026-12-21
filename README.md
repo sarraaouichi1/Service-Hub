@@ -351,8 +351,12 @@ is running. Running it again replaces them.
 
 To start from a clean hub — no example or test requests, installations,
 drafts, notifications or email log; accounts, templates, rules and settings
-kept — run `clean-demo.bat` (it asks for YES first, then loads the six demo
-requests). The examples don't come back when `run-service-hub.bat` re-seeds.
+kept — run `clean-demo.bat`. It asks for YES first, then loads one example
+for each step (`scripts/load-examples.mjs`): *Brussels Central Station*
+(onboarded, with its installation), *Rotterdam Harbour* (ready for
+deployment), *Manchester Arena* (Delivery Check) and *Geneva Centre Mall*
+(withdrawn), each taken there through the API by the role that does it. The
+seed's own examples don't come back when `run-service-hub.bat` re-seeds.
 
 ## Inviting users
 
