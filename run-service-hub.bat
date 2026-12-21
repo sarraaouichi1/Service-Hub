@@ -118,6 +118,9 @@ REM migration existed failed it with "column already exists" (P3018), which
 REM leaves it marked failed. The migration is now re-runnable; clear that mark
 REM so it can be applied. On any other database this does nothing.
 call pnpm --filter @service-hub/api exec prisma migrate resolve --rolled-back 20261103100000_patch_requests_and_user_settings >nul 2>nul
+REM The same for the notification inbox (v1.9): a database that had run an
+REM unreleased build already had its "event" column.
+call pnpm --filter @service-hub/api exec prisma migrate resolve --rolled-back 20261221100000_notification_inbox >nul 2>nul
 call pnpm --filter @service-hub/api db:migrate || goto :fail
 REM The seed only adds what is missing (new demo data such as account
 REM managers) and never overwrites edits, so it runs every time.
