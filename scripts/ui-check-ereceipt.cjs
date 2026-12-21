@@ -179,6 +179,8 @@ console.log(execSync("npx tsx prisma/remove-test-requests.ts", { cwd: path.join(
   await page.goto(`${BASE}/onboarding/projects/${submitted.id}`);
   const card = page.locator(".handover-card");
   await card.waitFor({ timeout: 8000 });
+  // The card draws before its credentials arrive.
+  await page.waitForFunction(() => document.querySelector(".handover-card")?.textContent?.includes("client-4711"), null, { timeout: 8000 }).catch(() => {});
   const shownText = await card.innerText();
   check("the request shows the tenant name and client ID", shownText.includes("er-central-garage") && shownText.includes("client-4711"));
   check("the secret stays hidden until asked for", !shownText.includes("s3cr3t-value-123"));
