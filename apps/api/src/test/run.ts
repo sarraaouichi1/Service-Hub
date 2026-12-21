@@ -605,6 +605,66 @@ async function main() {
   check("the account manager hears it is onboarded", decodeMime(smtp.messages[0]?.data ?? "").subject, "[Service Hub] Onboarded: Notify Test Garage");
   check("and whoever submitted it is told in the hub", ((await call("/api/notifications", { cookie: pmCookie })).body?.notifications as { title: string }[]).some(n => n.title === "Onboarded: Notify Test Garage"), true);
 
+  // ── v1.9: the notification inbox and My activity ────────────────────────
+  {
+    type Note = { id: number; title: string; category: string; read: boolean; handledAt: string | null; handledBy: string | null; archived: boolean };
+    type Page = { notifications: Note[]; more: boolean; counts: { unread: number; action: number } };
+    const salesCookie = (await login(SALES)).cookie;
+    const devopsCookie = (await login("devops@scheidt-bachmann.de")).cookie;
+    const amCookie = (await login(SARRA)).cookie;
+    const page = async (cookie: string, qs = "") => (await call(`/api/notifications${qs}`, { cookie })).body as Page;
+    const find = (p: Page, title: string) => p.notifications.find(n => n.title === title);
+
+    const dc = find(await page(salesCookie), "Delivery Check: Notify Test Garage");
+    check("Sales is asked to act at the Delivery Check", dc?.category, "action");
+    check("and it is handled once released, by whoever released it", [Boolean(dc?.handledAt), dc?.handledBy], [true, "Sales Team"]);
+    check("an account manager copied in is kept informed, not asked to act", find(await page(amCookie), "Delivery Check: Notify Test Garage")?.category, "update");
+    const ready = find(await page(devopsCookie), "Ready for deployment: Notify Test Garage");
+    check("DevOps' step is handled when the request goes live", [ready?.category, ready?.handledBy], ["action", "DevOps Bot"]);
+    check("handled steps leave Action needed", (await page(salesCookie, "?view=action")).notifications.some(n => n.title === "Delivery Check: Notify Test Garage"), false);
+    check("the submitter's onboarded notice is a status update", find(await page(pmCookie), "Onboarded: Notify Test Garage")?.category, "update");
+    check("a filter by kind returns only that kind", (await page(salesCookie, "?category=action")).notifications.every(n => n.category === "action"), true);
+    check("search narrows by title", (await page(salesCookie, "?q=Notify%20Test%20Garage")).notifications.every(n => n.title.includes("Notify Test Garage")), true);
+    check("an unknown view is refused", (await call("/api/notifications?view=everything", { cookie: salesCookie })).status, 422);
+
+    const onboardedNote = find(await page(pmCookie), "Onboarded: Notify Test Garage")!;
+    const mark = (cookie: string, body: object) => call("/api/notifications/mark", { method: "POST", cookie, body: JSON.stringify(body) });
+    await mark(pmCookie, { ids: [onboardedNote.id], read: true });
+    const before = (await page(pmCookie)).counts.unread;
+    const unmarked = (await mark(pmCookie, { ids: [onboardedNote.id], read: false })).body as { changed: number; counts: { unread: number } };
+    check("a read notification can be marked unread again", [unmarked.changed, unmarked.counts.unread], [1, before + 1]);
+    check("marking someone else's changes nothing", ((await mark(salesCookie, { ids: [onboardedNote.id], read: true })).body as { changed: number }).changed, 0);
+    check("and it stays unread for its owner", find(await page(pmCookie), "Onboarded: Notify Test Garage")?.read, false);
+    check("a mark names notifications or asks for all", (await mark(pmCookie, { read: true })).status, 422);
+    check("marking all read leaves nothing unread", ((await mark(pmCookie, { all: true, read: true })).body as { counts: { unread: number } }).counts.unread, 0);
+
+    const pmId = ((await call("/api/auth/me", { cookie: pmCookie })).body as { user: { id: string } }).user.id;
+    const old = await prisma.notification.create({ data: { userId: pmId, type: "info", title: "Ninety-one days ago", desc: "", createdAt: new Date(Date.now() - 91 * 86_400_000) } });
+    check("after 90 days a notification leaves the inbox", (await page(pmCookie)).notifications.some(n => n.id === old.id), false);
+    check("and is listed under Archived", (await page(pmCookie, "?view=archived")).notifications.find(n => n.id === old.id)?.archived, true);
+    check("an archived one doesn't count as unread", (await page(pmCookie)).counts.unread, 0);
+    const first = await page(salesCookie, "?limit=1");
+    const second = await page(salesCookie, `?limit=1&before=${first.notifications[0]!.id}`);
+    check("pages carry on after the last one shown", [first.more, second.notifications[0]?.id !== first.notifications[0]?.id], [true, true]);
+
+    type Activity = { entries: { mine: boolean; action: string; group: string; targetName: string; actorName: string }[]; summary: Record<string, number> };
+    const activity = async (cookie: string, qs = "") => (await call(`/api/activity${qs}`, { cookie })).body as Activity;
+    const mineNow = await activity(pmCookie);
+    const about = (a: Activity) => a.entries.filter(e => e.targetName === "Notify Test Garage");
+    check("My activity shows what I did", about(mineNow).some(e => e.mine && e.action === "request.submitted"), true);
+    check("and what others did to my request", about(mineNow).filter(e => !e.mine).map(e => e.action).sort(), ["request.confirmed", "request.deployed"]);
+    check("without anyone's address", JSON.stringify(mineNow.entries).includes("\"ip\""), false);
+    check("sign-ins stay under Security", mineNow.entries.some(e => e.action.startsWith("account.sign")), false);
+    check("What I did is only mine", (await activity(pmCookie, "?scope=mine")).entries.every(e => e.mine), true);
+    check("On my requests is only others'", (await activity(pmCookie, "?scope=others")).entries.every(e => !e.mine), true);
+    check("a kind filter keeps that kind", (await activity(pmCookie, "?group=live")).entries.every(e => e.group === "live"), true);
+    check("the summary counts my request going live", mineNow.summary.live >= 1, true);
+    check("Sales follows what it released through to live", about(await activity(salesCookie, "?scope=others")).some(e => e.action === "request.deployed"), true);
+    check("someone else's requests aren't in a partner's timeline", about(await activity((await login("partner@scheidt-bachmann.de")).cookie)).length, 0);
+    check("signed out, there is no timeline", (await call("/api/activity")).status, 401);
+    await prisma.notification.delete({ where: { id: old.id } });
+  }
+
   // Failures are recorded, never thrown at the person who clicked.
   await smtp.close();
   teams.state.status = 410;

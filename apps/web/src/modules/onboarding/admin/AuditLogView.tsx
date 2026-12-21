@@ -7,6 +7,7 @@ import { ROLE_LABELS, roleLabel } from "../../../data/display";
 import { listAuditLog, type AuditFilters } from "../../../api";
 import { useAuditLog } from "../../../queries";
 import { ChangeList } from "../components/ChangeList";
+import { dayRange } from "../inbox/time";
 
 /** The filter's areas: the part of an action before the dot. */
 const AREAS: { value: string; label: string }[] = [
@@ -45,7 +46,7 @@ export function AuditLogView() {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [exporting, setExporting] = useState<string | null>(null);
   // The days picked are the person's own: send their start and end as instants.
-  const sent = toInstants(filters);
+  const sent = dayRange(filters);
   const query = useAuditLog({ ...sent, limit: PAGE });
 
   // Typing in the search box filters after a pause, not on every key.
@@ -175,18 +176,4 @@ export function AuditLogView() {
       )}
     </div>
   );
-}
-
-/** A picked day's start and end in the person's time zone, as the API expects them. */
-function toInstants(filters: AuditFilters): AuditFilters {
-  const day = (date: string | undefined, end: boolean) => {
-    if (!date) return undefined;
-    const at = new Date(`${date}T00:00:00`);
-    if (end) {
-      at.setDate(at.getDate() + 1);
-      at.setMilliseconds(-1);
-    }
-    return at.toISOString();
-  };
-  return { ...filters, from: day(filters.from, false), to: day(filters.to, true) };
 }

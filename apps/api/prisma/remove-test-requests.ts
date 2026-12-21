@@ -18,6 +18,7 @@ async function main() {
   const installations = [...new Set(projects.map((p) => p.installationId).filter((id): id is number => id !== null))];
   const customers = [...new Set(projects.map((p) => p.customerId).filter((id): id is number => id !== null))];
   await prisma.project.deleteMany({ where: { id: { in: projects.map((p) => p.id) } } });
+  await prisma.notification.deleteMany({ where: { projectId: { in: projects.map((p) => p.id) } } });
   await prisma.installation.deleteMany({ where: { id: { in: installations } } });
   // Only customers nothing else belongs to: a test may have attached to a real one.
   const removedCustomers = await prisma.customer.deleteMany({ where: { id: { in: customers }, installations: { none: {} }, projects: { none: {} }, users: { none: {} } } });

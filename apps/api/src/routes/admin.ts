@@ -240,30 +240,4 @@ export async function adminRoutes(app: FastifyInstance) {
     }));
     return { entries, more };
   });
-
-  // ── Notifications ─────────────────────────────────────────────────────
-  // Workflow notifications are addressed to one person; the seeded ones (no
-  // userId) are for everyone. Nobody sees, or marks read, anyone else's.
-  const mine = (userId: string) => ({ OR: [{ userId: null }, { userId }] });
-  const newestFirst = [{ createdAt: "desc" as const }, { id: "desc" as const }];
-
-  app.get("/notifications", async (request, reply) => {
-    if (!request.authUser) return reply.code(401).send({ message: "Not signed in" });
-    return { notifications: await prisma.notification.findMany({ where: mine(request.authUser.id), orderBy: newestFirst, take: 50 }) };
-  });
-
-  app.post<{ Params: { id: string } }>("/notifications/:id/read", async (request, reply) => {
-    if (!request.authUser) return reply.code(401).send({ message: "Not signed in" });
-    const id = Number(request.params.id);
-    if (!(await prisma.notification.findFirst({ where: { id, ...mine(request.authUser.id) } }))) {
-      return reply.code(404).send({ message: "No such notification" });
-    }
-    return { notification: await prisma.notification.update({ where: { id }, data: { read: true } }) };
-  });
-
-  app.post("/notifications/read-all", async (request, reply) => {
-    if (!request.authUser) return reply.code(401).send({ message: "Not signed in" });
-    await prisma.notification.updateMany({ where: mine(request.authUser.id), data: { read: true } });
-    return { notifications: await prisma.notification.findMany({ where: mine(request.authUser.id), orderBy: newestFirst, take: 50 }) };
-  });
 }

@@ -299,6 +299,29 @@ longer silent: they are listed on the review step, put to the person in a
   you are signed in — sign any browser out — and your recent sign-ins) and
   Notifications (what you are told, and where).
 
+## My activity and Notifications (v1.9)
+
+Both are in the sidebar under **Projects**, for every role.
+
+- **My activity** is a person's own timeline, newest first and by day: what
+  they did, and what others did to the requests they work on — those they
+  submitted, and those they released, set up, sent back or rejected. Show
+  everything, *What I did* or *On my requests*; filter by kind (submitted,
+  approved, sent back, live, rejected or withdrawn, comments, files), text and
+  dates. Four cards count the last 30 days: submitted, approved, sent back,
+  live. It is read from the audit trail, so it never disagrees with it, and
+  it never shows anyone's address. Sign-ins stay under Settings → Security.
+- **Notifications** lists everything the hub has told the person: *Inbox*,
+  *Unread*, *Action needed* and *Archived*, filtered by kind (action needed,
+  status updates, comments), text and dates. Select several to mark read or
+  unread together, or one at a time. **Action needed** means the person holds
+  the next step (Sales at the Delivery Check, DevOps at Ready for deployment,
+  the submitter when a request is sent back, whoever gets a resubmitted or
+  reopened request); once the request moves on it reads *Handled by …* —
+  by whoever did it. An Account Manager copied in is told, not asked.
+  After 90 days a notification moves to Archived. The bell keeps the newest
+  ten and links to the page.
+
 ## The New Onboarding process, end to end
 
 1. **Submit** — a Requester or Partner (step-by-step wizard) or a
@@ -366,6 +389,8 @@ node scripts/ui-check-import.cjs         # Excel import (SHEETS_DIR=… to also 
 node scripts/ui-check-attachments.cjs    # files on drafts and requests, key-file access, soft warnings
 node scripts/ui-check-process.cjs        # the whole New Onboarding process as each role, incl. country → language/currency
 node scripts/ui-check-products.cjs       # smart select / smart tenant / mobility CONNECT as their sheets ask, connect auto-selected
+node scripts/ui-check-settings.cjs       # personal settings: profile, password rule, sessions, sign-ins; when a draft is saved
+node scripts/ui-check-inbox.cjs          # Notifications page (action needed, handled, read/unread, filters) and My activity
 ```
 
 `ui-check.cjs` uses the partner's seeded draft and invites `ola.operator@example.com`:

@@ -87,8 +87,18 @@ async function main() {
   for (const template of INITIAL_TEMPLATES) {
     await prisma.template.upsert({ where: { id: template.id }, update: {}, create: template });
   }
-  for (const notif of cleaned ? [] : INITIAL_NOTIFS) {
-    await prisma.notification.upsert({ where: { id: notif.id }, update: {}, create: notif });
+  // Each demo account's own copy of the examples, once: an account that has
+  // any notification already (its examples, or real ones) is left alone.
+  for (const seeded of cleaned ? [] : users) {
+    const row = await prisma.user.findUnique({ where: { email: seeded.email }, select: { id: true } });
+    if (!row || (await prisma.notification.count({ where: { userId: row.id } })) > 0) continue;
+    const now = Date.now();
+    await prisma.notification.createMany({
+      data: INITIAL_NOTIFS.map(({ minutesAgo, read, ...n }) => {
+        const createdAt = new Date(now - minutesAgo * 60_000);
+        return { ...n, userId: row.id, createdAt, readAt: read ? createdAt : null };
+      }),
+    });
   }
 
   // Rules come from the shared registry, so the table can never list something

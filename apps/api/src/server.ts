@@ -8,6 +8,7 @@ import { prisma } from "./db.js";
 import { SESSION_COOKIE, readSession } from "./auth/session.js";
 import { allowedOrigins, env, isProduction } from "./env.js";
 import { adminRoutes } from "./routes/admin.js";
+import { inboxRoutes } from "./routes/inbox.js";
 import { catalogRoutes } from "./routes/catalog.js";
 import { patchInquiriesRoutes } from "./routes/patchInquiries.js";
 import { patchTicketsRoutes } from "./routes/patchTickets.js";
@@ -108,6 +109,7 @@ export async function buildServer() {
     await draftRoutes(api);
     await attachmentRoutes(api);
     await adminRoutes(api);
+    await inboxRoutes(api);
     await catalogRoutes(api);
     await patchInquiriesRoutes(api);
     await patchTicketsRoutes(api);

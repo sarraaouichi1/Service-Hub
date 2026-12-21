@@ -25,6 +25,8 @@ import { AdminUsers } from "./modules/onboarding/admin/AdminUsers";
 import { AdminSettings } from "./modules/onboarding/admin/AdminSettings";
 import { AdminNotifications } from "./modules/onboarding/admin/AdminNotifications";
 import { AuditLogView } from "./modules/onboarding/admin/AuditLogView";
+import { MyActivityView } from "./modules/onboarding/inbox/MyActivityView";
+import { NotificationsView } from "./modules/onboarding/inbox/NotificationsView";
 import { InstallationsView } from "./modules/onboarding/installations/InstallationsView";
 import { InstallationDetailView } from "./modules/onboarding/installations/InstallationDetailView";
 import { InstallationChangeView } from "./modules/onboarding/installations/InstallationChangeView";
@@ -163,6 +165,22 @@ const draftsRoute = createRoute({
   path: "drafts",
   component: DraftsView,
   staticData: { title: "Projects — My drafts" } satisfies RouteStaticData,
+});
+
+/** The person's own timeline: what they did, and what happened to their requests. */
+const activityRoute = createRoute({
+  getParentRoute: () => onboardingRoute,
+  path: "activity",
+  component: MyActivityView,
+  staticData: { title: "Projects — My activity" } satisfies RouteStaticData,
+});
+
+/** Every notification the person has had, filtered and marked read or unread. */
+const notificationsRoute = createRoute({
+  getParentRoute: () => onboardingRoute,
+  path: "notifications",
+  component: NotificationsView,
+  staticData: { title: "Projects — Notifications" } satisfies RouteStaticData,
 });
 
 /** One request: where it stands, what happens next, its history and comments. */
@@ -432,6 +450,8 @@ export const routeTree = rootRoute.addChildren([
     projectDetailRoute,
     projectResubmitRoute,
     draftsRoute,
+    activityRoute,
+    notificationsRoute,
     onePageRoute,
     wizardIndexRoute,
     wizardRoute,

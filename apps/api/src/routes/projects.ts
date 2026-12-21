@@ -268,9 +268,9 @@ export async function projectRoutes(app: FastifyInstance) {
         throw error;
       }
       if (updated.status !== existing.status) {
-        if (updated.status === "approved") announce("ready-for-deployment", updated, user.id);
-        if (updated.status === "onboarded") announce("onboarded", updated, user.id);
-        if (updated.status === "sales-approval") announce("delivery-check", updated, user.id);
+        if (updated.status === "approved") announce("ready-for-deployment", updated, user.id, { actorName: user.name });
+        if (updated.status === "onboarded") announce("onboarded", updated, user.id, { actorName: user.name });
+        if (updated.status === "sales-approval") announce("delivery-check", updated, user.id, { actorName: user.name });
       }
       return { project: toPublicProject(updated, user, await accountManagerNames()) };
     },
@@ -376,7 +376,7 @@ export async function projectRoutes(app: FastifyInstance) {
 
     // The draft became the request.
     if (savedDraft) await prisma.draft.deleteMany({ where: { id: savedDraft.id, userId: request.authUser!.id } });
-    announce("delivery-check", project, request.authUser!.id);
+    announce("delivery-check", project, request.authUser!.id, { actorName: request.authUser!.name });
     return reply.code(201).send({ project: toPublicProject(project, request.authUser!, await accountManagerNames()) });
   });
 }

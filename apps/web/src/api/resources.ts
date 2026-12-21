@@ -3,6 +3,7 @@ import type {
   PatchServiceTier, PatchStage, PlatformConfig, ProductDefinition, Project, Psp,
   TemplateDraft, ValidationRule, AuthUser, UserRole, ProjectsView,
   AccountManager, AccountManagerInput, OutboundMessage, ProjectEvent, LifecycleAction, DraftSummary, ImportNote, AttachmentInfo,
+  ActivityEntry, ActivityGroup, ActivityScope, ActivitySummary, NotificationCategory, NotificationCounts, NotificationView,
 } from "@service-hub/shared";
 import { request } from "./http";
 
@@ -235,18 +236,22 @@ export const updatePlatformConfig = (patch: Partial<PlatformConfig>) =>
 export const getSettings = getPlatformConfig;
 export const updateSettings = updatePlatformConfig;
 
+/** The query string for a list's filters; empty values are left out. */
+const queryString = (filters: object) => {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(filters)) if (value !== undefined && value !== "") params.set(key, String(value));
+  const query = params.toString();
+  return query ? `?${query}` : "";
+};
+
 /** Narrows the audit trail; every field is optional. `before` pages back from an entry's id. */
 export interface AuditFilters {
   q?: string; area?: string; role?: string; actor?: string; project?: number;
   from?: string; to?: string; before?: number; limit?: number;
 }
 
-export const listAuditLog = (filters: AuditFilters = {}) => {
-  const params = new URLSearchParams();
-  for (const [key, value] of Object.entries(filters)) if (value !== undefined && value !== "") params.set(key, String(value));
-  const query = params.toString();
-  return request<{ entries: AuditEntry[]; more: boolean }>(`/audit-log${query ? `?${query}` : ""}`);
-};
+export const listAuditLog = (filters: AuditFilters = {}) =>
+  request<{ entries: AuditEntry[]; more: boolean }>(`/audit-log${queryString(filters)}`);
 
 // ─── The person's own sessions and sign-ins ───────────────────────────────
 export interface MySession { id: string; createdAt: string; expiresAt: string; device: string; current: boolean }
@@ -257,19 +262,29 @@ export const endSession = (id: string) => request<void>(`/auth/sessions/${encode
 export const endOtherSessions = () => request<{ ended: number }>("/auth/sessions/end-others", { method: "POST" });
 export const listMySignIns = () => request<{ signIns: MySignIn[] }>("/auth/sign-ins").then((r) => r.signIns);
 
-// ─── Notifications ─────────────────────────────────────────────────────────
-export const listNotifications = () =>
-  request<{ notifications: AppNotification[] }>("/notifications").then((r) => r.notifications);
+// ─── Notifications and My activity ───────────────────────────────────────
+/** Narrows the person's notifications. `before` pages back from a notification's id. */
+export interface NotificationFilters {
+  view?: NotificationView; category?: NotificationCategory; q?: string; project?: number;
+  from?: string; to?: string; before?: number; limit?: number;
+}
+export interface NotificationPage { notifications: AppNotification[]; more: boolean; counts: NotificationCounts }
 
-export const markNotificationRead = (id: number) =>
-  request<{ notification: AppNotification }>(`/notifications/${id}/read`, { method: "POST" })
-    .then((r) => r.notification);
+export const listNotifications = (filters: NotificationFilters = {}) =>
+  request<NotificationPage>(`/notifications${queryString(filters)}`);
 
-export const markAllNotificationsRead = () =>
-  request<void>("/notifications/read-all", { method: "POST" });
+/** Marks the named notifications, or all of them, read or unread. */
+export const markNotifications = (body: { ids?: number[]; all?: boolean; read: boolean }) =>
+  request<{ changed: number; counts: NotificationCounts }>("/notifications/mark", { method: "POST", body: JSON.stringify(body) });
 
-export const markAllRead = markAllNotificationsRead;
-export const markRead = markNotificationRead;
+export interface ActivityFilters {
+  scope?: ActivityScope; group?: ActivityGroup; q?: string;
+  from?: string; to?: string; before?: number; limit?: number;
+}
+export interface ActivityPage { entries: ActivityEntry[]; more: boolean; summary: ActivitySummary }
+
+export const listActivity = (filters: ActivityFilters = {}) =>
+  request<ActivityPage>(`/activity${queryString(filters)}`);
 
 // ─── User management ───────────────────────────────────────────────────────
 export const listUsers = () =>

@@ -54,7 +54,10 @@ export const keys = {
   auditLog: (filters: api.AuditFilters = {}) => ["audit-log", filters] as const,
   mySessions: ["me", "sessions"] as const,
   mySignIns: ["me", "sign-ins"] as const,
+  /** Every notification list starts with this, so one invalidation refreshes the bell and the page. */
   notifications: ["notifications"] as const,
+  notificationList: (filters: api.NotificationFilters = {}) => ["notifications", filters] as const,
+  activity: (filters: api.ActivityFilters = {}) => ["activity", filters] as const,
   users: ["users"] as const,
 };
 
@@ -138,7 +141,10 @@ export const useEndSessions = () => {
 };
 export const useAuditLog = (filters: api.AuditFilters = {}) => useQuery({ queryKey: keys.auditLog(filters), queryFn: () => api.listAuditLog(filters) });
 // Polled, so a workflow notification arrives without a reload.
-export const useNotifications = () => useQuery({ queryKey: keys.notifications, queryFn: api.listNotifications, refetchInterval: 15_000 });
+export const useNotifications = (filters: api.NotificationFilters = {}) =>
+  useQuery({ queryKey: keys.notificationList(filters), queryFn: () => api.listNotifications(filters), refetchInterval: 15_000 });
+export const useActivity = (filters: api.ActivityFilters = {}) =>
+  useQuery({ queryKey: keys.activity(filters), queryFn: () => api.listActivity(filters) });
 export const useUsers = () => useQuery({ queryKey: keys.users, queryFn: api.listUsers });
 export const useAttachments = (owner: api.AttachmentOwner | null) =>
   useQuery({ queryKey: owner ? keys.attachments(owner) : ["attachments", "none"], queryFn: () => api.listAttachments(owner!), enabled: !!owner });
@@ -275,8 +281,7 @@ export const useUpdateRule = (options?: UseMutationOptions<unknown, Error, { id:
 export const useUpdateSettings = (options?: UseMutationOptions<PlatformConfig, Error, Partial<PlatformConfig>>) =>
   useInvalidating(api.updateSettings, [keys.settings], options);
 
-export const useMarkAllRead = () => useInvalidating<unknown, void>(() => api.markAllRead(), [keys.notifications]);
-export const useMarkRead = () => useInvalidating<unknown, number>((id) => api.markRead(id), [keys.notifications]);
+export const useMarkNotifications = () => useInvalidating(api.markNotifications, [keys.notifications]);
 
 export const useCreateUser = (options?: UseMutationOptions<Awaited<ReturnType<typeof api.createUser>>, Error, { email: string; name: string; partner?: string; roles: UserRole[]; password?: string }>) =>
   useInvalidating(api.createUser, [keys.users], options);
@@ -315,7 +320,7 @@ export const useSubmitDraft = (options?: UseMutationOptions<Project, Error, Onbo
 };
 
 // Every lifecycle step changes the request, its history and someone's notifications.
-const LIFECYCLE_KEYS = [keys.projects, keys.notifications, ["installations"]] as const;
+const LIFECYCLE_KEYS = [keys.projects, keys.notifications, ["activity"], ["installations"]] as const;
 export const useProjectAction = (options?: UseMutationOptions<Project, Error, api.ProjectActionInput>) =>
   useInvalidating(api.projectAction, LIFECYCLE_KEYS, options);
 export const useResubmitProject = (options?: UseMutationOptions<Project, Error, { id: number; configuration: OnboardingForm; message?: string; version?: number }>) =>

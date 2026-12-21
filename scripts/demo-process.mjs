@@ -63,7 +63,7 @@ async function signIn(email) {
 }
 
 const configuration = (name, n, { customer = false } = {}) => {
-  const c = { ...full, opName: name, opId: String(opBase + n), contractDate: CONTRACT, salesOrderNumber: "" };
+  const c = { ...full, opName: name, opId: String(opBase + n), contractDate: CONTRACT, purchaseNumber: `PO-DEMO-${opBase + n}`, salesOrderNumber: "" };
   // A customer doesn't fill in the Delivery Check: Sales enters the contract date.
   if (customer) { delete c.contractDate; delete c.salesApproved; }
   return c;

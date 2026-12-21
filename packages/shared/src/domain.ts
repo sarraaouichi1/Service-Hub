@@ -132,15 +132,24 @@ export type NotificationType = "submit" | "approve" | "reject" | "info";
 export interface AppNotification {
   id: number;
   type: NotificationType;
+  /** action, update or comment, for the person it is addressed to. */
+  category: "action" | "update" | "comment";
+  /** The workflow step that sent it; null for the seeded examples. */
+  event: string | null;
   title: string;
   desc: string;
-  time: string;
+  actorName: string;
   read: boolean;
-  color: string;
-  iconColor: string;
+  readAt: string | null;
   /** In-app route to open, e.g. the project's configuration. */
-  link?: string | null;
-  createdAt?: string;
+  link: string | null;
+  projectId: number | null;
+  createdAt: string;
+  /** For action needed: when the request moved on, and who moved it. */
+  handledAt: string | null;
+  handledBy: string | null;
+  /** Older than NOTIFICATION_ARCHIVE_DAYS. */
+  archived: boolean;
 }
 
 /** Who looks after a partner / country organisation, and gets its workflow emails. */

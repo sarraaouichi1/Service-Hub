@@ -215,9 +215,10 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   (`teamsWebhookSchema` in `packages/shared/src/schemas/messaging.ts`): it is a
   credential for the channel, and restricting hosts stops the setting from
   posting to arbitrary servers.
-- **Notifications are per user** (`Notification.userId`); rows with no user are
-  the seeded, everyone-sees-them ones. Reading and marking read are scoped to
-  the caller.
+- **Notifications are per user** (`Notification.userId`, required, cascades
+  with the user). The seeded examples are copied to each demo account, so one
+  person reading them doesn't read them for everybody. Reading and marking
+  are scoped to the caller (`routes/inbox.ts`).
 - **Installations are written only by `applyProject`** (`apps/api/src/data/installations.ts`),
   in the same transaction as the status change to onboarded. Nothing edits an
   installation directly: every change is a `Project` with `kind: "change"`, so
@@ -462,6 +463,30 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   `modulePermissions` drops the `patch:*` permissions, so its screens and
   endpoints go the way any permission does. Its content is still example data.
 
+### My activity and the notification inbox (v1.9)
+
+- **`packages/shared/src/inbox.ts` defines both lists**: the filters each
+  page sends and the API validates, the notification categories, the
+  activity groups and `NOTIFICATION_ARCHIVE_DAYS`.
+- **My activity is read from `AuditEntry`, never stored on its own**:
+  the caller's own entries, plus others' entries on the requests they follow
+  (`followedRequests`: submitted, or acted on with a `FOLLOWED_ACTIONS` step).
+  It never returns `ip`, and sign-ins are left to Settings → Security.
+- **A notification's `category` is decided when it is sent, per recipient**
+  (`notificationCategory`): action only for whoever holds the step, so an
+  Account Manager copied in is told, not asked. Colours aren't stored — the
+  screen draws them from `type` (`NOTIFICATION_STYLE`).
+- **Action needed is settled when the request moves on**:
+  `settleActionNotifications` runs in `deliver` for every step but a comment
+  and sets `handledAt` / `handledBy` on the request's open ones whose
+  `projectStatus` differs from the new status. Pass `actorName` to `announce`
+  so the page can say who handled it. A new status-moving route must announce.
+- **Archived is an age, not a job**: older than 90 days is out of the inbox,
+  the bell and the counts, and listed under Archived. Nothing deletes them.
+- **Notifications page newest first by `createdAt`, then id**; `before`
+  names the last one shown. The bell and the sidebar badge share one query
+  (`useNotifications({ limit: 10 })`), so they never disagree.
+
 ### Deployment readiness (v1.7)
 
 - **`DEPLOYMENT.md` is the DevOps guide; `.env.production.example` lists every
@@ -556,7 +581,7 @@ anything user-facing, drive the running app.
   with "Browser extension is not connected". Use Playwright
   (`/opt/homebrew/bin/playwright`, Python, Chromium already downloaded).
   `chromium-cli` is not installed.
-- `scripts/ui-check*.cjs` are the browser checks (twelve suites, see README).
+- `scripts/ui-check*.cjs` are the browser checks (thirteen suites, see README).
   `ui-check.cjs` consumes the partner's seeded draft and invites
   `ola.operator@example.com`: re-seed and delete that user between runs.
 - Write browser checks as labelled PASS/FAIL assertions and re-run them after

@@ -8,7 +8,7 @@ import type { AuthUser } from "@service-hub/shared";
 import type { OnboardingForm } from "../../../types";
 import { useNavigate } from "@tanstack/react-router";
 import { normalizeDraft } from "@service-hub/shared";
-import { keys, useMarkAllRead, useMarkRead, useNotifications, useOnboardingSchemas } from "../../../queries";
+import { keys, useOnboardingSchemas } from "../../../queries";
 import * as api from "../../../api/resources";
 import { ApiError } from "../../../api";
 import { DraftSessionProvider } from "../../../components/formMode";
@@ -20,13 +20,6 @@ import { OnboardingContext } from "./onboardingContext";
 export function OnboardingProvider(
   { children, currentUser }: { children: ReactNode; currentUser: AuthUser },
 ) {
-  const notifsQuery = useNotifications();
-  const markAllMutation = useMarkAllRead();
-  const markOneMutation = useMarkRead();
-  // Memoised so an empty list isn't a fresh array on every render, which
-  // would make the context value change constantly.
-  const notifsData = notifsQuery.data;
-  const notifs = useMemo(() => notifsData ?? [], [notifsData]);
   const [declared, setDeclared] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
@@ -82,8 +75,6 @@ export function OnboardingProvider(
     mode: "onTouched",
   });
 
-  const markAllRead = useCallback(() => markAllMutation.mutate(), [markAllMutation]);
-  const markRead = useCallback((id: number) => markOneMutation.mutate(id), [markOneMutation]);
 
   const { reset: resetForm } = form;
   // Seed the form from a draft once, when it is opened — not on every refetch.
@@ -189,13 +180,12 @@ export function OnboardingProvider(
   const value = useMemo(
     () => ({
       currentUser,
-      notifs, markAllRead, markRead,
       declared, setDeclared,
       submitted, setSubmitted: markSubmitted,
       resetDraft,
       activeDraftId, persistDraft, startNewOnboarding, openDraft, forgetDraft,
     }),
-    [currentUser, notifs, markAllRead, markRead, declared, submitted, markSubmitted, resetDraft, activeDraftId, persistDraft, startNewOnboarding, openDraft, forgetDraft],
+    [currentUser, declared, submitted, markSubmitted, resetDraft, activeDraftId, persistDraft, startNewOnboarding, openDraft, forgetDraft],
   );
 
   return (

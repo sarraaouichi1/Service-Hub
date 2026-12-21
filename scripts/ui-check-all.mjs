@@ -17,6 +17,7 @@ const SUITES = [
   "ui-check.cjs", "ui-check-onepage.cjs", "ui-check-projects.cjs", "ui-check-notifications.cjs",
   "ui-check-installations.cjs", "ui-check-lifecycle.cjs", "ui-check-drafts.cjs", "ui-check-import.cjs",
   "ui-check-attachments.cjs", "ui-check-process.cjs", "ui-check-products.cjs", "ui-check-settings.cjs",
+  "ui-check-inbox.cjs",
 ];
 
 const run = (command, args) => spawnSync(command, args, { encoding: "utf8", env: { ...process.env, BASE }, maxBuffer: 64 * 1024 * 1024 });

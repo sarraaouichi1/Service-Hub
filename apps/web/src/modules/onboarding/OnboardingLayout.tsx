@@ -1,14 +1,14 @@
 import { useCallback, useRef, useState } from "react";
 import { Link, Outlet, getRouteApi, useMatches, useNavigate } from "@tanstack/react-router";
-import { NOTIFICATION_STYLE, countByStatus } from "../../data/display";
-import { useDrafts, useProjects } from "../../queries";
-import { clickable } from "../../components/clickable";
+import { countByStatus } from "../../data/display";
+import { useDrafts, useMarkNotifications, useNotifications, useProjects } from "../../queries";
 import { AccountMenu, AppHeader, Button, Icon, ThemeMenu, useDismiss, useSidebarCollapsed } from "../../design-system";
 import { OnboardingProvider } from "./context/OnboardingProvider";
 import { useOnboarding } from "./context/onboardingContext";
+import { NotificationItem } from "./inbox/NotificationItem";
 import { useAuth } from "../auth/useAuth";
 import { projectFocusFor } from "../../data/roleFocus";
-import type { Permission } from "@service-hub/shared";
+import type { AppNotification, Permission } from "@service-hub/shared";
 import type { IconName, RouteStaticData } from "../../types";
 import "../../styles/onboarding.css";
 
@@ -39,6 +39,8 @@ function OnboardingShell() {
   const { startNewOnboarding } = useOnboarding();
   const projects = useProjects().data ?? [];
   const drafts = useDrafts().data?.drafts ?? [];
+  // The bell's query: the sidebar's badge and the bell share one request.
+  const unread = useNotifications(BELL).data?.counts.unread ?? 0;
   const { can } = useAuth();
   const [collapsed, setCollapsed] = useSidebarCollapsed();
 
@@ -55,6 +57,8 @@ function OnboardingShell() {
     { to: "/onboarding/drafts", icon: "fileText", label: "My drafts", badge: drafts.length, permission: "project:create" },
     { to: "/onboarding/projects", icon: "list", label: "All projects", badge: projects.filter(projectFocusFor(can).includes).length },
     { to: "/onboarding/installations", icon: "server", label: "Installations", fuzzy: true, permission: "installation:read" },
+    { to: "/onboarding/activity", icon: "clock", label: "My activity" },
+    { to: "/onboarding/notifications", icon: "bell", label: "Notifications", badge: unread || undefined },
   ];
   const reviewNav: NavLink[] = [
     {
@@ -174,24 +178,25 @@ function OnboardingShell() {
   );
 }
 
-/** "Just now", "12 min ago", "3 h ago", then the date. */
-function ago(iso?: string) {
-  if (!iso) return "";
-  const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60_000);
-  if (minutes < 1) return "Just now";
-  if (minutes < 60) return `${minutes} min ago`;
-  if (minutes < 24 * 60) return `${Math.round(minutes / 60)} h ago`;
-  return new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short" });
-}
+/** The bell shows the newest few; the Notifications page has the rest. */
+const BELL = { limit: 10 } as const;
 
 function NotificationsMenu() {
-  const { notifs, markAllRead, markRead } = useOnboarding();
+  const { data } = useNotifications(BELL);
+  const mark = useMarkNotifications();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(false), []);
   useDismiss(ref, open, close);
-  const unread = notifs.filter(n => !n.read).length;
+  const notifs = data?.notifications ?? [];
+  const unread = data?.counts.unread ?? 0;
+
+  const openOne = (n: AppNotification) => {
+    if (!n.read) mark.mutate({ ids: [n.id], read: true });
+    // Workflow notifications open the page where the next step is taken.
+    if (n.link) { close(); void navigate({ to: n.link }); }
+  };
 
   return (
     <div ref={ref} style={{ position: "relative" }}>
@@ -210,31 +215,15 @@ function NotificationsMenu() {
         <div className="menu menu-wide fade-in" role="menu">
           <div className="menu-header">
             <div className="menu-title">Notifications</div>
-            <button type="button" className="link-arrow" onClick={markAllRead} disabled={!unread}>Mark all read</button>
+            <button type="button" className="link-arrow" onClick={() => mark.mutate({ all: true, read: true })} disabled={!unread}>Mark all read</button>
           </div>
           <div className="notif-list">
             {notifs.length === 0 && <div className="data-table-empty">You're all caught up.</div>}
-            {notifs.map(n => {
-              const style = NOTIFICATION_STYLE[n.type];
-              return (
-                <div key={n.id} className={`notif-item${n.read ? "" : " unread"}`} {...clickable(() => {
-                  if (!n.read) markRead(n.id);
-                  // Workflow notifications open the page where the next step is taken.
-                  if (n.link) { close(); void navigate({ to: n.link }); }
-                })}>
-                  <div className="notif-icon" style={{ background: style.bg, color: style.color }}>
-                    <Icon name={style.icon} size={16} />
-                  </div>
-                  <div className="notif-body">
-                    <div className="notif-title">{n.title}</div>
-                    <div className="notif-desc">{n.desc}</div>
-                    <div className="notif-time">{n.time || ago(n.createdAt)}</div>
-                  </div>
-                  {!n.read && <div className="notif-dot" />}
-                </div>
-              );
-            })}
+            {notifs.map(n => <NotificationItem key={n.id} n={n} compact onOpen={openOne} />)}
           </div>
+          <Link to="/onboarding/notifications" className="menu-footer-link" onClick={close}>
+            See all notifications <Icon name="arrowRight" size={14} />
+          </Link>
         </div>
       )}
     </div>

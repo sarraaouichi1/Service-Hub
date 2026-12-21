@@ -56,6 +56,7 @@ model User {
 
   sessions     Session[]
   drafts       Draft[]
+  notifications Notification[]
 
   /// The customer company this account belongs to. Its users see and can
   /// request changes to that company's installations.
@@ -398,22 +399,32 @@ model Rule {
 }
 
 model Notification {
-  id        Int      @id @default(autoincrement())
+  id        Int       @id @default(autoincrement())
+  /// submit, approve, reject or info: decides the icon.
   type      String
   title     String
   desc      String
-  time      String
-  read      Boolean  @default(false)
-  color     String
-  iconColor String
-  /// Who it is for; null for the seeded, everyone-sees-it notifications.
-  userId    String?
+  /// The workflow step that sent it (`WorkflowEvent`); null for the seeded examples.
+  event     String?
+  /// action, update or comment (`notificationCategory`): action only for who holds the step.
+  category  String    @default("update")
+  /// Who did what it reports.
+  actorName String    @default("")
+  readAt    DateTime?
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   projectId Int?
+  /// The request's status when it was sent. An action-needed notification is
+  /// handled once the request moves on from it.
+  projectStatus String?
+  handledAt DateTime?
+  handledBy String?
   /// In-app route the notification opens.
   link      String?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
-  @@index([userId])
+  @@index([userId, createdAt])
+  @@index([projectId])
 }
 
 /// Which Account Manager looks after a partner / country organisation. Matched

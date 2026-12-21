@@ -1,5 +1,5 @@
 import type { Project } from "@prisma/client";
-import { ROLE_PERMISSIONS, STAGE_OWNER, parseProducts, type Permission, type ProjectStatus, type UserRole } from "@service-hub/shared";
+import { ROLE_PERMISSIONS, STAGE_OWNER, notificationCategory, parseProducts, type Permission, type ProjectStatus, type UserRole } from "@service-hub/shared";
 import { prisma } from "../db.js";
 import { PRODUCTS, PSP_LIST } from "../data/reference.js";
 import { deliveryConfig, sendEmail, sendTeams, track } from "./delivery.js";
@@ -41,8 +41,7 @@ interface EventCopy {
   amLead: (p: Project, am: string, ctx: EventContext) => string;
   link: (p: Project) => string;
   type: "submit" | "approve" | "info" | "reject";
-  color: string;
-  iconColor: string;
+  /** The email's accent colour. The hub draws its own from `type`. */
   accent: string;
   /** Email the Account Manager. Defaults to yes. */
   email?: boolean;
@@ -62,7 +61,7 @@ const EVENTS: Record<WorkflowEvent, EventCopy> = {
     lead: (p) => `${what(p)} from ${p.partner} is waiting for Sales to confirm delivery${p.requiresSalesOrder ? " and enter the sales order number" : ""}.`,
     amLead: (p, am) => `Hello ${am}, ${what(p).toLowerCase()} for ${p.partner}, which you look after, has reached the Delivery Check. Sales Administration will now confirm delivery${p.requiresSalesOrder ? " and enter the sales order number" : ""}.`,
     link: () => "/onboarding/review-queue",
-    type: "submit", color: "#FFF0F6", iconColor: "#C0185A", accent: "#C0185A",
+    type: "submit", accent: "#C0185A",
   },
   "ready-for-deployment": {
     inApp: "project:deploy",
@@ -72,7 +71,7 @@ const EVENTS: Record<WorkflowEvent, EventCopy> = {
       : `Sales confirmed delivery${p.salesOrderNumber ? ` (sales order ${p.salesOrderNumber})` : ""}. The ${p.kind === "change" ? "change" : "project"} is ready for DevOps to deploy.`,
     amLead: (p, am) => `Hello ${am}, Sales confirmed delivery for ${p.name}${p.salesOrderNumber ? ` under sales order ${p.salesOrderNumber}` : ""}. It is now with DevOps for deployment.`,
     link: () => "/onboarding/approved",
-    type: "approve", color: "#E8FAF1", iconColor: "#1AB870", accent: "#1AB870",
+    type: "approve", accent: "#1AB870",
   },
   onboarded: {
     inApp: "submitter",
@@ -82,7 +81,7 @@ const EVENTS: Record<WorkflowEvent, EventCopy> = {
       ? `Hello ${am}, DevOps applied the change to ${p.name.replace(/ — change$/, "")}. The installation is up to date.`
       : `Hello ${am}, DevOps completed the deployment for ${p.name}. The customer is now live on entervo smart.`,
     link: (p) => p.installationId ? `/onboarding/installations/${p.installationId}` : detailLink(p),
-    type: "info", color: "#E8F0FB", iconColor: "#1A6FD4", accent: "#1A6FD4",
+    type: "info", accent: "#1A6FD4",
   },
   "sent-back": {
     inApp: "submitter",
@@ -90,7 +89,7 @@ const EVENTS: Record<WorkflowEvent, EventCopy> = {
     lead: (_p, c) => `${c.actorName ?? "S&B"} sent the request back for changes.${quoted(c.note)} Update it and resubmit.`,
     amLead: (p, am, c) => `Hello ${am}, ${c.actorName ?? "S&B"} sent ${p.name} back to ${p.partner} for changes.${quoted(c.note)}`,
     link: detailLink, teams: false,
-    type: "reject", color: "#FFF6E5", iconColor: "#9A5B00", accent: "#9A5B00",
+    type: "reject", accent: "#9A5B00",
   },
   rejected: {
     inApp: "submitter",
@@ -98,7 +97,7 @@ const EVENTS: Record<WorkflowEvent, EventCopy> = {
     lead: (_p, c) => `${c.actorName ?? "Sales"} rejected the request.${quoted(c.note)}`,
     amLead: (p, am, c) => `Hello ${am}, ${c.actorName ?? "Sales"} rejected ${p.name} from ${p.partner}.${quoted(c.note)}`,
     link: detailLink, teams: false,
-    type: "reject", color: "#FDECEC", iconColor: "#A82424", accent: "#A82424",
+    type: "reject", accent: "#A82424",
   },
   reopened: {
     inApp: (p) => ownerOf(p.status),
@@ -106,7 +105,7 @@ const EVENTS: Record<WorkflowEvent, EventCopy> = {
     lead: (p, c) => `${c.actorName ?? "Sales"} reopened the request. It is back in the ${STATUS_LABEL[p.status] ?? p.status}.`,
     amLead: (p, am, c) => `Hello ${am}, ${c.actorName ?? "Sales"} reopened ${p.name} from ${p.partner}.`,
     link: detailLink, teams: false,
-    type: "submit", color: "#FFF0F6", iconColor: "#C0185A", accent: "#C0185A",
+    type: "submit", accent: "#C0185A",
   },
   withdrawn: {
     inApp: (_p, c) => ownerOf(c.fromStatus),
@@ -114,7 +113,7 @@ const EVENTS: Record<WorkflowEvent, EventCopy> = {
     lead: (_p, c) => `${c.actorName ?? "The submitter"} withdrew the request. Nothing more needs doing on it.${quoted(c.note)}`,
     amLead: (p, am, c) => `Hello ${am}, ${c.actorName ?? "the submitter"} withdrew ${p.name} from ${p.partner}.${quoted(c.note)}`,
     link: detailLink, teams: false,
-    type: "info", color: "#F3F4F6", iconColor: "#5E6268", accent: "#5E6268",
+    type: "info", accent: "#5E6268",
   },
   resubmitted: {
     inApp: (p) => ownerOf(p.status),
@@ -122,7 +121,7 @@ const EVENTS: Record<WorkflowEvent, EventCopy> = {
     lead: (_p, c) => `${c.actorName ?? "The submitter"} made the requested changes and resubmitted it.${quoted(c.note)}`,
     amLead: (p, am, c) => `Hello ${am}, ${c.actorName ?? "the submitter"} resubmitted ${p.name} after changes.`,
     link: detailLink, email: false, teams: false,
-    type: "submit", color: "#FFF0F6", iconColor: "#C0185A", accent: "#C0185A",
+    type: "submit", accent: "#C0185A",
   },
   comment: {
     // While a request is back with its submitter, their comments go to whoever sent it back.
@@ -131,7 +130,7 @@ const EVENTS: Record<WorkflowEvent, EventCopy> = {
     lead: (_p, c) => `${c.actorName ?? "Someone"}:${quoted(c.note)}`,
     amLead: () => "",
     link: detailLink, email: false, teams: false,
-    type: "info", color: "#E8F0FB", iconColor: "#1A6FD4", accent: "#1A6FD4",
+    type: "info", accent: "#1A6FD4",
   },
 };
 
@@ -220,14 +219,19 @@ async function deliver(event: WorkflowEvent, project: Project, actorId: string |
   const heading = copy.title(project);
   const rows = facts(project, am ? `${am.name} <${am.email}>` : null);
 
+  // A step that moved the request settles what was asked of people before it.
+  if (event !== "comment") await settleActionNotifications(project.id, project.status, ctx.actorName ?? "");
+
   // In the hub: the people who act next, the Account Manager if they have an
-  // account, never the person who caused it.
-  const recipients = new Set<string>();
+  // account, never the person who caused it. Only those who hold the step are
+  // asked to act; the Account Manager is kept informed.
+  const holders = new Set<string>();
   if (audience === "submitter") {
-    if (project.createdById) recipients.add(project.createdById);
+    if (project.createdById) holders.add(project.createdById);
   } else if (audience) {
-    for (const u of await holdersOf(audience)) recipients.add(u.id);
+    for (const u of await holdersOf(audience)) holders.add(u.id);
   }
+  const recipients = new Set(holders);
   if (am && copy.email !== false) {
     const amUser = await prisma.user.findFirst({ where: { email: { equals: am.email, mode: "insensitive" }, status: "active" } });
     if (amUser) recipients.add(amUser.id);
@@ -236,8 +240,9 @@ async function deliver(event: WorkflowEvent, project: Project, actorId: string |
   if (recipients.size) {
     await prisma.notification.createMany({
       data: [...recipients].map((userId) => ({
-        userId, projectId: project.id, link: copy.link(project), type: copy.type,
-        title: heading, desc: copy.lead(project, ctx), time: "", color: copy.color, iconColor: copy.iconColor,
+        userId, projectId: project.id, projectStatus: project.status, link: copy.link(project), type: copy.type,
+        event, category: notificationCategory(event, holders.has(userId)), actorName: ctx.actorName ?? "",
+        title: heading, desc: copy.lead(project, ctx),
       })),
     });
   }
@@ -255,6 +260,18 @@ async function deliver(event: WorkflowEvent, project: Project, actorId: string |
     card: renderCard(heading, lead, rows, url),
   }));
   await Promise.all(sends);
+}
+
+/**
+ * Marks a request's open action-needed notifications handled once it has moved
+ * on from the status they were sent for — by whoever moved it, which may be
+ * someone other than the person told.
+ */
+export function settleActionNotifications(projectId: number, status: string | null, by: string) {
+  return prisma.notification.updateMany({
+    where: { projectId, category: "action", handledAt: null, ...(status ? { NOT: { projectStatus: status } } : {}) },
+    data: { handledAt: new Date(), handledBy: by },
+  });
 }
 
 /** Announces a workflow step. Returns at once; delivery happens in the background. */
