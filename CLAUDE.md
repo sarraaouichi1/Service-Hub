@@ -417,6 +417,13 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
 - **`normalizeDraft` moves the earlier request-wide garage fields onto each car
   park and the single sample products into product 1** — only for requests
   with mobility CONNECT or smart select, the two that had them.
+- **Each smart select product is described first, figures second** (the
+  "guided description" the product team chose): one introduction for all four
+  types, then per product a required description beside its type's guiding
+  questions and example (`SELECT_PRODUCT_GUIDES`, `SELECT_PRODUCT_INTRO` in
+  productSheets.ts — the team's text), and the sheet's fields under *Key
+  figures*. Only the description, name, what the customer pays and the car
+  parks are required; the other figures may be left to the description.
 - **The Excel import doesn't read these three sheets yet**: their template
   carries example answers in the value column, so the input cells need a
   filled-in customer sheet to pin down. `test/selectTenantMobility.test.ts`

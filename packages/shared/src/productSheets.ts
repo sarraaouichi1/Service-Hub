@@ -263,8 +263,11 @@ export const CAR_PARK_FIELDS: readonly CarParkField[] = [
 
 /**
  * smart select's product sheets. Each column of a sheet is one product (up to
- * three); `required` is the sheet's "*mandatory", which applies once a product
- * has anything filled in. `rule` reuses the registry's rule for that value.
+ * three); `required` applies once a product has anything filled in. The
+ * requester describes each product in their own words first (the guided
+ * description the team chose), so only the description, the name, what the
+ * customer pays and the car parks are required; the other key figures may be
+ * left for the description to answer. `rule` reuses the registry's rule.
  */
 export interface SelectProductFieldDef {
   key: SelectProductField;
@@ -276,7 +279,7 @@ export interface SelectProductFieldDef {
 }
 
 const common = {
-  description: { key: "description", label: "Description of the product", kind: "long", placeholder: "e.g. only teachers or taxi drivers" },
+  description: { key: "description", label: "Description of the product", required: true, kind: "long" },
   carParks: { key: "carParks", label: "Car parks it is available at", required: true, kind: "carParks" },
   adminApproval: { key: "adminApproval", label: "Admin approval required before use?", kind: "yesNo" },
   visible: { key: "visible", label: "Visible to the end user?", kind: "yesNo" },
@@ -293,8 +296,8 @@ export const SELECT_PRODUCT_TYPES: readonly { id: SelectProductType; title: stri
       { key: "oneTimeFee", label: "One-time fee", required: true, kind: "number", placeholder: "0", rule: "contractOneTimeFee" },
       { key: "recurringFee", label: "Recurring fee (monthly)", required: true, kind: "number", placeholder: "50", rule: "contractRecurringFee" },
       common.description, common.carParks, common.adminApproval, common.visible, common.visibleFrom,
-      { key: "minTerm", label: "Minimum lease term (months)", required: true, kind: "number", placeholder: "1", rule: "contractMinLeaseMonths" },
-      { key: "noticePeriod", label: "Notice period (months)", required: true, kind: "number", placeholder: "1", rule: "contractNoticePeriod" },
+      { key: "minTerm", label: "Minimum lease term (months)", kind: "number", placeholder: "1", rule: "contractMinLeaseMonths" },
+      { key: "noticePeriod", label: "Notice period (months)", kind: "number", placeholder: "1", rule: "contractNoticePeriod" },
       { key: "maxBookings", label: "Maximum number of bookings", kind: "number", placeholder: "200", rule: "contractMaxBookings" },
       common.notes,
     ],
@@ -317,8 +320,8 @@ export const SELECT_PRODUCT_TYPES: readonly { id: SelectProductType; title: stri
       { key: "name", label: "Name of the product", required: true, placeholder: "e.g. 5 visits" },
       { key: "oneTimeFee", label: "One-time fee", required: true, kind: "number", placeholder: "50", rule: "bundleFee" },
       common.description, common.carParks, common.adminApproval, common.visible, common.visibleFrom,
-      { key: "slots", label: "Number of slots", required: true, kind: "number", placeholder: "5", rule: "bundleSlotsCount" },
-      { key: "slotDuration", label: "Duration of each slot", required: true, placeholder: "e.g. 2 hours" },
+      { key: "slots", label: "Number of slots", kind: "number", placeholder: "5", rule: "bundleSlotsCount" },
+      { key: "slotDuration", label: "Duration of each slot", placeholder: "e.g. 2 hours" },
       { key: "validity", label: "Slots usable for (after purchase)", placeholder: "e.g. 2 years" },
       { key: "overstayFee", label: "Overstay fee per hour", kind: "number", placeholder: "1", rule: "bundleOverstayFee" },
       common.notes,
@@ -330,13 +333,118 @@ export const SELECT_PRODUCT_TYPES: readonly { id: SelectProductType; title: stri
     fields: [
       { key: "name", label: "Name of the product", required: true, placeholder: "e.g. 10 for 15" },
       { key: "price", label: "Price the customer pays", required: true, kind: "number", placeholder: "10", rule: "prepaidPrice" },
-      { key: "credit", label: "Balance credited to the account", required: true, kind: "number", placeholder: "15", rule: "prepaidCredit" },
-      { key: "minBalance", label: "Minimum balance (notification below)", required: true, kind: "number", placeholder: "3", rule: "prepaidMinBalance" },
+      { key: "credit", label: "Balance credited to the account", kind: "number", placeholder: "15", rule: "prepaidCredit" },
+      { key: "minBalance", label: "Minimum balance (notification below)", kind: "number", placeholder: "3", rule: "prepaidMinBalance" },
       common.description, common.adminApproval, common.visible, common.visibleFrom,
       common.notes,
     ],
   },
 ];
+
+/**
+ * What guides the requester's description of a smart select product: one
+ * introduction for all four types, and per type the questions to cover and a
+ * worked example. Text as the product team wrote it.
+ */
+export const SELECT_PRODUCT_DOC_URL = "https://digital-solutions-doc.dev.parking.scheidt-bachmann.net/guides/smart-select/ss-products";
+export const SELECT_PRODUCT_INTRO = [
+  "Please describe how you would like your parking product to work. Use the questions below as guidance to ensure that all relevant information is included.",
+  "You do not need to answer each question separately. Simply describe your requirements in your own words.",
+] as const;
+export const SELECT_PRODUCT_GUIDES: Record<SelectProductType, { questions: readonly string[]; example: { title: string; text: string } }> = {
+  contract: {
+    questions: [
+      "Product name?",
+      "Target customers (employees, residents, regular customers)?",
+      "Valid parking facilities?",
+      "One-time activation fee? Amount?",
+      "Recurring fee?",
+      "Minimum contract duration (months)?",
+      "Cancellation notice period (months)?",
+      "Operator approval required before use?",
+      "Public webshop availability? Starting date?",
+      "Maximum number of contracts?",
+      "Additional requirements?",
+    ],
+    example: {
+      title: "Monthly Employee Parking",
+      text: "We would like to offer a monthly parking subscription called 'Employee Parking' for our employees.\n" +
+        "The product should be valid at Parking Garage 1 and cost €50 per month, without any activation fee.\n" +
+        "The minimum contract duration should be one month, with a cancellation notice period of one month.\n" +
+        "Each booking must be approved by our administration before the employee can start parking.\n" +
+        "The product should be available in our webshop from 1 April 2027, with a maximum of 200 active contracts.",
+    },
+  },
+  timeCard: {
+    questions: [
+      "Product name?",
+      "Target customers (visitors, tourists, business customers)?",
+      "Valid parking facilities?",
+      "One-time purchase price?",
+      "Parking entitlement validity (day/week/month)?",
+      "Operator approval required before use?",
+      "Public webshop availability? Starting date?",
+      "Additional requirements?",
+    ],
+    example: {
+      title: "Weekly Visitor Pass",
+      text: "We would like to offer a weekly parking pass called 'Visitor Week Pass'.\n" +
+        "The product should be available to visitors at Parking Garage 1 for a one-time payment of €50.\n" +
+        "Customers should be able to use the parking garage for seven consecutive days.\n" +
+        "The product should expire automatically after seven days. Customers who need another week must purchase a new pass.\n" +
+        "No operator approval should be required.\n" +
+        "The product should be publicly available in our webshop from 1 April 2027.",
+    },
+  },
+  slotBundle: {
+    questions: [
+      "Product name?",
+      "Target customers (students, hospital visitors, occasional parkers)?",
+      "Valid parking facilities?",
+      "Total package price (one-time)?",
+      "Number of included parking sessions?",
+      "Duration of each session (hours/day)?",
+      "Package expiration after purchase?",
+      "Additional hourly fee for exceeding included duration?",
+      "Operator approval required before use?",
+      "Public webshop availability? Starting date?",
+      "Additional requirements?",
+    ],
+    example: {
+      title: "Student Parking Package",
+      text: "We would like to offer a parking package called 'Student 5-Visit Pass'.\n" +
+        "The product should allow students to park five times at Parking Garage 1 or Hospital Parking for a one-time payment of €40.\n" +
+        "Each parking session should allow up to two hours of parking.\n" +
+        "The five parking sessions should remain available for one year after purchase.\n" +
+        "If a customer exceeds the permitted parking duration, an additional fee of €2 per hour should apply.\n" +
+        "Once all five sessions have been used, customers must purchase a new package.\n" +
+        "No operator approval should be required.\n" +
+        "The product should be publicly available in our webshop from 1 April 2027.",
+    },
+  },
+  prepaid: {
+    questions: [
+      "Product name?",
+      "Target customers (regular customers, employees, students)?",
+      "Purchase price?",
+      "Credited parking balance? Different from purchase price?",
+      "Low-balance notification threshold?",
+      "Operator approval required before using balance?",
+      "Public webshop availability? Starting date?",
+      "Additional requirements?",
+    ],
+    example: {
+      title: "Prepaid Parking Credit",
+      text: "We would like to offer a prepaid parking product called 'Parking Credit Bonus'.\n" +
+        "Customers should pay €50 and receive €60 in parking credit.\n" +
+        "Parking fees should automatically be deducted from their available balance after each parking session.\n" +
+        "When the remaining balance falls below €10, customers should receive a notification.\n" +
+        "Customers should be able to purchase additional prepaid credit whenever needed.\n" +
+        "No operator approval should be required.\n" +
+        "The product should be publicly available in our webshop from 1 April 2027.",
+    },
+  },
+};
 
 export const SELECT_PRODUCT_SLOTS = [1, 2, 3] as const;
 export const selectProductKey = (type: SelectProductType, n: number, field: SelectProductField) =>

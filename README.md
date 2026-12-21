@@ -322,6 +322,15 @@ Both are in the sidebar under **Projects**, for every role.
   After 90 days a notification moves to Archived. The bell keeps the newest
   ten and links to the page.
 
+## smart select: guided product descriptions (v1.11)
+
+Step 04 → smart select → Products: a shared introduction (with the Smart
+Select Product Documentation link), then for each product a description in the
+requester's own words beside the guiding questions and an example for its
+type (contract parker, time card, time slot bundle, prepaid), and the key
+figures below. Required once a product is started: the description, the name,
+the price or fees and the car parks.
+
 ## e-receipt (v1.10)
 
 Follows the Confluence page *e-receipt core onboarding flow (status-quo)*:

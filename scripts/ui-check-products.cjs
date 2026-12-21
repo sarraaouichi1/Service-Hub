@@ -120,8 +120,14 @@ const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok 
   await page.click('button:has-text("Continue")');
   await page.waitForTimeout(600);
   const body = await page.textContent("body");
-  check("a started product needs its mandatory fields", body.includes("Contract parker 1 — One-time fee is required") && body.includes("Contract parker 1 — Minimum lease term (months) is required"));
-  check("…but not the optional ones", !body.includes("Contract parker 1 — Description"));
+  check("a started product needs its description and key figures", body.includes("Contract parker 1 — One-time fee is required") && body.includes("Contract parker 1 — Description of the product is required"));
+  check("…but not the ones the description can answer", !body.includes("Contract parker 1 — Minimum lease term"));
+  check("the products open with how to describe them", body.includes("How to describe your products") && (await count('.select-guide-intro a[href*="smart-select/ss-products"]')) === 1);
+  const guide = await page.locator(".select-guide-questions").first().innerText();
+  check("beside the description, the type's guiding questions and example", guide.includes("Cancellation notice period (months)?") && guide.includes("Example: Monthly Employee Parking"));
+  await page.click('button:has-text("Add prepaid product")');
+  check("each type has its own questions", (await page.locator('section[aria-label="Prepaid 1"] .select-guide-questions').innerText()).includes("Low-balance notification threshold?"));
+  await page.click('button[aria-label="Remove Prepaid 1"]');
   await page.click('button:has-text("Add contract parker product")');
   check("a second product column", (await count('input[name="sp_contract_2_name"]')) === 1);
   await page.click('button[aria-label="Remove Contract parker 1"]');

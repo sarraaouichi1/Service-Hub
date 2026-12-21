@@ -10,7 +10,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  CAR_PARK_FIELDS, SELECT_PRODUCT_TYPES, SHEET_FIELDS, assembleConfiguration, askedFor, createOnboardingSchemas, describeChanges,
+  CAR_PARK_FIELDS, SELECT_PRODUCT_GUIDES, SELECT_PRODUCT_TYPES, SHEET_FIELDS, assembleConfiguration, askedFor, createOnboardingSchemas, describeChanges,
   facilityAsks, hasOnboardingSheet, needsConnect, normalizeDraft, splitConfiguration, withConnect,
 } from "../src/index.js";
 import type { OnboardingForm, ProductId } from "../src/index.js";
@@ -114,29 +114,40 @@ test("smart select, smart tenant and mobility CONNECT bring entervo connect", ()
 const facilities = [{ id: "1001", name: "Musterpark", city: "", inpayEntry: "", inpayPayment: "", cellComputer: "k", services: ["smart-select", "entervo-connect"] as ProductId[] }];
 const base: OnboardingForm = { product: "smart-select,entervo-connect", facilities };
 
-test("an unused product column asks nothing; a started one needs what its sheet marks mandatory", () => {
+test("an unused product column asks nothing; a started one needs its description, name, fees and car parks", () => {
   assert.equal(Object.keys(errorsOf(base)).filter((k) => k.startsWith("sp_")).length, 0);
   const started = errorsOf({ ...base, sp_contract_1_name: "Season parker A" });
   assert.match(started.sp_contract_1_oneTimeFee ?? "", /Contract parker 1 — One-time fee is required/);
   assert.match(started.sp_contract_1_carParks ?? "", /required/);
-  assert.match(started.sp_contract_1_minTerm ?? "", /required/);
-  assert.equal(started.sp_contract_1_description, undefined, "not mandatory on the sheet");
+  assert.match(started.sp_contract_1_description ?? "", /Contract parker 1 — Description of the product is required/);
+  assert.equal(started.sp_contract_1_minTerm, undefined, "the description may answer it");
+  assert.equal(started.sp_contract_1_noticePeriod, undefined);
   assert.equal(started.sp_contract_1_maxBookings, undefined);
   const complete = errorsOf({
     ...base, sp_contract_1_name: "Season parker A", sp_contract_1_oneTimeFee: "0", sp_contract_1_recurringFee: "50",
-    sp_contract_1_carParks: "1001", sp_contract_1_minTerm: "1", sp_contract_1_noticePeriod: "1",
+    sp_contract_1_carParks: "1001", sp_contract_1_description: "A monthly subscription for our employees.",
   });
   assert.equal(Object.keys(complete).filter((k) => k.startsWith("sp_")).length, 0);
 });
 
-test("each type follows its own sheet: prepaid has no car parks, the slot bundle needs slots and their length", () => {
+test("each type follows its own sheet: prepaid has no car parks, the key figures beyond the price are optional", () => {
   const prepaid = errorsOf({ ...base, sp_prepaid_2_name: "10 for 15" });
-  assert.ok(prepaid.sp_prepaid_2_price && prepaid.sp_prepaid_2_credit && prepaid.sp_prepaid_2_minBalance);
+  assert.ok(prepaid.sp_prepaid_2_price && prepaid.sp_prepaid_2_description);
+  assert.ok(!prepaid.sp_prepaid_2_credit && !prepaid.sp_prepaid_2_minBalance);
   assert.ok(!("sp_prepaid_2_carParks" in prepaid));
   assert.ok(!SELECT_PRODUCT_TYPES.find((t) => t.id === "prepaid")!.fields.some((f) => f.key === "carParks"));
   const bundle = errorsOf({ ...base, sp_slotBundle_1_name: "5 visits" });
-  assert.ok(bundle.sp_slotBundle_1_slots && bundle.sp_slotBundle_1_slotDuration);
+  assert.ok(bundle.sp_slotBundle_1_oneTimeFee && bundle.sp_slotBundle_1_description);
+  assert.ok(!bundle.sp_slotBundle_1_slots && !bundle.sp_slotBundle_1_slotDuration);
   assert.equal(bundle.sp_slotBundle_1_validity, undefined);
+});
+
+test("every product type has its guiding questions and an example", () => {
+  for (const type of SELECT_PRODUCT_TYPES) {
+    const guide = SELECT_PRODUCT_GUIDES[type.id];
+    assert.ok(guide.questions.length >= 8 && guide.questions[0] === "Product name?", type.id);
+    assert.ok(guide.example.title && guide.example.text.startsWith("We would like to offer"), type.id);
+  }
 });
 
 test("product values meet the registry's rules, and their car parks must be in the request", () => {

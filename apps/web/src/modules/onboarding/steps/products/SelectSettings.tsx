@@ -1,7 +1,8 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import {
-  DOCUMENT_STATES, SELECT_PAYMENT_TYPES, SELECT_PRODUCT_SLOTS, SELECT_PRODUCT_TYPES, SELECT_PSPS, YES_NO,
-  selectProductKey, selectProductUsed,
+  DOCUMENT_STATES, SELECT_PAYMENT_TYPES, SELECT_PRODUCT_DOC_URL, SELECT_PRODUCT_GUIDES, SELECT_PRODUCT_INTRO, SELECT_PRODUCT_SLOTS,
+  SELECT_PRODUCT_TYPES, SELECT_PSPS, YES_NO, selectProductKey, selectProductUsed,
 } from "@service-hub/shared";
 import type { SelectProductFieldDef, SelectProductType } from "@service-hub/shared";
 import { Field } from "../../../../components/Field";
@@ -96,6 +97,18 @@ export function SelectSettings() {
       )}
 
       <div className="form-section-title">Products <span>Up to three of each type, as on the sheets. Fields marked * are mandatory once a product is started.</span></div>
+      <div className="select-guide-intro">
+        <span className="select-guide-intro-icon" aria-hidden="true">i</span>
+        <div>
+          <div className="select-guide-intro-title">How to describe your products</div>
+          {SELECT_PRODUCT_INTRO.map(line => <p key={line}>{line}</p>)}
+          <p>
+            You can also refer to our{" "}
+            <a href={SELECT_PRODUCT_DOC_URL} target="_blank" rel="noopener noreferrer">Smart Select Product Documentation ↗</a>{" "}
+            for further information.
+          </p>
+        </div>
+      </div>
       {SELECT_PRODUCT_TYPES.map(type => <ProductType key={type.id} type={type.id} />)}
     </div>
   );
@@ -137,10 +150,13 @@ function ProductType({ type }: { type: SelectProductType }) {
               <Icon name="trash" /> Remove
             </button>
           </div>
-          <div className="form-grid">
-            {def.fields.filter(f => f.key !== "visibleFrom" || record[selectProductKey(type, n, "visible")] === "Yes")
-              .map(f => <ProductField key={f.key} type={type} n={n} field={f} />)}
-          </div>
+          <ProductDescription type={type} n={n} />
+          <KeyFigures>
+            <div className="form-grid">
+              {def.fields.filter(f => f.key !== "description" && (f.key !== "visibleFrom" || record[selectProductKey(type, n, "visible")] === "Yes"))
+                .map(f => <ProductField key={f.key} type={type} n={n} field={f} />)}
+            </div>
+          </KeyFigures>
         </section>
       ))}
       {count < 3 && (
@@ -148,6 +164,61 @@ function ProductType({ type }: { type: SelectProductType }) {
           <Icon name="plus" /> Add {def.title.toLowerCase()} product
         </button>
       )}
+    </div>
+  );
+}
+
+/**
+ * The product in the requester's own words, beside the questions it should
+ * answer and a worked example for this type.
+ */
+function ProductDescription({ type, n }: { type: SelectProductType; n: number }) {
+  const { register, message } = useStepFields();
+  const guide = SELECT_PRODUCT_GUIDES[type];
+  const key = selectProductKey(type, n, "description");
+  const error = message(key);
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    void navigator.clipboard?.writeText(guide.example.text).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    }).catch(() => {});
+  };
+
+  return (
+    <div className="select-guide">
+      <Field label="Describe how this product should work" required error={error} hint="In your own words — the questions on the right are a guide.">
+        <textarea {...register(key)} className={`form-input select-guide-text${error ? " error" : ""}`} rows={12} />
+      </Field>
+      <aside className="select-guide-questions" aria-label="Guiding questions">
+        <div className="select-guide-overline">Guiding questions</div>
+        <ol>{guide.questions.map(q => <li key={q}>{q}</li>)}</ol>
+        <details className="select-guide-example">
+          <summary>
+            <span>Example: {guide.example.title}</span>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={(e) => { e.preventDefault(); copy(); }}>
+              {copied ? "Copied" : "Copy"}
+            </button>
+          </summary>
+          <p>{guide.example.text}</p>
+        </details>
+      </aside>
+    </div>
+  );
+}
+
+/** The figures the ISA team and DevOps work from, under the description. */
+function KeyFigures({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState(true);
+  return (
+    <div className="select-key-figures">
+      <button type="button" className="select-key-figures-head" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <Icon name={open ? "chevronDown" : "chevronRight"} size={14} />
+        <span className="select-key-figures-title">Key figures</span>
+        <span className="form-hint">for the ISA team and DevOps — fill in what you know; the rest can come from your description</span>
+      </button>
+      {/* Hidden rather than unmounted, so a field's message stays reachable. */}
+      <div hidden={!open}>{children}</div>
     </div>
   );
 }
