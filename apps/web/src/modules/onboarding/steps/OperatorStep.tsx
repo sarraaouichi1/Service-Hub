@@ -1,4 +1,4 @@
-import { CURRENCIES, LANGUAGE_TAGS, ONBOARDING_COUNTRIES, PRODUCT_REQUIRED_FIELDS, SHEETLESS_REQUIRED, askedFor, hasOnboardingSheet, localeForCountryChange, parseProducts } from "@service-hub/shared";
+import { CURRENCIES, LANGUAGE_TAGS, ONBOARDING_COUNTRIES, PRODUCT_REQUIRED_FIELDS, SHEETLESS_REQUIRED, askedFor, eReceiptOptions, hasOnboardingSheet, localeForCountryChange, parseProducts } from "@service-hub/shared";
 import type { FormTextKey } from "../../../types";
 import { Icon } from "../../../components/Icon";
 import { Field } from "../../../components/Field";
@@ -20,6 +20,8 @@ export function OperatorStep() {
   const needsCurrency = needs("currency");
   // The smart select and mobility sheets ask the operator's billing / invoice address.
   const billing = selectedList.includes("smart-select") || selectedList.includes("mobility-connect");
+  const eReceipt = selectedList.includes("e-receipt");
+  const portal = eReceipt && eReceiptOptions(values.erOptions).includes("portal");
 
   // Choosing a country fills its locale; changing it again replaces what the
   // previous one filled in but not what the person picked (localeForCountryChange).
@@ -65,8 +67,8 @@ export function OperatorStep() {
         </Field>
         )}
         {asks("address") && (
-          <Field label={billing ? "Street / address" : "Operator Address"} span2 error={message("address")}
-            hint={billing ? "Billing / invoice address (smart select, mobility CONNECT)" : "Also used for the smart pay API"}>
+          <Field label={billing ? "Street / address" : "Operator Address"} span2 required={needs("address")} error={message("address")}
+            hint={billing ? "Billing / invoice address (smart select, mobility CONNECT)" : selectedList.includes("smart-web-pay") ? "Also used for the smart pay API" : undefined}>
           <input {...input("address")} placeholder={billing ? "e.g. Hohe Straße 12" : "Street, postcode, city"} />
         </Field>
         )}
@@ -76,7 +78,7 @@ export function OperatorStep() {
         </Field>
         )}
         {asks("city") && (
-          <Field label="City" required={needsCity} error={message("city")} hint="Location city — smart web pay and entervo connect">
+          <Field label="City" required={needsCity} error={message("city")} hint="The location's city">
           <input {...input("city")} placeholder="e.g. London" />
         </Field>
         )}
@@ -94,6 +96,41 @@ export function OperatorStep() {
           <Field label="Local court (register)" error={message("localCourt")} hint="smart select billing address">
           <input {...input("localCourt")} placeholder="e.g. Amtsgericht Köln, HRB 12345" />
         </Field>
+        )}
+
+        {eReceipt && (
+          <>
+            <div className="form-section-title span-2">
+              e-receipt — system (TPL)
+              <span>The entervo.core system this e-receipt tenant is set up for.</span>
+            </div>
+            <Field label="TPL name" required error={message("tplName")} hint="The system's name">
+              <input {...input("tplName")} placeholder="e.g. Central Garage core" />
+            </Field>
+            <Field label="TPL ID" required error={message("tplId")} hint="The system's ID">
+              <input {...input("tplId", "mono")} placeholder="e.g. 4711" />
+            </Field>
+            <Field label="Order ID" required error={message("orderId")}>
+              <input {...input("orderId", "mono")} placeholder="e.g. 4500123456" />
+            </Field>
+            <Field label="Contact" required error={message("erContact")} hint="Who to contact about this project: name, and e-mail or phone">
+              <input {...input("erContact")} placeholder="e.g. Anna Schmidt, anna.schmidt@operator.com" />
+            </Field>
+            {portal && (
+              <>
+                <div className="form-section-title span-2">
+                  e-receipt portal
+                  <span>What the e-receipt portal shows.</span>
+                </div>
+                <Field label="Name of city displayed on portal" required error={message("erPortalCity")}>
+                  <input {...input("erPortalCity")} placeholder="e.g. Cologne" />
+                </Field>
+                <Field label="Name of car park displayed on portal" required error={message("erPortalCarPark")}>
+                  <input {...input("erPortalCarPark")} placeholder="e.g. Central Garage" />
+                </Field>
+              </>
+            )}
+          </>
         )}
 
         <div className="form-section-title span-2">

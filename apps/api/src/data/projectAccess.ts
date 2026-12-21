@@ -15,7 +15,8 @@ export async function accountManagerNames(): Promise<Map<string, string>> {
 export function toPublicProject<T extends { data?: unknown; createdById: string | null; partner: string }>(
   project: T, user: AuthUser, managers?: Map<string, string>,
 ) {
-  const { data: configuration, createdById, submissionKey: _key, ...rest } = project as T & { submissionKey?: unknown };
+  // The e-receipt credentials never travel with the project: only whether there are any.
+  const { data: configuration, createdById, submissionKey: _key, handover, ...rest } = project as T & { submissionKey?: unknown; handover?: unknown };
   void _key;
   // The contract date and the purchase number are the configuration values the
   // projects table shows. Neither is a credential, and they are read here
@@ -31,7 +32,16 @@ export function toPublicProject<T extends { data?: unknown; createdById: string 
     hasConfiguration: configuration != null,
     accountManager: managers?.get(project.partner) ?? "",
     mine: createdById === user.id,
+    hasHandover: handover != null,
   };
+}
+
+/**
+ * Who may read a request's e-receipt credentials: the person they were handed
+ * to (whoever submitted it), DevOps, who set them, and an administrator.
+ */
+export function canSeeHandover(user: AuthUser, project: { createdById: string | null }) {
+  return project.createdById === user.id || can(user.permissions, "project:deploy") || can(user.permissions, "project:override");
 }
 
 /**

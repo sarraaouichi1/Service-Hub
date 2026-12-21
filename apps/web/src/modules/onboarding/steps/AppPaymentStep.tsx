@@ -74,6 +74,13 @@ export function AppPaymentStep({ stacked = false }: { stacked?: boolean }) {
       {show("smart-select") && <>{sectionTitle("smart-select")}<SelectSettings /></>}
       {show("smart-tenant") && <>{sectionTitle("smart-tenant")}<TenantSettings /></>}
       {show("mobility-connect") && <>{sectionTitle("mobility-connect")}<MobilitySettings /></>}
+      {show("e-receipt") && <>{sectionTitle("e-receipt")}
+        {/* The Confluence flow asks nothing here: operator, TPL and portal on step 01, cell computers on step 02. */}
+        <div className="notif-bar info">
+          <Icon name="info" size={14} />
+          Nothing more to fill in for e-receipt: its details are on the Operator and Cell Computers steps.
+        </div>
+      </>}
     </div>
   );
 }

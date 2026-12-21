@@ -507,6 +507,32 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   pages are open can't fall between two of them. Don't page with local state. The bell and the sidebar badge share one query
   (`useNotifications({ limit: 10 })`), so they never disagree.
 
+### e-receipt (v1.10)
+
+- **Built from the Confluence page "e-receipt core onboarding flow
+  (status-quo)"**, screen by screen; there is no S&B sheet. Step 00: the card
+  and its options (`erOptions`: QR-code download, portal access, at least
+  one). Step 01: operator name, ID, address, city, country, the system (TPL)
+  details — TPL name, TPL ID, order ID, contact — and, with portal access, the
+  portal's city and car park names. Step 02: cell computer ID and an optional
+  subdomain wish (rule 57), several cell computers. Steps 03 and 04 ask
+  nothing. `SHEET_FIELDS["e-receipt"]` and `PRODUCT_REQUIRED_FIELDS` say so.
+- **Car parks are optional for e-receipt only** (`NO_FACILITY_PRODUCTS`,
+  `needsFacilities`): "add at least one facility" is a cross-step check now,
+  and a car park never offers e-receipt as a service (`facilityServices`).
+- **The username and password on a cell computer are asked only when a
+  selected product's sheet has them** (`askedFor("cell.uiUserId")`), so an
+  e-receipt-only request doesn't show them.
+- **DevOps hands the credentials back** (`shared/handover.ts`): completing a
+  new e-receipt onboarding requires `handover` (tenant name, client ID, client
+  secret) on the PATCH, stored in `Project.handover`. `toPublicProject` sends
+  only `hasHandover`; `GET /projects/:id/handover` (requester, DevOps, admin —
+  `canSeeHandover`) gives the name and ID, `POST …/handover/reveal` the secret,
+  audited each time, and `PUT …/handover` lets DevOps correct them (blank
+  secret keeps the one on file). The secret is in `SECRET_KEYS`, so history
+  and audit say "changed (hidden)". Such a request opens on its own page even
+  when live (`useOpenProject`), and its onboarded notification leads there.
+
 ### Deployment readiness (v1.7)
 
 - **`DEPLOYMENT.md` is the DevOps guide; `.env.production.example` lists every
@@ -601,7 +627,7 @@ anything user-facing, drive the running app.
   with "Browser extension is not connected". Use Playwright
   (`/opt/homebrew/bin/playwright`, Python, Chromium already downloaded).
   `chromium-cli` is not installed.
-- `scripts/ui-check*.cjs` are the browser checks (thirteen suites, see README).
+- `scripts/ui-check*.cjs` are the browser checks (fourteen suites, see README).
   `ui-check.cjs` consumes the partner's seeded draft and invites
   `ola.operator@example.com`: re-seed and delete that user between runs.
 - Write browser checks as labelled PASS/FAIL assertions and re-run them after

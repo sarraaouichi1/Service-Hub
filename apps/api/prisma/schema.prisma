@@ -124,6 +124,10 @@ model Project {
   submissionKey String? @unique
   /// While changes are requested: the step it goes back to on resubmit.
   sentBackFrom String @default("")
+  /// e-receipt: the credentials DevOps hands the requester ({ tenantName,
+  /// clientId, clientSecret, at, by }). Never sent with the project; read
+  /// through /projects/:id/handover, the secret only through its reveal.
+  handover  Json?
   events    ProjectEvent[]
   attachments Attachment[]
   createdAt DateTime @default(now())
@@ -324,6 +328,8 @@ model CellComputer {
   address           String       @default("")
   cashierContractId String       @default("")
   cashierConsumerId String       @default("")
+  /// e-receipt: the naming wish for its download subdomain.
+  subdomain         String       @default("")
   facilities        Facility[]
 
   @@unique([installationId, key])

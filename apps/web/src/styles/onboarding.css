@@ -972,3 +972,17 @@
 .notif-row { cursor: default; }
 .notif-row:hover { cursor: pointer; }
 .activity-summary-title { margin: 0 0 var(--space-3); font-size: var(--text-overline); font-weight: var(--weight-semibold); letter-spacing: var(--tracking-overline); text-transform: uppercase; color: var(--color-text-subtle); }
+
+/* ── e-receipt ─────────────────────────────────────────────────────────── */
+.er-options { margin: 20px 0 0; padding: 16px 18px; border: 1.5px solid #0F766E55; border-radius: 12px; background: #CCFBF140; }
+.er-options legend { padding: 0 6px; font-size: 13px; font-weight: 700; color: var(--color-text); }
+.er-options-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.er-option { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; }
+.er-option > span { display: flex; flex-direction: column; gap: 2px; }
+.er-option .form-hint { margin: 0; font-weight: 400; }
+.handover-card { margin-bottom: var(--space-5); padding: var(--space-5); border: 1px solid var(--color-border); border-left: 4px solid #0F766E; border-radius: 10px; background: var(--color-surface); }
+.handover-head { display: flex; justify-content: space-between; align-items: center; }
+.handover-facts { display: grid; grid-template-columns: 140px 1fr; gap: 8px 16px; margin: 12px 0; align-items: center; }
+.handover-facts dt { font-size: 12.5px; color: var(--color-text-muted); }
+.handover-facts dd { margin: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.handover-form .form-grid { margin: 12px 0; }

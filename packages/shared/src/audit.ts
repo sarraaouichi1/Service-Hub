@@ -65,6 +65,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "request.file-added": "Attached a file",
   "request.file-downloaded": "Downloaded a key file",
   "request.file-removed": "Removed a file",
+  "request.credentials-updated": "Changed the e-receipt credentials",
+  "request.credentials-viewed": "Viewed the e-receipt client secret",
   "draft.imported": "Imported an Excel sheet",
   "user.invited": "Invited a user",
   "user.invite-resent": "Resent an invitation",
@@ -116,6 +118,7 @@ const CELL_LABELS: Record<string, string> = {
   name: "Name", cellId: "Cell ID", url: "URL", ip: "IP address", port: "Port", uiUserId: "UI user",
   uiPassword: "UI password", deviceId: "Device ID", sshPort: "SSH port", hostName: "Host name",
   address: "Address", cashierContractId: "Cashier contract ID", cashierConsumerId: "Cashier consumer ID",
+  subdomain: "Subdomain name wish",
 };
 const FACILITY_LABELS: Record<string, string> = {
   name: "Name", city: "City", cellComputer: "Cell computer", services: "Products here",
@@ -127,6 +130,9 @@ const EXTRA_LABELS: Record<string, string> = {
   contractDate: "Contract valid until", psp: "Payment provider", pspKey: "Payment provider API key",
   pspSecret: "Payment provider secret", country: "Country", lang: "Language", status: "Status",
   name: "Name", partner: "Partner", pm: "Requested by",
+  erOptions: "e-receipt options", tplName: "TPL name", tplId: "TPL ID", orderId: "Order ID", erContact: "Contact",
+  erPortalCity: "City shown on the portal", erPortalCarPark: "Car park shown on the portal",
+  tenantName: "Tenant name", clientId: "Client ID", clientSecret: "Client secret",
 };
 const RULE_LABELS = new Map<string, string>();
 for (const rule of VALIDATION_RULES) if (rule.key && !RULE_LABELS.has(rule.key)) RULE_LABELS.set(rule.key, rule.field ?? rule.key);
@@ -148,6 +154,8 @@ function humanize(key: string): string {
  */
 export const SECRET_KEYS: ReadonlySet<string> = new Set<string>([
   ...SECRET_FIELDS, ...CELL_SECRET_FIELDS, "password", "smtpPass", "webhookUrl", "teamsWebhookUrl",
+  // The e-receipt credentials DevOps hands to the requester (handover.ts).
+  "clientSecret",
 ]);
 
 function push(changes: AuditChange[], field: string, label: string, a: unknown, b: unknown, secret = false) {

@@ -18,3 +18,4 @@ export * from "./locale.js";
 export * from "./audit.js";
 export * from "./credentials.js";
 export * from "./inbox.js";
+export * from "./handover.js";

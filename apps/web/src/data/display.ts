@@ -140,5 +140,6 @@ export const PRODUCT_ICONS: Record<string, IconName> = {
   "mobility-connect": "mapPin",
   "smart-select": "grid",
   "smart-tenant": "building",
+  "e-receipt": "fileText",
 };
 export const productIcon = (id: string): IconName => PRODUCT_ICONS[id] ?? "package";

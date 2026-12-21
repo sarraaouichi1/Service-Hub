@@ -67,7 +67,7 @@ function toSplit(inst: InstallationGraph): SplitConfiguration {
     cellComputers: inst.cellComputers.map((c) => ({
       key: c.key, name: c.name, cellId: c.cellId, url: c.url, ip: c.ip, port: c.port, uiUserId: c.uiUserId,
       uiPassword: c.uiPassword, deviceId: c.deviceId, sshPort: c.sshPort, hostName: c.hostName, address: c.address,
-      cashierContractId: c.cashierContractId, cashierConsumerId: c.cashierConsumerId,
+      cashierContractId: c.cashierContractId, cashierConsumerId: c.cashierConsumerId, subdomain: c.subdomain,
     })),
     facilities: inst.facilities.map((f) => {
       const facility: OnboardingForm["facilities"] extends (infer F)[] | undefined ? F : never = {
@@ -179,6 +179,7 @@ async function writeInstallation(
       name: c.name ?? "", cellId: c.cellId ?? "", ip: c.ip ?? "", port: c.port ?? "", url: c.url ?? "", uiUserId: c.uiUserId ?? "",
       uiPassword: c.uiPassword ?? "", deviceId: c.deviceId ?? "", sshPort: c.sshPort ?? "", hostName: c.hostName ?? "",
       address: c.address ?? "", cashierContractId: c.cashierContractId ?? "", cashierConsumerId: c.cashierConsumerId ?? "",
+      subdomain: c.subdomain ?? "",
     };
     const row = await tx.cellComputer.upsert({
       where: { installationId_key: { installationId, key: c.key } },

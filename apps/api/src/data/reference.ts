@@ -53,6 +53,14 @@ export const PRODUCTS: ProductDefinition[] = [
     bg: "#FFE4E6",
     fields: ["Tenant URL & Project Name", "Branding & DKIM Email", "Car Park Information", "Automatic Closing & Boost"],
   },
+  {
+    id: "e-receipt",
+    name: "e-receipt",
+    desc: "Digital parking receipts for entervo.core — drivers download their receipt by scanning a QR code, with an e-receipt portal when needed.",
+    color: "#0F766E",
+    bg: "#CCFBF1",
+    fields: ["QR-code download / portal", "Operator & TPL details", "Cell computer & subdomain", "Credentials from DevOps"],
+  },
 ];
 
 // Derived from the shared PSP definitions (the web pay sheet's list), so the

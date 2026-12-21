@@ -77,6 +77,19 @@ export const PRODUCT_REQUIRED_FIELDS: Partial<Record<ProductId, readonly Require
   "smart-select": [],
   "smart-tenant": [],
   "mobility-connect": [],
+  // Confluence "e-receipt core onboarding flow": the operator (screen 2), the
+  // system (TPL) details the project member gave PDM, and the cell computer
+  // ID (screen 3; checked on every row). The portal's names are required only
+  // with portal access, and the options themselves on step 00 (crossStepChecks).
+  "e-receipt": [
+    { key: "opId", message: "Operator ID is required for e-receipt" },
+    { key: "address", message: "Operator address is required for e-receipt" },
+    { key: "city", message: "City is required for e-receipt" },
+    { key: "tplName", message: "TPL name is required for e-receipt" },
+    { key: "tplId", message: "TPL ID is required for e-receipt" },
+    { key: "orderId", message: "Order ID is required for e-receipt" },
+    { key: "erContact", message: "Contact is required for e-receipt" },
+  ],
 };
 
 /**
@@ -144,7 +157,41 @@ export const SHEET_FIELDS: Partial<Record<ProductId, readonly string[]>> = {
     "opName", "address", "taxId", "opEmail",                                                          // A48–A55 invoice address
     "facility.dailyMax", "facility.accessOutsideHours", "mobilityProvider",                          // F34, F48, A58
   ],
+  // Confluence "e-receipt core onboarding flow (status-quo)", screens 2 and 3:
+  // nothing else is asked. No car parks: e-receipt is set up per cell computer.
+  "e-receipt": [
+    "opName", "opId", "address", "city", "country",                                          // screen 2
+    "tplName", "tplId", "orderId", "erContact",                                               // project details (TPL)
+    "erPortalCity", "erPortalCarPark",                                                        // screen 2, with portal access
+    "cell.cellId", "cell.subdomain",                                                          // screen 3
+  ],
 };
+
+/** e-receipt's two options on step 00. "qr" is chosen in most cases; "portal" in some, often with it. */
+export const E_RECEIPT_OPTIONS = [
+  { value: "qr", label: "e-receipt download via QR-code scan", hint: "Selected in most cases" },
+  { value: "portal", label: "e-receipt portal access", hint: "Adds the city and car park names shown on the portal" },
+] as const;
+export type EReceiptOption = (typeof E_RECEIPT_OPTIONS)[number]["value"];
+
+/** The options chosen, from the stored "qr,portal". */
+export const eReceiptOptions = (value: string | undefined | null): EReceiptOption[] =>
+  (value ?? "").split(",").map((v) => v.trim()).filter((v): v is EReceiptOption => E_RECEIPT_OPTIONS.some((o) => o.value === v));
+
+/**
+ * Products set up per cell computer, with no car parks of their own. A request
+ * of only these skips the Facilities step; a car park never offers them as a
+ * service.
+ */
+export const NO_FACILITY_PRODUCTS: readonly ProductId[] = ["e-receipt"];
+
+/** Whether these products need at least one car park. */
+export const needsFacilities = (products: readonly ProductId[]) =>
+  products.length === 0 || products.some((p) => !NO_FACILITY_PRODUCTS.includes(p));
+
+/** The selected products a car park can run. */
+export const facilityServices = (products: readonly ProductId[]) =>
+  products.filter((p) => !NO_FACILITY_PRODUCTS.includes(p));
 
 /** Whether any of these services' sheets has this car park field ("facility.<key>"). */
 export function facilityAsks(services: readonly string[], key: string): boolean {

@@ -322,6 +322,24 @@ Both are in the sidebar under **Projects**, for every role.
   After 90 days a notification moves to Archived. The bell keeps the newest
   ten and links to the page.
 
+## e-receipt (v1.10)
+
+Follows the Confluence page *e-receipt core onboarding flow (status-quo)*:
+
+- **Step 00**: the e-receipt card, then QR-code download, portal access, or both.
+- **Step 01**: operator name, ID, address, city and country; the system (TPL)
+  details — TPL name, TPL ID, order ID, contact; with portal access, the city
+  and car park names the portal shows.
+- **Step 02**: one or more cell computers, each with its ID and an optional
+  subdomain naming wish (lowercase letters, digits, hyphens).
+- **Steps 03 and 04**: nothing to fill in — e-receipt is set up per cell computer.
+- **Step 05**: the contract date and purchase number, as for every request;
+  the ISA team adds the sales order number when releasing it.
+- **DevOps** completes it by handing over the tenant name, client ID and client
+  secret. The requester finds them on the request, the secret behind *Show*;
+  only the requester, DevOps and administrators see them, and every time the
+  secret is shown is in the audit log.
+
 ## The New Onboarding process, end to end
 
 1. **Submit** — a Requester or Partner (step-by-step wizard) or a
@@ -395,6 +413,7 @@ node scripts/ui-check-process.cjs        # the whole New Onboarding process as e
 node scripts/ui-check-products.cjs       # smart select / smart tenant / mobility CONNECT as their sheets ask, connect auto-selected
 node scripts/ui-check-settings.cjs       # personal settings: profile, password rule, sessions, sign-ins; when a draft is saved
 node scripts/ui-check-inbox.cjs          # Notifications page (action needed, handled, read/unread, filters) and My activity
+node scripts/ui-check-ereceipt.cjs       # e-receipt screen by screen, and DevOps handing the credentials to the requester
 ```
 
 `ui-check.cjs` uses the partner's seeded draft and invites `ola.operator@example.com`:

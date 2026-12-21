@@ -15,6 +15,7 @@ export type ProductId =
   | "mobility-connect"
   | "smart-select"
   | "smart-tenant"
+  | "e-receipt"
   | "econnect"
   | "eaccess";
 
@@ -53,6 +54,8 @@ export interface Project {
   kind?: "onboarding" | "change";
   /** The installation it created or changes, once there is one. */
   installationId?: number | null;
+  /** e-receipt: DevOps has handed the credentials over (fetched apart, see handover.ts). */
+  hasHandover?: boolean;
   /** For a change request: what it changes, one line each. */
   changeSummary?: string[];
   /** False for a change that adds no product: it is released without a sales order. */
@@ -212,6 +215,8 @@ export interface CellComputer {
   /** smart web pay: cashier contract and consumer IDs. */
   cashierContractId?: string;
   cashierConsumerId?: string;
+  /** e-receipt: a naming wish for the download subdomain, if any. */
+  subdomain?: string;
 }
 
 /** Carpark types from the entervo connect sheet: multi-storey, underground, park area (default). */
@@ -318,6 +323,9 @@ export type FormTextKey =
   // smart tenant sheet
   | "stUrl" | "stProjectName" | "stSenderEmail" | "stSenderDomain" | "stLogo" | "stBranding"
   | "stOperatorEmails" | "stMarketingContact" | "stCloseMinDuration" | "stCloseInterval" | "stCloseDuration"
+  // e-receipt (entervo.core): the options chosen on step 00 ("qr,portal"), the
+  // system (TPL) details, the portal's names and each cell computer's subdomain wish.
+  | "erOptions" | "tplName" | "tplId" | "orderId" | "erContact" | "erPortalCity" | "erPortalCarPark" | "subdomain"
   // Delivery & contract validation
   | "contractDate" | "purchaseNumber" | "salesOrderNumber";
 

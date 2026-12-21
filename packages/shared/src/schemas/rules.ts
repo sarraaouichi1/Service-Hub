@@ -459,6 +459,13 @@ export const VALIDATION_RULES: RuleDefinition[] = [
     message: "Use letters, digits, spaces, - . or / only (up to 40 characters), e.g. PO-2026-0142",
     check: (value) => /^[A-Za-z0-9][A-Za-z0-9 ./-]{0,39}$/.test(value),
   },
+  {
+    id: 57, key: "subdomain", field: "Subdomain Name Wish (e-receipt)", category: "Network", type: "Text",
+    pattern: "Lowercase letters, digits and -; up to 63", severity: "error", active: true,
+    description: "A cell computer's naming wish for its e-receipt download subdomain",
+    message: "Use lowercase letters, digits and hyphens only (up to 63, not starting or ending with -), e.g. central-garage",
+    check: (value) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(value),
+  },
   // One rule per phone field: a rule belongs to one field, and the admin table lists each.
   { id: 53, key: "phone", field: "Phone Number", ...PHONE_RULE },
   { id: 54, key: "contactPhone", field: "Contact Phone (entervo connect)", ...PHONE_RULE },

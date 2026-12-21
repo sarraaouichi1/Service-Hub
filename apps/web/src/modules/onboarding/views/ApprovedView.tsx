@@ -7,6 +7,7 @@ import { useProjects, useUpdateProject } from "../../../queries";
 import { ProjectMeta } from "../components/ProjectMeta";
 import { useAuth } from "../../auth/useAuth";
 import type { Project } from "../../../types";
+import { needsHandover } from "@service-hub/shared";
 
 // New onboardings and change requests are separate queues: one creates an
 // installation, the other edits a live one, and DevOps handles them differently.
@@ -91,7 +92,13 @@ export function ApprovedView() {
                     <button className="btn btn-secondary" style={{ fontSize: 12 }} onClick={() => openProject(p)}>
                       <Icon name="eye" size={13} /> {waiting ? "Open request" : "Open installation"}
                     </button>
-                    {waiting && (
+                    {/* An e-receipt onboarding goes live with its credentials, entered on the request. */}
+                    {waiting && needsHandover(p) && (
+                      <button className="btn btn-primary" style={{ fontSize: 12 }} onClick={() => openProject(p)}>
+                        <Icon name="lock" size={13} /> Hand over credentials…
+                      </button>
+                    )}
+                    {waiting && !needsHandover(p) && (
                       <button
                         className="btn btn-primary"
                         style={{ fontSize: 12, background: "var(--green)", borderColor: "var(--green)" }}

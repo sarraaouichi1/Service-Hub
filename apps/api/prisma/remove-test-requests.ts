@@ -12,6 +12,8 @@ export const TEST_REQUEST_NAMES = [
   "Test ALL", "Test Customer", "Test Partner", "Test Requester", "Test Sales team", "Test Devops team",
   // scripts/ui-check-inbox.cjs
   "Test Inbox",
+  // scripts/ui-check-ereceipt.cjs
+  "Test e-receipt",
   // The name before the role was renamed, so older demo data is cleared too.
   "Test Project manager",
 ];

@@ -3,6 +3,7 @@ import type {
   PatchServiceTier, PatchStage, PlatformConfig, ProductDefinition, Project, Psp,
   TemplateDraft, ValidationRule, AuthUser, UserRole, ProjectsView,
   AccountManager, AccountManagerInput, OutboundMessage, ProjectEvent, LifecycleAction, DraftSummary, ImportNote, AttachmentInfo,
+  Handover, HandoverView,
   ActivityEntry, ActivityGroup, ActivityScope, ActivitySummary, NotificationCategory, NotificationCounts, NotificationView,
 } from "@service-hub/shared";
 import { request } from "./http";
@@ -34,7 +35,7 @@ export const getProjectConfiguration = (id: number) =>
   request<ProjectConfigurationResponse>(`/projects/${id}/configuration`);
 
 /** `contractDate` is Sales' to confirm when releasing; it is stored in the configuration. */
-export type ProjectPatch = Partial<Project> & { contractDate?: string };
+export type ProjectPatch = Partial<Project> & { contractDate?: string; handover?: Handover };
 export const updateProject = (id: number, patch: ProjectPatch) =>
   request<{ project: Project }>(`/projects/${id}`, {
     method: "PATCH", body: JSON.stringify(patch),
@@ -261,6 +262,15 @@ export const listMySessions = () => request<{ sessions: MySession[] }>("/auth/se
 export const endSession = (id: string) => request<void>(`/auth/sessions/${encodeURIComponent(id)}`, { method: "DELETE" });
 export const endOtherSessions = () => request<{ ended: number }>("/auth/sessions/end-others", { method: "POST" });
 export const listMySignIns = () => request<{ signIns: MySignIn[] }>("/auth/sign-ins").then((r) => r.signIns);
+
+// ─── e-receipt credentials ───────────────────────────────────────────────
+export const getHandover = (id: number) =>
+  request<{ handover: HandoverView | null }>(`/projects/${id}/handover`).then((r) => r.handover);
+/** The client secret itself; the server records each time it is shown. */
+export const revealHandoverSecret = (id: number) =>
+  request<{ clientSecret: string }>(`/projects/${id}/handover/reveal`, { method: "POST" }).then((r) => r.clientSecret);
+export const updateHandover = (id: number, body: { tenantName: string; clientId: string; clientSecret?: string }) =>
+  request<{ changed: boolean }>(`/projects/${id}/handover`, { method: "PUT", body: JSON.stringify(body) });
 
 // ─── Notifications and My activity ───────────────────────────────────────
 /** Narrows the person's notifications. `before` pages back from a notification's id. */

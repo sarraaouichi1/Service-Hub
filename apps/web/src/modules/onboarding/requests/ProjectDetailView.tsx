@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { REQUEST_SECTIONS, availableActions, type Project, type ProjectEvent, type ProjectStatus } from "@service-hub/shared";
+import { REQUEST_SECTIONS, availableActions, needsHandover, type Project, type ProjectEvent, type ProjectStatus } from "@service-hub/shared";
 import { Icon } from "../../../components/Icon";
 import { AsyncSection } from "../../../components/AsyncSection";
 import { STATUS_MAP } from "../../../data/display";
@@ -14,6 +14,7 @@ import { Activity } from "./Activity";
 import { AttachmentsPanel } from "../components/AttachmentsPanel";
 import { formatWhen } from "./formatWhen";
 import { ConfigurationView } from "../configuration/ConfigurationView";
+import { HandoverCard, HandoverForm } from "./Handover";
 
 const route = getRouteApi("/onboarding/projects/$id");
 
@@ -115,6 +116,10 @@ function RequestDetail({ project: p }: { project: Project }) {
       {tab === "overview" ? (
         <div className="request-grid" role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
           <div>
+            {/* The credentials DevOps handed over: to the requester, DevOps and administrators only (the API says the same). */}
+            {p.hasHandover && (p.mine || can("project:deploy") || can("project:override")) && (
+              <HandoverCard project={p} canEdit={can("project:deploy")} />
+            )}
             <Summary project={p} onShowConfiguration={() => setTab("configuration")} />
             <AttachmentsPanel owner={{ projectId: p.id }} />
           </div>
@@ -222,6 +227,8 @@ function NextStep({ project: p, actions, onAction, canDeploy, canConfirm }: {
   if (p.status === "sales-approval" && mine) {
     body = <><p>Check the purchase number against the order and that the contract is valid, enter the sales order number, then release the request to DevOps.</p>{/* Keyed by version: when someone else changes the request, the field starts from what they saved. */}
       <ConfirmDelivery key={p.version} project={p} />{secondary}</>;
+  } else if (p.status === "approved" && mine && needsHandover(p)) {
+    body = <HandoverForm project={p} secondary={secondary} />;
   } else if (p.status === "approved" && mine) {
     body = (
       <>
@@ -242,6 +249,8 @@ function NextStep({ project: p, actions, onAction, canDeploy, canConfirm }: {
     body = <p>Make the changes asked for, then resubmit. Everything else you entered is kept.</p>;
   } else if (p.status === "changes-requested" && actions.includes("reject")) {
     body = <><p>Waiting for {p.pm} to make the changes.</p>{secondary}</>;
+  } else if (p.status === "onboarded" && p.hasHandover) {
+    body = <p>Live. The e-receipt credentials DevOps handed over are below{p.mine ? ", for you to set up the project" : ""}.</p>;
   } else if (p.status === "onboarded") {
     body = p.installationId
       ? <p>Live. <Link to="/onboarding/installations/$id" params={{ id: String(p.installationId) }}>Open the installation</Link> to see what the customer has and to request changes.</p>

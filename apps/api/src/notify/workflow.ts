@@ -76,11 +76,14 @@ const EVENTS: Record<WorkflowEvent, EventCopy> = {
   onboarded: {
     inApp: "submitter",
     title: (p) => p.kind === "change" ? `Change applied: ${p.name}` : `Onboarded: ${p.name}`,
-    lead: (p) => p.kind === "change" ? "DevOps applied the change. The installation is up to date." : "DevOps completed the deployment. The customer is live on entervo smart.",
+    lead: (p) => p.kind === "change" ? "DevOps applied the change. The installation is up to date."
+      : p.handover ? "DevOps set up the e-receipt tenant. The credentials — tenant name, client ID and client secret — are on the request."
+      : "DevOps completed the deployment. The customer is live on entervo smart.",
     amLead: (p, am) => p.kind === "change"
       ? `Hello ${am}, DevOps applied the change to ${p.name.replace(/ — change$/, "")}. The installation is up to date.`
       : `Hello ${am}, DevOps completed the deployment for ${p.name}. The customer is now live on entervo smart.`,
-    link: (p) => p.installationId ? `/onboarding/installations/${p.installationId}` : detailLink(p),
+    // e-receipt's credentials are on the request, so that is where it leads.
+    link: (p) => p.installationId && !p.handover ? `/onboarding/installations/${p.installationId}` : detailLink(p),
     type: "info", accent: "#1A6FD4",
   },
   "sent-back": {

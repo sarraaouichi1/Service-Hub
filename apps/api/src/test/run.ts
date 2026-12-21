@@ -606,6 +606,57 @@ async function main() {
   check("the account manager hears it is onboarded", decodeMime(smtp.messages[0]?.data ?? "").subject, "[Service Hub] Onboarded: Notify Test Garage");
   check("and whoever submitted it is told in the hub", ((await call("/api/notifications", { cookie: pmCookie })).body?.notifications as { title: string }[]).some(n => n.title === "Onboarded: Notify Test Garage"), true);
 
+  // ── e-receipt: the Confluence flow, and the credentials handed back ──────
+  {
+    const er = {
+      product: "e-receipt", erOptions: "qr", opName: "ER Test Garage", opId: "61299", address: "Hohe Straße 12", city: "Köln", country: "DE",
+      tplName: "Core A", tplId: "77", orderId: "4500", erContact: "Anna Schmidt", contractDate: "2029-06-30", purchaseNumber: "PO-ER-1",
+      cellComputers: [{ key: "cc-er-1", cellId: "4438", subdomain: "central-garage" }, { key: "cc-er-2", cellId: "4442" }],
+    };
+    const submit = (body: object) => call("/api/projects/submit", { method: "POST", cookie: pmCookie, body: JSON.stringify(body) });
+    const errs = (r: { body?: unknown }) => ((r.body ?? {}) as { fieldErrors?: Record<string, string> }).fieldErrors ?? {};
+    check("e-receipt is in the catalogue", ((await call("/api/catalog/products", { cookie: pmCookie })).body?.products as { id: string }[] ?? []).some((p) => p.id === "e-receipt"), true);
+    check("it needs QR download, portal access or both", errs(await submit({ ...er, erOptions: "" })).erOptions, "Choose QR-code download, portal access, or both");
+    check("portal access needs the portal's names", Object.keys(errs(await submit({ ...er, erOptions: "qr,portal" }))).sort(), ["erPortalCarPark", "erPortalCity"]);
+    check("the TPL details are required", errs(await submit({ ...er, tplName: "" })).tplName, "TPL name is required for e-receipt");
+    check("a subdomain wish follows the basic rule", (errs(await submit({ ...er, cellComputers: [{ key: "cc-er-1", cellId: "4438", subdomain: "Not OK" }] })).cellComputers ?? "").includes("Subdomain name wish"), true);
+    check("no car park is needed, nor anything the page doesn't list", Object.keys(errs(await submit({ ...er, opName: "" }))), ["opName"]);
+    const made = await submit(er);
+    check("an e-receipt request is submitted", made.status, 201);
+    const erId = (made.body?.project as { id: number }).id;
+    const salesCookie = (await login(SALES)).cookie;
+    const devopsCookie = (await login("devops@scheidt-bachmann.de")).cookie;
+    const project = async (cookie: string) => (await call(`/api/projects/${erId}`, { cookie })).body?.project as { version: number; hasHandover: boolean; status: string };
+    check("the ISA team releases it", (await call(`/api/projects/${erId}`, { method: "PATCH", cookie: salesCookie, body: JSON.stringify({ status: "approved", salesOrderNumber: "4500888001", version: (await project(salesCookie)).version }) })).status, 200);
+    const bare = await call(`/api/projects/${erId}`, { method: "PATCH", cookie: devopsCookie, body: JSON.stringify({ status: "onboarded", version: (await project(devopsCookie)).version }) });
+    check("DevOps can't complete it without handing over the credentials", [bare.status, errs(bare).clientSecret], [422, "Enter the client secret"]);
+    const handover = { tenantName: "er-test", clientId: "client-1", clientSecret: "very-secret-1" };
+    const done = await call(`/api/projects/${erId}`, { method: "PATCH", cookie: devopsCookie, body: JSON.stringify({ status: "onboarded", version: (await project(devopsCookie)).version, handover }) });
+    check("with them it goes live", [done.status, (done.body?.project as { status: string })?.status], [200, "onboarded"]);
+    check("the request says it has credentials, without them", [(await project(pmCookie)).hasHandover, JSON.stringify(await project(pmCookie)).includes("very-secret")], [true, false]);
+    const mine = (await call(`/api/projects/${erId}/handover`, { cookie: pmCookie })).body?.handover as { tenantName: string; clientId: string; hasSecret: boolean; handedOverBy: string };
+    check("the requester reads the tenant name and client ID", [mine?.tenantName, mine?.clientId, mine?.hasSecret, mine?.handedOverBy], ["er-test", "client-1", true, "DevOps Bot"]);
+    check("and not the secret, until asked for", JSON.stringify(mine).includes("very-secret"), false);
+    check("asked for, the secret is given", (await call(`/api/projects/${erId}/handover/reveal`, { method: "POST", cookie: pmCookie })).body?.clientSecret, "very-secret-1");
+    const admin = await login(ADMIN);
+    const viewed = (await call(`/api/audit-log?action=request.credentials-viewed&project=${erId}`, { cookie: admin.cookie })).body?.entries as { actorName: string }[];
+    check("and that is recorded", viewed?.[0]?.actorName, "Requester Test");
+    const trail = JSON.stringify((await call(`/api/audit-log?project=${erId}&limit=100`, { cookie: admin.cookie })).body);
+    check("the audit trail and history never hold the secret", trail.includes("very-secret") || JSON.stringify((await call(`/api/projects/${erId}/events`, { cookie: pmCookie })).body).includes("very-secret"), false);
+    check("the ISA team may not read them", (await call(`/api/projects/${erId}/handover`, { cookie: salesCookie })).status, 403);
+    check("another partner doesn't even see the request", (await call(`/api/projects/${erId}/handover`, { cookie: (await login("partner@scheidt-bachmann.de")).cookie })).status, 404);
+    check("credentials go only with completing an e-receipt", (await call(`/api/projects/${erId}`, { method: "PATCH", cookie: devopsCookie, body: JSON.stringify({ handover, version: (await project(devopsCookie)).version }) })).status, 422);
+    const fix = await call(`/api/projects/${erId}/handover`, { method: "PUT", cookie: devopsCookie, body: JSON.stringify({ tenantName: "er-test-2", clientId: "client-1", clientSecret: "" }) });
+    check("DevOps can correct them; a blank secret keeps the one on file", [fix.status, (await call(`/api/projects/${erId}/handover/reveal`, { method: "POST", cookie: devopsCookie })).body?.clientSecret], [200, "very-secret-1"]);
+    check("the requester can't", (await call(`/api/projects/${erId}/handover`, { method: "PUT", cookie: pmCookie, body: JSON.stringify(handover) })).status, 403);
+    await settle();
+    const note = ((await call("/api/notifications?limit=20", { cookie: pmCookie })).body?.notifications as { title: string; desc: string; link: string }[]).find((n) => n.title === "Onboarded: ER Test Garage");
+    check("the requester is told where the credentials are", [note?.link, note?.desc.includes("client secret")], [`/onboarding/projects/${erId}`, true]);
+    const inst = await prisma.project.findUniqueOrThrow({ where: { id: erId }, select: { installationId: true } });
+    const cells = await prisma.cellComputer.findMany({ where: { installationId: inst.installationId! }, orderBy: { cellId: "asc" } });
+    check("its installation keeps both cell computers and the subdomain wish", cells.map((c) => `${c.cellId}:${c.subdomain}`), ["4438:central-garage", "4442:"]);
+  }
+
   // ── v1.9: the notification inbox and My activity ────────────────────────
   {
     type Note = { id: number; title: string; category: string; read: boolean; handledAt: string | null; handledBy: string | null; archived: boolean };

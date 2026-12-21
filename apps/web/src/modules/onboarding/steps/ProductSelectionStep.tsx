@@ -5,7 +5,7 @@ import { AsyncSection } from "../../../components/AsyncSection";
 import { useProducts } from "../../../queries";
 import { useStepFields } from "./useStepFields";
 import type { ProductId } from "../../../types";
-import { RUNS_ON_CONNECT, withConnect } from "@service-hub/shared";
+import { E_RECEIPT_OPTIONS, RUNS_ON_CONNECT, eReceiptOptions, withConnect } from "@service-hub/shared";
 
 export function ProductSelectionStep() {
   const products = useProducts();
@@ -31,6 +31,8 @@ export function ProductSelectionStep() {
 
     const nextProductVal = nextList.join(",");
     choose("product", nextProductVal);
+    // e-receipt: QR-code download is what most projects take, so it starts ticked.
+    if (id === "e-receipt") choose("erOptions", nextList.includes("e-receipt") ? (values.erOptions || "qr") : "");
 
     // Keep names in sync
     const allProducts = products.data ?? [];
@@ -179,6 +181,7 @@ export function ProductSelectionStep() {
       </div>
         )}
       </AsyncSection>
+      {selectedList.includes("e-receipt") && <EReceiptOptions />}
       {/* Validation state */}
       {error ? (
         <div className="error-msg" role="alert" style={{ marginTop: 20, justifyContent: "center", textAlign: "center" }}>
@@ -190,5 +193,34 @@ export function ProductSelectionStep() {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * e-receipt for entervo.core: download via QR-code scan, portal access, or
+ * both (Confluence flow, screen 1). Apart from the product card, since a
+ * control can't sit inside the card's own button.
+ */
+function EReceiptOptions() {
+  const { values, choose, message } = useStepFields();
+  const chosen = eReceiptOptions(values.erOptions);
+  const flip = (value: string) => {
+    const next = E_RECEIPT_OPTIONS.map(o => o.value).filter(v => v === value ? !chosen.includes(v) : chosen.includes(v));
+    choose("erOptions", next.join(","));
+  };
+  const error = message("erOptions");
+  return (
+    <fieldset className="er-options" aria-describedby={error ? "er-options-error" : undefined}>
+      <legend>e-receipt for core — what does the customer need?</legend>
+      <div className="er-options-list">
+        {E_RECEIPT_OPTIONS.map(o => (
+          <label key={o.value} className={`service-chip er-option${chosen.includes(o.value) ? " selected" : ""}`}>
+            <input type="checkbox" checked={chosen.includes(o.value)} onChange={() => flip(o.value)} />
+            <span><strong>{o.label}</strong><span className="form-hint">{o.hint}</span></span>
+          </label>
+        ))}
+      </div>
+      {error && <div id="er-options-error" className="error-msg" role="alert">⚠ {error}</div>}
+    </fieldset>
   );
 }

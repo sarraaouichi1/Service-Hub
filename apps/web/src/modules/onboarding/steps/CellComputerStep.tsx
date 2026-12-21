@@ -1,5 +1,5 @@
 import { useFieldArray, useFormContext } from "react-hook-form";
-import { CELL_REQUIREMENTS, EMPTY_CELL_COMPUTER, askedFor, hasOnboardingSheet, newCellComputerKey, parseProducts } from "@service-hub/shared";
+import { CELL_REQUIREMENTS, EMPTY_CELL_COMPUTER, askedFor, hasOnboardingSheet, needsFacilities, newCellComputerKey, parseProducts } from "@service-hub/shared";
 import type { OnboardingForm } from "../../../types";
 import { Icon } from "../../../components/Icon";
 import { Field } from "../../../components/Field";
@@ -52,7 +52,7 @@ export function CellComputerStep() {
     remove(index);
   };
 
-  const field = (i: number, key: keyof typeof EMPTY_CELL_COMPUTER | "hostName" | "address" | "cashierContractId" | "cashierConsumerId", extra = "") => ({
+  const field = (i: number, key: keyof typeof EMPTY_CELL_COMPUTER | "hostName" | "address" | "cashierContractId" | "cashierConsumerId" | "subdomain", extra = "") => ({
     ...register(`cellComputers.${i}.${key}` as const),
     className: `form-input${extra ? ` ${extra}` : ""}`,
   });
@@ -61,7 +61,9 @@ export function CellComputerStep() {
     <div className="slide-in">
       <div className="notif-bar info">
         <Icon name="info" size={14} />
-        Add every cell computer this operator runs. Each has its own address, port and credentials; you will connect facilities to them on the next step.
+        {needsFacilities(products)
+          ? "Add every cell computer this operator runs. Each has its own address, port and credentials; you will connect facilities to them on the next step."
+          : "e-receipt is set up per cell computer: add each one it runs on, with its ID."}
       </div>
 
       {fields.length === 0 && (
@@ -110,14 +112,23 @@ export function CellComputerStep() {
                 <input {...field(i, "url")} placeholder="carpark.organisation.com" />
               </Field>
               )}
-              <Field label={hasConnect && products.length === 1 ? "Participant ID" : hasConnect ? "Username / participant ID" : "Username"} required={needsUser}
-                hint={hasConnect ? "For entervo connect: the participant with the \u201cSuperuser S&B\u201d profile" : "Authorises the S&B server on the cell computer"}>
-                <input {...field(i, "uiUserId", "mono")} placeholder="e.g. 98" />
-              </Field>
-              <Field label="Password" required={needsUser} hint={passwordStored ? "Stored — type to replace" : hasValidation ? "smart validation: max 9 characters, no @ or spaces" : undefined}>
-                <input {...field(i, "uiPassword", "mono")} type="password" autoComplete="off"
-                  placeholder={passwordStored ? "•••••••• stored" : "••••••••"} />
-              </Field>
+              {asks("cell.uiUserId") && (
+                <Field label={hasConnect && products.length === 1 ? "Participant ID" : hasConnect ? "Username / participant ID" : "Username"} required={needsUser}
+                  hint={hasConnect ? "For entervo connect: the participant with the \u201cSuperuser S&B\u201d profile" : "Authorises the S&B server on the cell computer"}>
+                  <input {...field(i, "uiUserId", "mono")} placeholder="e.g. 98" />
+                </Field>
+              )}
+              {asks("cell.uiPassword") && (
+                <Field label="Password" required={needsUser} hint={passwordStored ? "Stored — type to replace" : hasValidation ? "smart validation: max 9 characters, no @ or spaces" : undefined}>
+                  <input {...field(i, "uiPassword", "mono")} type="password" autoComplete="off"
+                    placeholder={passwordStored ? "•••••••• stored" : "••••••••"} />
+                </Field>
+              )}
+              {asks("cell.subdomain") && products.includes("e-receipt") && (
+                <Field label="Special naming wish for subdomain name" hint="e-receipt, optional: lowercase letters, digits and hyphens">
+                  <input {...field(i, "subdomain", "mono")} placeholder="e.g. central-garage" />
+                </Field>
+              )}
               {asks("cell.deviceId") && (
                 <Field label="Cashier device ID" required={hasValidation} hint={hasValidation ? "smart validation default: 799" : undefined}>
                 <input {...field(i, "deviceId", "mono")} placeholder={hasValidation ? "799" : "e.g. 750"} />

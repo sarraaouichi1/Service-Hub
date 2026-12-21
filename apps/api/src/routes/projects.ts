@@ -1,6 +1,9 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { blockingRulesFor, can, contractProblem, createOnboardingSchemas, describeWarnings, normalizeDraft, configurationChanges, valueChanges } from "@service-hub/shared";
+import {
+  blockingRulesFor, can, contractProblem, createOnboardingSchemas, describeWarnings, handoverSchema, needsHandover, normalizeDraft,
+  configurationChanges, valueChanges,
+} from "@service-hub/shared";
 import type { OnboardingForm } from "@service-hub/shared";
 import { productName } from "../data/reference.js";
 import type { Prisma } from "@prisma/client";
@@ -45,6 +48,8 @@ const updateProjectSchema = z.object({
   contractDate: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Enter the date as YYYY-MM-DD")]).optional(),
   /** The version the caller was looking at; see writeProject. */
   version: z.number().int().positive().optional(),
+  /** e-receipt: the credentials DevOps hands over when completing the deployment (handover.ts). */
+  handover: z.record(z.string(), z.unknown()).optional(),
 });
 
 function fieldErrorsFrom(issues: z.ZodError["issues"]) {
@@ -157,7 +162,7 @@ export async function projectRoutes(app: FastifyInstance) {
 
       const user = request.authUser!;
       const isAdmin = user.roles?.includes("Admin");
-      const { status, salesOrderNumber, contractDate, version, ...details } = parsed.data;
+      const { status, salesOrderNumber, contractDate, version, handover: handoverInput, ...details } = parsed.data;
 
       if (!isAdmin) {
         if (!canSeeProject(user, existing)) {
@@ -220,7 +225,25 @@ export async function projectRoutes(app: FastifyInstance) {
         if (problem) return reply.code(422).send({ message: problem, fieldErrors: { contractDate: problem } });
       }
 
+      // A new e-receipt onboarding goes live with its credentials handed over
+      // (Confluence flow, steps 7–8), and only then: they are entered once, here.
+      const completing = status === "onboarded" && existing.status !== "onboarded";
+      let handover: { tenantName: string; clientId: string; clientSecret: string } | null = null;
+      if (completing && needsHandover(existing)) {
+        const checked = handoverSchema.safeParse(handoverInput ?? {});
+        if (!checked.success) {
+          return reply.code(422).send({
+            message: "Hand over the e-receipt credentials to complete the deployment: tenant name, client ID and client secret",
+            fieldErrors: fieldErrorsFrom(checked.error.issues),
+          });
+        }
+        handover = checked.data;
+      } else if (handoverInput !== undefined) {
+        return reply.code(422).send({ message: "e-receipt credentials are handed over when completing an e-receipt deployment" });
+      }
+
       const data: Prisma.ProjectUpdateManyMutationInput = { ...details };
+      if (handover) data.handover = { ...handover, at: new Date().toISOString(), by: user.name };
       if (contract !== storedContract) data.data = { ...stored, contractDate: contract } as Prisma.InputJsonObject;
       if (status !== undefined) data.status = status;
       if (son !== existing.salesOrderNumber) data.salesOrderNumber = son;
@@ -242,10 +265,14 @@ export async function projectRoutes(app: FastifyInstance) {
           await writeProject(tx, id, version, data);
           const row = await tx.project.findUniqueOrThrow({ where: { id } });
           if (row.status === "onboarded" && existing.status !== "onboarded") await applyProject(tx, row, user.id);
-          const changes = valueChanges(
-            { ...pick(existing, Object.keys(details)), salesOrderNumber: existing.salesOrderNumber, contractDate: storedContract, status: existing.status },
-            { ...pick(existing, Object.keys(details)), ...details, salesOrderNumber: son, contractDate: contract, status: row.status },
-          );
+          const changes = [
+            ...valueChanges(
+              { ...pick(existing, Object.keys(details)), salesOrderNumber: existing.salesOrderNumber, contractDate: storedContract, status: existing.status },
+              { ...pick(existing, Object.keys(details)), ...details, salesOrderNumber: son, contractDate: contract, status: row.status },
+            ),
+            // The secret is recorded as handed over, never with its value.
+            ...(handover ? valueChanges({}, { tenantName: handover.tenantName, clientId: handover.clientId, clientSecret: handover.clientSecret }) : []),
+          ];
           if (moved || changes.length > 0) {
             const deployed = moved && status === "onboarded";
             await recordEvent(tx, {

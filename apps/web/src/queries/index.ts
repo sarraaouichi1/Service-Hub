@@ -28,6 +28,8 @@ export const keys = {
   authConfig: ["auth", "config"] as const,
   projects: ["projects"] as const,
   project: (id: number) => ["projects", id] as const,
+  /** Under the request's key, so whatever refreshes the request refreshes this. */
+  handover: (id: number) => ["projects", id, "handover"] as const,
   projectConfiguration: (id: number) => ["projects", id, "configuration"] as const,
   projectEvents: (id: number) => ["projects", id, "events"] as const,
   projectsView: ["me", "projects-view"] as const,
@@ -158,6 +160,10 @@ export const useNotificationPages = (filters: Omit<api.NotificationFilters, "bef
     getNextPageParam: (last) => (last.more ? last.notifications.at(-1)?.id : undefined),
     refetchInterval: 15_000,
   });
+export const useHandover = (id: number, enabled: boolean) =>
+  useQuery({ queryKey: keys.handover(id), queryFn: () => api.getHandover(id), enabled });
+export const useUpdateHandover = (options?: UseMutationOptions<{ changed: boolean }, Error, { id: number; body: { tenantName: string; clientId: string; clientSecret?: string } }>) =>
+  useInvalidating(({ id, body }) => api.updateHandover(id, body), [keys.projects], options);
 export const useActivityPages = (filters: Omit<api.ActivityFilters, "before"> = {}) =>
   useInfiniteQuery({
     queryKey: keys.activity(filters),

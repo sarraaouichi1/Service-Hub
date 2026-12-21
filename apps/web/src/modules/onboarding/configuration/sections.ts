@@ -1,6 +1,7 @@
 import {
   CAR_PARK_FIELDS, CONNECT_SERVICES, PAYMENT_METHOD_LABELS, RUNS_ON_CONNECT, SELECT_PRODUCT_SLOTS, SELECT_PRODUCT_TYPES, SERVICE_FEE_TYPES, WEEKDAYS,
-  askedFor, facilityAsks, needsPaymentProvider, parseProducts, pspDefinition, selectProductKey, selectProductUsed,
+  E_RECEIPT_OPTIONS, askedFor, eReceiptOptions, facilityAsks, needsFacilities, needsPaymentProvider, parseProducts, pspDefinition,
+  selectProductKey, selectProductUsed,
   validationGeneratedUrls, validationLocationId,
 } from "@service-hub/shared";
 import type { Facility } from "@service-hub/shared";
@@ -95,6 +96,7 @@ export function buildConfigurationSections(
             ["Cashier contract ID", dash(c.cashierContractId)],
             ["Cashier consumer ID", dash(c.cashierConsumerId)],
           ] as [string, string][] : []),
+          ...(has("e-receipt") ? [["Subdomain name wish", dash(c.subdomain)] as [string, string]] : []),
         ],
       })),
     },
@@ -125,6 +127,27 @@ export function buildConfigurationSections(
     },
   ];
 
+  // A request of only e-receipt has no car parks to list.
+  if (!needsFacilities(products) && !(data.facilities ?? []).length) {
+    sections.splice(sections.findIndex(s => s.id === "facilities"), 1);
+  }
+  if (has("e-receipt")) {
+    const options = eReceiptOptions(data.erOptions);
+    sections.push({
+      id: "e-receipt", title: "e-receipt", icon: "fileText",
+      rows: [
+        ["Options", options.map(o => E_RECEIPT_OPTIONS.find(x => x.value === o)!.label).join(", ") || "—"],
+        ["TPL name", dash(data.tplName)],
+        ["TPL ID", dash(data.tplId)],
+        ["Order ID", dash(data.orderId)],
+        ["Contact", dash(data.erContact)],
+        ...(options.includes("portal") || data.erPortalCity || data.erPortalCarPark ? [
+          ["City shown on the portal", dash(data.erPortalCity)],
+          ["Car park shown on the portal", dash(data.erPortalCarPark)],
+        ] as [string, string][] : []),
+      ],
+    });
+  }
   if (has("smart-web-pay")) {
     sections.push({
       id: "web-pay", title: "smart web pay", icon: "creditCard",

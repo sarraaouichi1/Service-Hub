@@ -3,7 +3,7 @@ import type { FormErrors, FormTextKey, OnboardingForm, SelectProductKey } from "
 import { needsConnect, needsPaymentProvider, parseProducts } from "../products.js";
 import {
   CAR_PARK_FIELDS, CELL_REQUIREMENTS, PRODUCT_REQUIRED_FIELDS, SELECT_PRODUCT_KEYS, SELECT_PRODUCT_SLOTS, SELECT_PRODUCT_TYPES,
-  SHEETLESS_REQUIRED, WEEKDAYS, hasOnboardingSheet, selectProductKey, selectProductUsed,
+  SHEETLESS_REQUIRED, WEEKDAYS, eReceiptOptions, hasOnboardingSheet, needsFacilities, selectProductKey, selectProductUsed,
 } from "../productSheets.js";
 import { pspDefinition } from "../psp.js";
 import { blockingRulesFor, enforcedRules, type RuleOverrides } from "./rules.js";
@@ -109,6 +109,7 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
     address: z.string().optional(),
     cashierContractId: z.string().optional(),
     cashierConsumerId: z.string().optional(),
+    subdomain: z.string().optional(),
   });
 
   /**
@@ -133,7 +134,8 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
           rowValueError(row.ip, "ip", `${label} — Static public IP`, false) ??
           rowValueError(row.port, "port", `${label} — Port`, false) ??
           rowValueError(row.uiUserId, "uiUserId", `${label} — UI user ID`, false) ??
-          rowValueError(row.sshPort, "sshPort", `${label} — SSH port`, false);
+          rowValueError(row.sshPort, "sshPort", `${label} — SSH port`, false) ??
+          rowValueError(row.subdomain, "subdomain", `${label} — Subdomain name wish`, false);
         if (problem) {
           ctx.addIssue({ code: "custom", message: problem });
           return;
@@ -175,11 +177,9 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
    */
   const facilities = z.preprocess(
     (value) => value ?? [],
+    // Whether there must be one depends on the products (e-receipt has no car
+    // parks), so "add at least one" is a cross-step check, below.
     z.array(facility).superRefine((rows, ctx) => {
-    if (rows.length === 0) {
-      ctx.addIssue({ code: "custom", message: "Add at least one facility" });
-      return;
-    }
     for (const [i, row] of rows.entries()) {
       if (!row.id?.trim() || !row.name?.trim()) {
         ctx.addIssue({ code: "custom", message: `Facility ${i + 1} needs both an ID and a name` });
@@ -213,6 +213,8 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
 
   const productStep = z.object({
     product: text("product", "Select a product to continue"),
+    // e-receipt's options; at least one is required with e-receipt (crossStepChecks).
+    erOptions: text("erOptions"),
   });
 
   const operatorStep = z.object({
@@ -238,6 +240,13 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
     taxId: text("taxId"),
     executiveDirectors: text("executiveDirectors"),
     localCourt: text("localCourt"),
+    // e-receipt: the system (TPL) details and, with portal access, the portal's names.
+    tplName: text("tplName"),
+    tplId: text("tplId"),
+    orderId: text("orderId"),
+    erContact: text("erContact"),
+    erPortalCity: text("erPortalCity"),
+    erPortalCarPark: text("erPortalCarPark"),
   });
 
   const cellComputerStep = z.object({
@@ -367,6 +376,21 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
     const missingConnect = needsConnect(products);
     if (missingConnect.length) {
       ctx.addIssue({ code: "custom", path: ["product"], message: `entervo connect must be selected with ${missingConnect.join(", ")}` });
+    }
+
+    if (products.includes("e-receipt")) {
+      const options = eReceiptOptions(typeof draft.erOptions === "string" ? draft.erOptions : "");
+      if (options.length === 0) {
+        ctx.addIssue({ code: "custom", path: ["erOptions"], message: "Choose QR-code download, portal access, or both" });
+      }
+      if (options.includes("portal")) {
+        if (!filled(draft.erPortalCity)) ctx.addIssue({ code: "custom", path: ["erPortalCity"], message: "Enter the city name shown on the e-receipt portal" });
+        if (!filled(draft.erPortalCarPark)) ctx.addIssue({ code: "custom", path: ["erPortalCarPark"], message: "Enter the car park name shown on the e-receipt portal" });
+      }
+    }
+
+    if (needsFacilities(products) && !(Array.isArray(draft.facilities) && draft.facilities.length > 0)) {
+      ctx.addIssue({ code: "custom", path: ["facilities"], message: "Add at least one facility" });
     }
 
     if (products.includes("smart-select")) {
@@ -628,7 +652,7 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
 const BASE_FACILITY_KEYS = { address: true, city: true, carparkType: true } as const;
 
 /** Which registry keys a cell computer row carries; kept in step with `cellComputers` above. */
-const CELL_ROW_KEYS: readonly string[] = ["cellId", "ip", "port", "uiUserId", "sshPort"];
+const CELL_ROW_KEYS: readonly string[] = ["cellId", "ip", "port", "uiUserId", "sshPort", "subdomain"];
 
 /** A warning-severity rule the draft doesn't meet. */
 export interface DraftWarning { ruleId: number; field: string; message: string }

@@ -1,7 +1,7 @@
 import { useFieldArray, useFormContext } from "react-hook-form";
 import {
   CAR_PARK_CURRENCIES, CAR_PARK_FIELDS, FACILITY_TIMEZONES, MOBILITY_CARPARK_TYPES, RUNS_ON_CONNECT, VALIDATION_MEDIA_TYPES, WEEKDAYS, YES_NO,
-  askedFor, facilityAsks, parseProducts, validationLocationId,
+  askedFor, facilityAsks, facilityServices, needsFacilities, parseProducts, validationLocationId,
 } from "@service-hub/shared";
 import type { OnboardingForm, ProductId } from "../../../types";
 import { Icon } from "../../../components/Icon";
@@ -16,7 +16,10 @@ export function FacilitiesStep() {
   const { values } = useStepFields();
   const products = useProducts().data ?? [];
 
-  const selectedList = parseProducts(values.product);
+  // Only what runs at a car park: e-receipt is set up per cell computer.
+  const chosen = parseProducts(values.product);
+  const selectedList = facilityServices(chosen);
+  const skipped = chosen.filter(p => !selectedList.includes(p));
   const cellComputers = values.cellComputers ?? [];
   const productName = (id: string) => products.find(p => p.id === id)?.name ?? id;
 
@@ -50,8 +53,26 @@ export function FacilitiesStep() {
     if (formState.errors.facilities) void trigger("facilities");
   };
 
+  // A request of only e-receipt has no car parks (Confluence flow, screen 4).
+  if (!needsFacilities(chosen)) {
+    return (
+      <div className="slide-in">
+        <div className="notif-bar info">
+          <Icon name="info" size={14} />
+          Not required: {skipped.map(productName).join(", ")} {skipped.length === 1 ? "is" : "are"} set up per cell computer, so there are no facilities to add. Continue to the next step.
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="slide-in">
+      {skipped.length > 0 && (
+        <div className="notif-bar info">
+          <Icon name="info" size={14} />
+          {skipped.map(productName).join(", ")} {skipped.length === 1 ? "isn't" : "aren't"} offered here: {skipped.length === 1 ? "it is" : "they are"} set up per cell computer, not per car park.
+        </div>
+      )}
       <div className="notif-bar info">
         <Icon name="info" size={14} />
         Add each physical car park. Connect it to the cell computer that runs it, then select only the specific digital services actively enabled at this physical location.
