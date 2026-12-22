@@ -593,8 +593,10 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   reminders are e-mail and Teams only, once a day — the open in-app task
   stands; after `cancellationEscalationDays` late, administrators once.
 - **Screens**: *Record cancellation* and the cancellations on the
-  installation page; *Cancellations* in the sidebar (badge: what waits for
-  this person, `/cancellations/waiting`, shared with the dashboard banner).
+  installation page; *Cancellations* in the sidebar (badge, from
+  `/cancellations/waiting`, shared with the dashboard banner: red for what
+  waits for this person, otherwise grey for the open ones in their scope, so
+  a cancellation counts from the moment it is recorded, not 14 days before).
 - **Tests**: API (`run.ts`, driving the check through the dates with
   `runCancellationCheck({ now, force: true })`), unit
   (`test/cancellations.test.ts`), browser (`ui-check-cancellations.cjs`, on

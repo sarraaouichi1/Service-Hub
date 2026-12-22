@@ -21,6 +21,7 @@ interface NavLink {
   badge?: number;
   /** Red: the count is of things waiting for this person. */
   alert?: boolean;
+  badgeTitle?: string;
   /** Also highlight this entry while a descendant route is active. */
   fuzzy?: boolean;
   /** Hidden from anyone who lacks any of these. The API enforces the same rule. */
@@ -45,7 +46,8 @@ function OnboardingShell() {
   // What waits for this person: the same red count as the bell.
   const waitingForYou = useNotifications(BELL).data?.counts.action ?? 0;
   const { can } = useAuth();
-  const waiting = useCancellationsWaiting(can("project:deploy") || can("payment:confirm"));
+  const waiting = useCancellationsWaiting(can("installation:read"));
+  const cancellationTasks = waiting.data ? waiting.data.switchOff + waiting.data.invoicing : 0;
   const [collapsed, setCollapsed] = useSidebarCollapsed();
 
   // The deepest matched route carries the page title, so the page bar stays in
@@ -61,9 +63,13 @@ function OnboardingShell() {
     { to: "/onboarding/drafts", icon: "fileText", label: "My drafts", badge: drafts.length, permission: "project:create" },
     { to: "/onboarding/projects", icon: "list", label: "All projects", badge: projects.filter(projectFocusFor(can).includes).length },
     { to: "/onboarding/installations", icon: "server", label: "Installations", fuzzy: true, permission: "installation:read" },
-    // Whoever records cancellations or confirms their steps; the badge counts what waits for this person.
+    // Whoever records cancellations or confirms their steps. Red counts what
+    // waits for this person; otherwise a grey count of the open ones, so a
+    // cancellation shows from the moment it is recorded, not 14 days before.
     ...(can("installation:cancel") || can("project:deploy") || can("payment:confirm")
-      ? [{ to: "/onboarding/cancellations", icon: "calendar", label: "Cancellations", badge: (waiting.data ? waiting.data.switchOff + waiting.data.invoicing : 0) || undefined, alert: true, permission: "installation:read" } satisfies NavLink]
+      ? [{ to: "/onboarding/cancellations", icon: "calendar", label: "Cancellations", permission: "installation:read",
+          badge: cancellationTasks || waiting.data?.open || undefined, alert: cancellationTasks > 0,
+          badgeTitle: cancellationTasks ? `${cancellationTasks} waiting for you` : "Open cancellations" } satisfies NavLink]
       : []),
   ];
   // The person's own lists, apart from the shared project lists.
@@ -110,7 +116,7 @@ function OnboardingShell() {
       aria-label={collapsed ? item.label : undefined}>
       <Icon name={item.icon} />
       <span className="nav-label">{item.label}</span>
-      {item.badge !== undefined && <span className={`count-badge nav-badge${item.alert ? " alert" : ""}`}>{item.alert ? badgeCount(item.badge) : item.badge}</span>}
+      {item.badge !== undefined && <span className={`count-badge nav-badge${item.alert ? " alert" : ""}`} title={item.badgeTitle}>{item.alert ? badgeCount(item.badge) : item.badge}</span>}
     </Link>
   ));
 

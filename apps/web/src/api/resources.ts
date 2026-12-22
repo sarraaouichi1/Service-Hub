@@ -435,4 +435,4 @@ export const confirmCancellationTask = ({ id, task }: { id: number; task: Cancel
   request<{ cancellation: CancellationView }>(`/cancellations/${id}/${task === "switch-off" ? "deactivation-done" : "invoicing-stopped"}`, { method: "POST", body: "{}" }).then((r) => r.cancellation);
 
 export const cancellationsWaiting = () =>
-  request<{ switchOff: number; invoicing: number; upcoming: number }>("/cancellations/waiting");
+  request<{ switchOff: number; invoicing: number; upcoming: number; open: number }>("/cancellations/waiting");

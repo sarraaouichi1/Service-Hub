@@ -132,6 +132,8 @@ export async function cancellationRoutes(app: FastifyInstance) {
     const views = rows.map(toView);
     const switchOff = can(user.permissions, "project:deploy") ? views.filter((v) => taskDue(v, "switch-off")).length : 0;
     const invoicing = can(user.permissions, "payment:confirm") ? views.filter((v) => taskDue(v, "invoicing")).length : 0;
-    return { switchOff, invoicing, upcoming: views.filter((v) => v.status === "scheduled").length };
+    // `open` lets everyone who sees the sidebar item see that one is under way,
+    // including whoever just recorded it, before any task is due.
+    return { switchOff, invoicing, upcoming: views.filter((v) => v.status === "scheduled").length, open: views.length };
   });
 }

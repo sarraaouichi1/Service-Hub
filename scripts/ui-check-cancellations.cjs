@@ -62,6 +62,10 @@ const dmy = (iso) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
   await page.waitForSelector("dialog.cancellation-dialog", { state: "detached" });
   await page.waitForSelector(".cancellation-card");
   check("a cancellation ahead is scheduled", (await card().locator(".badge").innerText()) === "Scheduled");
+  const sideBadge = page.locator('.nav-item:has-text("Cancellations") .nav-badge');
+  await sideBadge.waitFor({ timeout: 5000 }).catch(() => {});
+  check("two months ahead, the sidebar already counts it for whoever recorded it", Number(await sideBadge.innerText().catch(() => "0")) >= 1);
+  check("…in grey: nothing waits for the requester", !(await sideBadge.getAttribute("class").catch(() => "alert")).includes("alert"));
   check("its product says until when it works", (await page.locator(".inst-products").innerText()).includes(`Cancelled: active until ${dmy(day(59))}`));
   await card().locator('button:has-text("Withdraw")').click();
   await page.fill('.cancellation-withdraw input', "Customer extended the contract");
@@ -87,6 +91,7 @@ const dmy = (iso) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
   // Without reloading: the page refreshes from the answer, which already carries the switch-off.
   await page.waitForFunction(() => document.querySelector(".cancellation-card .badge")?.textContent === "Switch-off pending", null, { timeout: 5000 }).catch(() => {});
   check("the sidebar counts it at once, without a reload", Number(await page.locator('.nav-item:has-text("Cancellations") .nav-badge').innerText().catch(() => "0")) >= 1);
+  check("…in red: invoicing waits for the ISA team", (await page.locator('.nav-item:has-text("Cancellations") .nav-badge').getAttribute("class")).includes("alert"));
   check("its row says the switch-off is pending", (await page.locator(".inst-products").innerText()).includes("Switch-off pending"));
   check("the cancellation shows its state and dates", (await card().innerText()).includes("Switch-off pending") && (await card().innerText()).includes(`Off from ${dmy(day(0))}`), await card().innerText());
   check("the ISA team can confirm invoicing stopped", await card().locator('button:has-text("Invoicing stopped")').isVisible());
