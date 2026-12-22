@@ -5,11 +5,14 @@ import { buildServer } from "./server.js";
 import { syncRules } from "./data/syncRules.js";
 import { syncInstallations } from "./data/installations.js";
 import { runCancellationCheck } from "./data/cancellations.js";
+import { upgradeOldTasks } from "./notify/upgradeTasks.js";
 
 // New releases can add validation rules; make sure the admin table lists them.
 await syncRules();
 // Requests submitted before installations existed are brought into them once.
 await syncInstallations();
+// Notifications from before the inbox get back the step they asked for.
+await upgradeOldTasks();
 
 const app = await buildServer();
 

@@ -136,7 +136,15 @@ export async function announceRecorded(c: WithInstallation, actorId: string | nu
   const title = `Cancellation recorded: ${what(c)} — ${c.installation.name}`;
   const lead = `${c.recordedByName} recorded the customer's cancellation. ${what(c)} stays active until ${formatDay(lastActiveDay(c.endsOn))} and goes off on ${formatDay(c.endsOn)}.`;
   await tell(c, { team: "devops", event: "cancellation-recorded", title, lead, except: actorId });
-  await tell(c, { team: "isa", event: "cancellation-recorded", title, lead, except: actorId });
+  // The ISA team may stop invoicing from now on, so it is asked now — the
+  // recorder included, if they are in the team: it is still a step to confirm.
+  if (!c.invoicingStoppedAt) {
+    await tell(c, {
+      team: "isa", event: "cancellation-recorded", task: "invoicing", type: "reject",
+      title: `Stop invoicing from ${formatDay(c.endsOn)}: ${what(c)} — ${c.installation.name}`,
+      lead: `${lead} Stop creating invoices for ${c.installation.customer.name} from ${formatDay(c.endsOn)} — the last invoiced day is ${formatDay(lastActiveDay(c.endsOn))}. Confirm "Invoicing stopped" in the hub once done.`,
+    });
+  }
 }
 
 async function sendNotice(c: WithInstallation, settingsDays: number, send: Send = awaitIt) {
@@ -148,7 +156,11 @@ async function sendNotice(c: WithInstallation, settingsDays: number, send: Send 
     lead: `In ${settingsDays} days or fewer, the hub switches off ${what(c)} for ${c.installation.customer.name}. That day you'll be asked to switch it off on the customer's system.`,
   }));
   if (!c.invoicingStoppedAt) {
+    // Asked in the hub since recording: the notice is a reminder by e-mail and
+    // Teams, not a second task (unless the first was never written).
+    const asked = await prisma.notification.count({ where: { cancellationId: c.id, task: "invoicing", handledAt: null } });
     await send(tell(c, {
+      inApp: asked === 0,
       team: "isa", event: "cancellation-notice", task: "invoicing", type: "reject",
       title: `Stop invoicing from ${formatDay(c.endsOn)}: ${what(c)} — ${c.installation.name}`,
       lead: `The customer cancelled. Stop creating invoices for ${c.installation.customer.name} from ${formatDay(c.endsOn)} — the last invoiced day is ${formatDay(lastActiveDay(c.endsOn))}. Confirm "Invoicing stopped" in the hub once done.`,

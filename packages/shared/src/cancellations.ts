@@ -110,8 +110,8 @@ export function openTasks(c: Pick<CancellationView, "status" | "switchedOffAt" |
   return tasks;
 }
 
-/** Whether a task waits for someone now (not merely ahead): switch-off from the date, invoicing from the notice. */
+/** Whether a task waits for someone now (not merely ahead): switch-off from the date, invoicing from recording on. */
 export function taskDue(c: Pick<CancellationView, "status" | "noticeSentAt" | "switchedOffAt" | "invoicingStoppedAt">, task: CancellationTask): boolean {
   if (!openTasks(c).includes(task)) return false;
-  return task === "switch-off" ? c.status === "due" : c.status === "due" || Boolean(c.noticeSentAt);
+  return task === "switch-off" ? c.status === "due" : true;
 }

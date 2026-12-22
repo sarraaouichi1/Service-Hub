@@ -37,7 +37,7 @@ test("recording needs products, a date and the customer's reference", () => {
 test("each team's task opens when it should, and closes when confirmed", () => {
   const base = { status: "scheduled" as const, noticeSentAt: null, switchedOffAt: null, invoicingStoppedAt: null };
   assert.deepEqual(openTasks(base), ["invoicing"], "before the date there is nothing to switch off");
-  assert.equal(taskDue(base, "invoicing"), false, "nor is invoicing asked for before the notice");
+  assert.equal(taskDue(base, "invoicing"), true, "invoicing may be stopped from recording on, so it is asked at once");
   assert.equal(taskDue({ ...base, noticeSentAt: "x" }, "invoicing"), true);
   const due = { ...base, status: "due" as const, noticeSentAt: "x" };
   assert.deepEqual(openTasks(due), ["switch-off", "invoicing"]);

@@ -522,6 +522,10 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   pages are open can't fall between two of them. Don't page with local state. The bell and the sidebar badge share one query
   (`useNotifications({ limit: 10 })`), so they never disagree.
 
+- **Notifications from before v1.9 get their step back** (`upgradeOldTasks`,
+  on API start): that migration made every one an "update" with no event, so
+  a Delivery Check still waiting never showed as a task. Titles name the step;
+  one whose request is still there, for someone who holds it, becomes a task.
 - **Red means "waiting for you", nothing else** (v1.13). The bell's and the
   sidebar's red count is `counts.action` — open action-needed tasks — not
   unread; unread without tasks shows a small dot. A task row carries "Action
@@ -568,8 +572,10 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   agreed**: recorded on the installation by whoever receives it
   (`installation:cancel`: requesters, partners, ISA team, DevOps — within
   their scope), with the first day the products are off (`endsOn`; they work
-  until `lastActiveDay`). `PlatformSetting.cancellationNoticeDays` (14) before,
-  DevOps is told and the ISA team asked to stop invoicing; on the date the
+  until `lastActiveDay`). The ISA team is asked to stop invoicing as soon as
+  it is recorded (a task, the recorder included), since it may confirm that
+  from then on; `PlatformSetting.cancellationNoticeDays` (14) before, DevOps
+  is told and the ISA team reminded by e-mail and Teams; on the date the
   hub switches the products off itself (`removed`, purchase history, a
   revision, `cancellation.deactivated` in the audit log); then DevOps confirms
   *Deactivation done* (`project:deploy`) and the ISA team *Invoicing stopped*

@@ -17,6 +17,7 @@ import { decodeMime, startFakeSmtp, startFakeTeams } from "./fakes.js";
 import { makeWorkbook } from "./workbook.js";
 import { syncInstallations } from "../data/installations.js";
 import { runCancellationCheck } from "../data/cancellations.js";
+import { upgradeOldTasks } from "../notify/upgradeTasks.js";
 
 let failed = 0;
 /**
@@ -681,6 +682,22 @@ async function main() {
     check("a filter by kind returns only that kind", (await page(salesCookie, "?category=action")).notifications.every(n => n.category === "action"), true);
     check("search narrows by title", (await page(salesCookie, "?q=Notify%20Test%20Garage")).notifications.every(n => n.title.includes("Notify Test Garage")), true);
     check("an unknown view is refused", (await call("/api/notifications?view=everything", { cookie: salesCookie })).status, 422);
+
+    // Sent before the inbox: no event, an "update". A Delivery Check still waiting becomes Sales' task again.
+    {
+      const waiting = await prisma.project.findFirst({ where: { status: "sales-approval" }, select: { id: true, name: true } });
+      const salesUser = await prisma.user.findUniqueOrThrow({ where: { email: SALES } });
+      const devopsUser = await prisma.user.findUniqueOrThrow({ where: { email: "devops@scheidt-bachmann.de" } });
+      const title = `Delivery Check: ${waiting?.name}`;
+      const old = (userId: string) => prisma.notification.create({ data: { userId, type: "submit", title, desc: "old", projectId: waiting!.id, link: "/x" } });
+      const forSales = await old(salesUser.id);
+      const forDevops = await old(devopsUser.id);
+      await upgradeOldTasks();
+      const [s1, d1] = await Promise.all([forSales, forDevops].map((n) => prisma.notification.findUniqueOrThrow({ where: { id: n.id } })));
+      check("an old Delivery Check still waiting becomes the ISA team's task again", [s1.event, s1.category, s1.projectStatus], ["delivery-check", "action", "sales-approval"]);
+      check("…but not for someone who doesn't hold the step", [d1.event, d1.category], ["delivery-check", "update"]);
+      await prisma.notification.deleteMany({ where: { id: { in: [forSales.id, forDevops.id] } } });
+    }
 
     const onboardedNote = find(await page(pmCookie), "Onboarded: Notify Test Garage")!;
     const mark = (cookie: string, body: object) => call("/api/notifications/mark", { method: "POST", cookie, body: JSON.stringify(body) });
@@ -1605,7 +1622,8 @@ async function main() {
     const devopsUser = (await prisma.user.findUnique({ where: { email: "devops@scheidt-bachmann.de" } }))!;
     const salesUser = (await prisma.user.findUnique({ where: { email: SALES } }))!;
     check("DevOps is told a site's contract will end", (await notes("cancellation-recorded")).some((n) => n.userId === devopsUser.id), true);
-    check("…but not the ISA member who recorded it", (await notes("cancellation-recorded")).some((n) => n.userId === salesUser.id), false);
+    check("…and the ISA team asked at once to stop invoicing, the recorder included", (await notes("cancellation-recorded")).some((n) => n.userId === salesUser.id && n.category === "action" && n.task === "invoicing"), true);
+    check("…which waits for them in the sidebar from now on", ((await call("/api/cancellations/waiting", { cookie: salesC })).body as { invoicing: number }).invoicing >= 1, true);
     check("the e-mails are written to the message log", (await prisma.outboundMessage.count({ where: { event: "cancellation-recorded", channel: "email" } })) > 0, true);
     const listed = ((await call(`/api/installations/${instId}/cancellations`, { cookie: pmC })).body?.cancellations as { id: number; status: string }[]);
     check("the installation lists its cancellations, newest first", listed.map((x) => [x.id, x.status]), [[c.id, "scheduled"], [firstId, "withdrawn"]]);
@@ -1616,7 +1634,9 @@ async function main() {
     await run(addDays(endsOn, -14));
     const notice = await notes("cancellation-notice");
     check("14 days before, DevOps is told the date", notice.some((n) => n.userId === devopsUser.id && n.category === "update" && n.title.startsWith(`Deactivation on ${formatDay(endsOn)}`)), true);
-    check("…and the ISA team asked to stop invoicing", notice.some((n) => n.userId === salesUser.id && n.category === "action" && n.task === "invoicing"), true);
+    check("…and the ISA team reminded, without a second task in the hub", [notice.some((n) => n.userId === salesUser.id),
+      await prisma.notification.count({ where: { cancellationId: c.id, userId: salesUser.id, task: "invoicing", handledAt: null } }),
+      (await prisma.outboundMessage.count({ where: { event: "cancellation-notice", channel: "email", subject: { contains: "Stop invoicing" } } })) > 0], [false, 1, true]);
     await run(addDays(endsOn, -13));
     check("the notice goes out once", (await notes("cancellation-notice")).length, notice.length);
     check("the product is still active before the date", (await prisma.productSubscription.findFirst({ where: { installationId: instId, product } }))?.status, "active");
