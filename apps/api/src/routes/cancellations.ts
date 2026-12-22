@@ -86,13 +86,12 @@ export async function cancellationRoutes(app: FastifyInstance) {
       }, tx);
       return row;
     });
-    const full = (await loadCancellation(created.id))!;
-    track((async () => {
-      await announceRecorded(full, user.id);
-      // A date inside the notice period, or already reached, is acted on now rather than tomorrow morning.
-      await processCancellation(created.id, cancellationToday());
-    })());
-    return reply.code(201).send({ cancellation: toView(full) });
+    // A date inside the notice period, or already reached, is acted on now,
+    // before answering: the page and the sidebar refresh from this answer, so
+    // they must already show the switch-off and what waits. Messages go after.
+    track(announceRecorded((await loadCancellation(created.id))!, user.id));
+    await processCancellation(created.id, cancellationToday(), track);
+    return reply.code(201).send({ cancellation: toView((await loadCancellation(created.id))!) });
   });
 
   /** The customer changed their mind, before the date. */

@@ -364,8 +364,9 @@ export const useCancellations = (state: "open" | "closed") =>
 export const useInstallationCancellations = (id: number) =>
   useQuery({ queryKey: keys.installationCancellations(id), queryFn: () => api.installationCancellations(id) });
 /** The sidebar badge and the dashboard banner share it. */
+// Re-checked as often as the bell: the daily check can open a task at any time.
 export const useCancellationsWaiting = (enabled = true) =>
-  useQuery({ queryKey: keys.cancellationsWaiting, queryFn: api.cancellationsWaiting, enabled });
+  useQuery({ queryKey: keys.cancellationsWaiting, queryFn: api.cancellationsWaiting, enabled, refetchInterval: 15_000 });
 // Recording or confirming changes the installation's products and the inbox too.
 const CANCELLATION_KEYS = [["cancellations"], ["installations"], keys.notifications] as const;
 export const useRecordCancellation = (options?: UseMutationOptions<CancellationView, Error, Parameters<typeof api.recordCancellation>[0]>) =>

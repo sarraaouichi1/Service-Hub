@@ -121,6 +121,14 @@ function settle(cancellationId: number, task: CancellationTask | null, by: strin
 
 const what = (c: Cancellation) => c.products.map(productName).join(", ");
 
+/**
+ * How messages leave: the daily check waits for each; a request records the
+ * steps first and sends after answering, so the screen it refreshes already
+ * shows the switch-off and what waits — without waiting on a mail server.
+ */
+type Send = (work: Promise<unknown>) => Promise<unknown> | void;
+const awaitIt: Send = (work) => work;
+
 // ── The steps ──────────────────────────────────────────────────────────────
 
 /** Told when it is recorded: DevOps and the ISA team know a site's contract will end. */
@@ -131,25 +139,25 @@ export async function announceRecorded(c: WithInstallation, actorId: string | nu
   await tell(c, { team: "isa", event: "cancellation-recorded", title, lead, except: actorId });
 }
 
-async function sendNotice(c: WithInstallation, settingsDays: number) {
+async function sendNotice(c: WithInstallation, settingsDays: number, send: Send = awaitIt) {
   const claimed = await prisma.cancellation.updateMany({ where: { id: c.id, noticeSentAt: null }, data: { noticeSentAt: new Date() } });
   if (!claimed.count) return;
-  await tell(c, {
+  await send(tell(c, {
     team: "devops", event: "cancellation-notice", type: "info",
     title: `Deactivation on ${formatDay(c.endsOn)}: ${what(c)} — ${c.installation.name}`,
     lead: `In ${settingsDays} days or fewer, the hub switches off ${what(c)} for ${c.installation.customer.name}. That day you'll be asked to switch it off on the customer's system.`,
-  });
+  }));
   if (!c.invoicingStoppedAt) {
-    await tell(c, {
+    await send(tell(c, {
       team: "isa", event: "cancellation-notice", task: "invoicing", type: "reject",
       title: `Stop invoicing from ${formatDay(c.endsOn)}: ${what(c)} — ${c.installation.name}`,
       lead: `The customer cancelled. Stop creating invoices for ${c.installation.customer.name} from ${formatDay(c.endsOn)} — the last invoiced day is ${formatDay(lastActiveDay(c.endsOn))}. Confirm "Invoicing stopped" in the hub once done.`,
-    });
+    }));
   }
 }
 
 /** On the date: the hub switches the products off itself, kept as purchase history. */
-async function deactivate(c: WithInstallation) {
+async function deactivate(c: WithInstallation, send: Send = awaitIt) {
   const done = await prisma.$transaction(async (tx) => {
     // Claimed in the transaction, so two API instances can't both do it.
     const claimed = await tx.cancellation.updateMany({ where: { id: c.id, status: "scheduled" }, data: { status: "due", deactivatedAt: new Date() } });
@@ -174,16 +182,16 @@ async function deactivate(c: WithInstallation) {
     return true;
   });
   if (!done) return;
-  await tell(c, {
+  await send(tell(c, {
     team: "devops", event: "cancellation-due", task: "switch-off", type: "reject",
     title: `Switch off: ${what(c)} — ${c.installation.name}`,
     lead: `The hub switched off ${what(c)} for ${c.installation.customer.name} today, as cancelled. Switch it off on the customer's system and confirm "Deactivation done" in the hub.`,
-  });
+  }));
   // Recorded too late for the advance notice: the ISA team hears now.
-  if (!c.noticeSentAt && !c.invoicingStoppedAt) await sendNotice(c, 0);
+  if (!c.noticeSentAt && !c.invoicingStoppedAt) await sendNotice(c, 0, send);
 }
 
-async function remind(c: WithInstallation, today: string, escalationDays: number) {
+async function remind(c: WithInstallation, today: string, escalationDays: number, send: Send = awaitIt) {
   const tasks = openTasks(toView(c));
   if (!tasks.length || today <= c.endsOn) return;
   const late = daysBetween(c.endsOn, today);
@@ -191,37 +199,37 @@ async function remind(c: WithInstallation, today: string, escalationDays: number
   if (claimed.count) {
     const since = `${late} day${late === 1 ? "" : "s"} after ${formatDay(c.endsOn)}`;
     if (tasks.includes("switch-off")) {
-      await tell(c, { team: "devops", event: "cancellation-reminder", inApp: false, task: "switch-off",
-        title: `Reminder — switch off: ${what(c)} — ${c.installation.name}`, lead: `Still to confirm, ${since}: switch off ${what(c)} on the customer's system and confirm "Deactivation done".` });
+      await send(tell(c, { team: "devops", event: "cancellation-reminder", inApp: false, task: "switch-off",
+        title: `Reminder — switch off: ${what(c)} — ${c.installation.name}`, lead: `Still to confirm, ${since}: switch off ${what(c)} on the customer's system and confirm "Deactivation done".` }));
     }
     if (tasks.includes("invoicing")) {
-      await tell(c, { team: "isa", event: "cancellation-reminder", inApp: false, task: "invoicing",
-        title: `Reminder — stop invoicing: ${what(c)} — ${c.installation.name}`, lead: `Still to confirm, ${since}: no more invoices for ${c.installation.customer.name}. Confirm "Invoicing stopped".` });
+      await send(tell(c, { team: "isa", event: "cancellation-reminder", inApp: false, task: "invoicing",
+        title: `Reminder — stop invoicing: ${what(c)} — ${c.installation.name}`, lead: `Still to confirm, ${since}: no more invoices for ${c.installation.customer.name}. Confirm "Invoicing stopped".` }));
     }
   }
   if (late >= escalationDays && !c.escalatedAt) {
     const esc = await prisma.cancellation.updateMany({ where: { id: c.id, escalatedAt: null }, data: { escalatedAt: new Date() } });
     if (esc.count) {
       const who = tasks.map((t) => (t === "switch-off" ? "DevOps' switch-off" : "the ISA team's invoicing stop")).join(" and ");
-      await tell(c, { team: "admins", event: "cancellation-overdue", type: "reject",
-        title: `Overdue: ${what(c)} — ${c.installation.name}`, lead: `${late} days after ${formatDay(c.endsOn)}, ${who} is still not confirmed. Please follow up.` });
+      await send(tell(c, { team: "admins", event: "cancellation-overdue", type: "reject",
+        title: `Overdue: ${what(c)} — ${c.installation.name}`, lead: `${late} days after ${formatDay(c.endsOn)}, ${who} is still not confirmed. Please follow up.` }));
     }
   }
 }
 
 /** Everything due for one cancellation today, in order. Safe to run any number of times a day. */
-export async function processCancellation(id: number, today: string) {
+export async function processCancellation(id: number, today: string, send: Send = awaitIt) {
   const { noticeDays, escalationDays } = await settings();
   let c = await loadCancellation(id);
   if (!c || (c.status !== "scheduled" && c.status !== "due")) return;
   if (c.status === "scheduled" && !c.noticeSentAt && today >= addDays(c.endsOn, -noticeDays) && today < c.endsOn) {
-    await sendNotice(c, noticeDays);
+    await sendNotice(c, noticeDays, send);
   }
   if (c.status === "scheduled" && today >= c.endsOn) {
-    await deactivate(c);
+    await deactivate(c, send);
   }
   c = await loadCancellation(id);
-  if (c?.status === "due") await remind(c, today, escalationDays);
+  if (c?.status === "due") await remind(c, today, escalationDays, send);
 }
 
 /**

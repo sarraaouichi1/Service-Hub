@@ -84,10 +84,9 @@ const dmy = (iso) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`
   await shot("1-record");
   await page.click('dialog.cancellation-dialog button:has-text("Record cancellation")');
   await page.waitForSelector("dialog.cancellation-dialog", { state: "detached" });
-  // The switch-off runs just after the answer; the page refreshes on its own a moment later.
-  await page.waitForTimeout(1500);
-  await openInstallation();
-  await page.waitForSelector(".cancellation-card");
+  // Without reloading: the page refreshes from the answer, which already carries the switch-off.
+  await page.waitForFunction(() => document.querySelector(".cancellation-card .badge")?.textContent === "Switch-off pending", null, { timeout: 5000 }).catch(() => {});
+  check("the sidebar counts it at once, without a reload", Number(await page.locator('.nav-item:has-text("Cancellations") .nav-badge').innerText().catch(() => "0")) >= 1);
   check("its row says the switch-off is pending", (await page.locator(".inst-products").innerText()).includes("Switch-off pending"));
   check("the cancellation shows its state and dates", (await card().innerText()).includes("Switch-off pending") && (await card().innerText()).includes(`Off from ${dmy(day(0))}`), await card().innerText());
   check("the ISA team can confirm invoicing stopped", await card().locator('button:has-text("Invoicing stopped")').isVisible());
