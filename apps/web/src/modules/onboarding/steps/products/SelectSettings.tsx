@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import {
   DOCUMENT_STATES, SELECT_PAYMENT_TYPES, SELECT_PRODUCT_DOC_URL, SELECT_PRODUCT_GUIDES, SELECT_PRODUCT_INTRO, SELECT_PRODUCT_SLOTS,
-  SELECT_PRODUCT_TYPES, SELECT_PSPS, YES_NO, selectProductKey, selectProductUsed,
+  SELECT_PRODUCT_TYPES, SELECT_PSPS, YES_NO, selectFieldShown, selectProductKey, selectProductUsed,
 } from "@service-hub/shared";
 import type { SelectProductFieldDef, SelectProductType } from "@service-hub/shared";
 import { Field } from "../../../../components/Field";
@@ -153,7 +153,7 @@ function ProductType({ type }: { type: SelectProductType }) {
           <ProductDescription type={type} n={n} />
           <KeyFigures>
             <div className="form-grid">
-              {def.fields.filter(f => f.key !== "description" && (f.key !== "visibleFrom" || record[selectProductKey(type, n, "visible")] === "Yes"))
+              {def.fields.filter(f => f.key !== "description" && selectFieldShown(record, type, n, f))
                 .map(f => <ProductField key={f.key} type={type} n={n} field={f} />)}
             </div>
           </KeyFigures>
@@ -247,18 +247,18 @@ function ProductField({ type, n, field }: { type: SelectProductType; n: number; 
       </Field>
     );
   }
-  if (field.kind === "yesNo") {
+  if (field.kind === "yesNo" || field.kind === "choice") {
     return (
-      <Field {...common}>
+      <Field {...common} hint={field.hint}>
         <select {...select(key)}>
           <option value="">Select…</option>
-          {YES_NO.map(v => <option key={v}>{v}</option>)}
+          {(field.kind === "choice" ? field.options ?? [] : YES_NO).map(v => <option key={v}>{v}</option>)}
         </select>
       </Field>
     );
   }
   return (
-    <Field {...common} span2={field.kind === "long"}>
+    <Field {...common} span2={field.kind === "long"} hint={field.hint}>
       <input {...input(key, field.kind === "number" ? "mono" : "")} type={field.kind === "date" ? "date" : "text"} placeholder={field.placeholder} />
     </Field>
   );

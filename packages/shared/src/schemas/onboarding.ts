@@ -3,7 +3,7 @@ import type { FormErrors, FormTextKey, OnboardingForm, SelectProductKey } from "
 import { needsConnect, needsPaymentProvider, parseProducts } from "../products.js";
 import {
   CAR_PARK_FIELDS, CELL_REQUIREMENTS, PRODUCT_REQUIRED_FIELDS, SELECT_PRODUCT_KEYS, SELECT_PRODUCT_SLOTS, SELECT_PRODUCT_TYPES,
-  SHEETLESS_REQUIRED, WEEKDAYS, eReceiptOptions, hasOnboardingSheet, needsFacilities, selectProductKey, selectProductUsed,
+  SHEETLESS_REQUIRED, WEEKDAYS, eReceiptOptions, hasOnboardingSheet, needsFacilities, selectFieldShown, selectProductKey, selectProductUsed,
 } from "../productSheets.js";
 import { pspDefinition } from "../psp.js";
 import { blockingRulesFor, enforcedRules, type RuleOverrides } from "./rules.js";
@@ -501,6 +501,7 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
       for (const n of SELECT_PRODUCT_SLOTS) {
         if (!selectProductUsed(draft, type.id, n)) continue;
         for (const field of type.fields) {
+          if (!selectFieldShown(draft, type.id, n, field)) continue;
           const key = selectProductKey(type.id, n, field.key);
           const value = draft[key];
           const label = `${type.title} ${n} — ${field.label}`;

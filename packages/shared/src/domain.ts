@@ -282,7 +282,7 @@ export type SelectProductType = "contract" | "timeCard" | "slotBundle" | "prepai
 export type SelectProductField =
   | "name" | "oneTimeFee" | "recurringFee" | "price" | "credit" | "minBalance" | "description" | "carParks"
   | "adminApproval" | "visible" | "visibleFrom" | "minTerm" | "noticePeriod" | "maxBookings"
-  | "period" | "slots" | "slotDuration" | "validity" | "overstayFee" | "notes";
+  | "period" | "slots" | "slotDuration" | "validity" | "overstayFee" | "notes" | "pooling" | "maxMedia";
 /** One cell of a smart select product sheet: `sp_contract_1_name` is product one's name. */
 export type SelectProductKey = `sp_${SelectProductType}_${1 | 2 | 3}_${SelectProductField}`;
 
@@ -322,7 +322,7 @@ export type FormTextKey =
   | SelectProductKey
   // The registry's rules for smart select product values keep these names
   // (ids 26–37); the values themselves are SelectProductKeys now.
-  | "contractProductName" | "contractOneTimeFee" | "contractRecurringFee" | "contractMinLeaseMonths" | "contractNoticePeriod" | "contractMaxBookings"
+  | "contractProductName" | "contractOneTimeFee" | "contractRecurringFee" | "contractMinLeaseMonths" | "contractNoticePeriod" | "contractMaxBookings" | "maxMediaPerSpace"
   | "timeCardProductName" | "timeCardFee" | "timeCardDuration"
   | "bundleProductName" | "bundleFee" | "bundleSlotsCount" | "bundleSlotDuration" | "bundleOverstayFee"
   | "prepaidProductName" | "prepaidPrice" | "prepaidCredit" | "prepaidMinBalance"

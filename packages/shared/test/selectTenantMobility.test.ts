@@ -11,7 +11,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   CAR_PARK_FIELDS, SELECT_PRODUCT_GUIDES, SELECT_PRODUCT_TYPES, SHEET_FIELDS, assembleConfiguration, askedFor, createOnboardingSchemas, describeChanges,
-  facilityAsks, hasOnboardingSheet, needsConnect, normalizeDraft, splitConfiguration, withConnect,
+  facilityAsks, hasOnboardingSheet, needsConnect, normalizeDraft, selectFieldShown, splitConfiguration, withConnect,
 } from "../src/index.js";
 import type { OnboardingForm, ProductId } from "../src/index.js";
 
@@ -187,4 +187,22 @@ test("the car park rows and products survive the installation round trip, and a 
   assert.deepEqual(assembleConfiguration(splitConfiguration(form)), normalizeDraft(form));
   const changed = describeChanges(form, { ...form, facilities: [{ ...form.facilities![0], spaces: "480" }] });
   assert.ok(changed.lines.includes("Car park Musterpark: spaces 450 → 480"), changed.lines.join("; "));
+});
+
+test("pooling is offered for contract parker and time card products only", () => {
+  const withPooling = SELECT_PRODUCT_TYPES.filter((t) => t.fields.some((f) => f.key === "pooling")).map((t) => t.id);
+  assert.deepEqual(withPooling, ["contract", "timeCard"]);
+  const policy = SELECT_PRODUCT_TYPES[0].fields.find((f) => f.key === "pooling")!;
+  assert.deepEqual(policy.options, ["Hard pooling", "Soft pooling", "No pooling"]);
+});
+
+test("max media per parking space is asked, and checked, only with hard or soft pooling", () => {
+  const product = { ...base, sp_timeCard_1_name: "Week pass", sp_timeCard_1_oneTimeFee: "50", sp_timeCard_1_carParks: "1001", sp_timeCard_1_description: "A week." };
+  const media = SELECT_PRODUCT_TYPES.find((t) => t.id === "timeCard")!.fields.find((f) => f.key === "maxMedia")!;
+  assert.ok(!selectFieldShown({ ...product, sp_timeCard_1_pooling: "No pooling" }, "timeCard", 1, media));
+  assert.ok(selectFieldShown({ ...product, sp_timeCard_1_pooling: "Soft pooling" }, "timeCard", 1, media));
+  assert.match(errorsOf({ ...product, sp_timeCard_1_pooling: "Hard pooling", sp_timeCard_1_maxMedia: "0" }).sp_timeCard_1_maxMedia ?? "", /at least 1/);
+  assert.equal(errorsOf({ ...product, sp_timeCard_1_pooling: "Hard pooling", sp_timeCard_1_maxMedia: "3" }).sp_timeCard_1_maxMedia, undefined);
+  assert.equal(errorsOf({ ...product, sp_timeCard_1_pooling: "No pooling", sp_timeCard_1_maxMedia: "0" }).sp_timeCard_1_maxMedia, undefined, "a hidden value left from before blocks nothing");
+  assert.equal(errorsOf({ ...product, sp_timeCard_1_pooling: "Hard pooling" }).sp_timeCard_1_maxMedia, undefined, "optional: the description may answer it");
 });

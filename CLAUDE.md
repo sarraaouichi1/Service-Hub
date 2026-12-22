@@ -432,6 +432,14 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   productSheets.ts — the team's text), and the sheet's fields under *Key
   figures*. Only the description, name, what the customer pays and the car
   parks are required; the other figures may be left to the description.
+- **Pooling (v1.14) is a field on contract parker and time card products
+  only** (`POOLING_POLICIES`: hard, soft, no pooling — definitions from the
+  entervo.core help, smart select → General Information). *Max media per
+  parking space* (rule 58, a whole number from 1) is asked only with hard or
+  soft pooling: `shownWhen` on a field hides it, and `selectFieldShown`
+  keeps a hidden field out of the checks and the configuration view, so a
+  value left from before never blocks a request unseen. "Visible from" uses
+  the same mechanism.
 - **The Excel import doesn't read these three sheets yet**: their template
   carries example answers in the value column, so the input cells need a
   filled-in customer sheet to pin down. `test/selectTenantMobility.test.ts`

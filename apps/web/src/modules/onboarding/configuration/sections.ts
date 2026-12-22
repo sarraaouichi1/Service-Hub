@@ -1,7 +1,7 @@
 import {
   CAR_PARK_FIELDS, CONNECT_SERVICES, PAYMENT_METHOD_LABELS, RUNS_ON_CONNECT, SELECT_PRODUCT_SLOTS, SELECT_PRODUCT_TYPES, SERVICE_FEE_TYPES, WEEKDAYS,
   E_RECEIPT_OPTIONS, askedFor, eReceiptOptions, facilityAsks, needsFacilities, needsPaymentProvider, parseProducts, pspDefinition,
-  selectProductKey, selectProductUsed,
+  selectFieldShown, selectProductKey, selectProductUsed,
   validationGeneratedUrls, validationLocationId,
 } from "@service-hub/shared";
 import type { Facility } from "@service-hub/shared";
@@ -253,7 +253,7 @@ export function buildConfigurationSections(
         .map(n => ({
           id: `select-${type.id}-${n}`,
           title: `${type.title} ${n} — ${dash(value(type.id, n, "name"))}`,
-          rows: type.fields.filter(f => f.key !== "name").map(f => {
+          rows: type.fields.filter(f => f.key !== "name" && selectFieldShown(data as Record<string, unknown>, type.id, n, f)).map(f => {
             const v = value(type.id, n, f.key);
             return [f.label.replace(/\?$/, ""), f.kind === "carParks"
               ? String(v ?? "").split(",").filter(Boolean).map(facilityName).join(", ") || "—"

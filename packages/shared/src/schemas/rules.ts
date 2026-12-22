@@ -291,6 +291,13 @@ export const VALIDATION_RULES: RuleDefinition[] = [
     check: (value) => digitsOnly.test(value),
   },
   {
+    id: 58, key: "maxMediaPerSpace", field: "Max Media per Parking Space (pooling)", category: "System", type: "Digits",
+    pattern: "^[1-9]\\d*$", severity: "error", active: true,
+    description: "How many media (licence plates, cards, transponders) share one pooled product",
+    message: "Max media per parking space must be a whole number of at least 1",
+    check: (value) => /^[1-9]\d*$/.test(value),
+  },
+  {
     id: 30, key: "contractMaxBookings", field: "Maximum Bookings", category: "System", type: "Digits",
     pattern: "^\\d+$", severity: "error", active: true,
     description: "Maximum product sale limit",

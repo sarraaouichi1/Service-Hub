@@ -125,8 +125,23 @@ const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok 
   check("the products open with how to describe them", body.includes("How to describe your products") && (await count('.select-guide-intro a[href*="smart-select/ss-products"]')) === 1);
   const guide = await page.locator(".select-guide-questions").first().innerText();
   check("beside the description, the type's guiding questions and example", guide.includes("Cancellation notice period (months)?") && guide.includes("Example: Monthly Employee Parking"));
+  // Pooling: contract parker and time card only; max media follows the policy.
+  const policy = 'select[name="sp_contract_1_pooling"]';
+  check("a contract parker product asks its pooling policy", (await page.locator(`${policy} option`).allTextContents()).join("|") === "Select…|Hard pooling|Soft pooling|No pooling");
+  check("…and max media only once pooling is chosen", (await count('input[name="sp_contract_1_maxMedia"]')) === 0);
+  await page.selectOption(policy, "Hard pooling");
+  check("hard pooling asks max media per parking space", (await count('input[name="sp_contract_1_maxMedia"]')) === 1);
+  await page.fill('input[name="sp_contract_1_maxMedia"]', "3");
+  await page.locator(policy).scrollIntoViewIfNeeded();
+  await shot("select-pooling");
+  await page.selectOption(policy, "No pooling");
+  check("no pooling: max media isn't asked", (await count('input[name="sp_contract_1_maxMedia"]')) === 0);
+  await page.click('button:has-text("Add time card product")');
+  check("a time card product asks it too", (await count('select[name="sp_timeCard_1_pooling"]')) === 1);
+  await page.click('button[aria-label="Remove Time card 1"]');
   await page.click('button:has-text("Add prepaid product")');
   check("each type has its own questions", (await page.locator('section[aria-label="Prepaid 1"] .select-guide-questions').innerText()).includes("Low-balance notification threshold?"));
+  check("…and prepaid has no pooling", (await count('select[name="sp_prepaid_1_pooling"]')) === 0);
   await page.click('button[aria-label="Remove Prepaid 1"]');
   await page.click('button:has-text("Add contract parker product")');
   check("a second product column", (await count('input[name="sp_contract_2_name"]')) === 1);

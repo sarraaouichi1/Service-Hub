@@ -273,17 +273,45 @@ export interface SelectProductFieldDef {
   key: SelectProductField;
   label: string;
   required?: boolean;
-  kind?: "text" | "number" | "yesNo" | "date" | "carParks" | "long";
+  kind?: "text" | "number" | "yesNo" | "date" | "carParks" | "long" | "choice";
   placeholder?: string;
+  hint?: string;
+  /** For `choice`. */
+  options?: readonly string[];
   rule?: FormTextKey;
+  /**
+   * Asked only while another field of the same product has one of these
+   * values. A hidden field is neither checked nor shown in the configuration,
+   * so a value left from before can't block a request unseen.
+   */
+  shownWhen?: { field: SelectProductField; oneOf: readonly string[] };
 }
+
+/**
+ * Pooling: one product or parking space, used with several media (licence
+ * plates, transponders, cards). With hard pooling a second medium inside
+ * pays as a short-term parker at the pay station; with soft pooling it is a
+ * registered short-term parker billed through smart select. From the
+ * entervo.core help, smart select → General Information.
+ */
+export const POOLING_POLICIES = ["Hard pooling", "Soft pooling", "No pooling"] as const;
+const pooling = [
+  {
+    key: "pooling", label: "Pooling policy", kind: "choice", options: POOLING_POLICIES,
+    hint: "Hard: a second medium inside pays as a short-term parker · Soft: it is billed through smart select",
+  },
+  {
+    key: "maxMedia", label: "Max media per parking space", kind: "number", placeholder: "3", rule: "maxMediaPerSpace",
+    shownWhen: { field: "pooling", oneOf: ["Hard pooling", "Soft pooling"] },
+  },
+] as const satisfies readonly SelectProductFieldDef[];
 
 const common = {
   description: { key: "description", label: "Description of the product", required: true, kind: "long" },
   carParks: { key: "carParks", label: "Car parks it is available at", required: true, kind: "carParks" },
   adminApproval: { key: "adminApproval", label: "Admin approval required before use?", kind: "yesNo" },
   visible: { key: "visible", label: "Visible to the end user?", kind: "yesNo" },
-  visibleFrom: { key: "visibleFrom", label: "Visible from", kind: "date" },
+  visibleFrom: { key: "visibleFrom", label: "Visible from", kind: "date", shownWhen: { field: "visible", oneOf: ["Yes"] } },
   notes: { key: "notes", label: "Additional information for our team", kind: "long" },
 } as const satisfies Record<string, SelectProductFieldDef>;
 
@@ -299,6 +327,7 @@ export const SELECT_PRODUCT_TYPES: readonly { id: SelectProductType; title: stri
       { key: "minTerm", label: "Minimum lease term (months)", kind: "number", placeholder: "1", rule: "contractMinLeaseMonths" },
       { key: "noticePeriod", label: "Notice period (months)", kind: "number", placeholder: "1", rule: "contractNoticePeriod" },
       { key: "maxBookings", label: "Maximum number of bookings", kind: "number", placeholder: "200", rule: "contractMaxBookings" },
+      ...pooling,
       common.notes,
     ],
   },
@@ -310,6 +339,7 @@ export const SELECT_PRODUCT_TYPES: readonly { id: SelectProductType; title: stri
       { key: "oneTimeFee", label: "One-time fee", required: true, kind: "number", placeholder: "50", rule: "timeCardFee" },
       common.description, common.carParks, common.adminApproval, common.visible, common.visibleFrom,
       { key: "period", label: "Time period", placeholder: "e.g. 1 day, 1 week, 1 month" },
+      ...pooling,
       common.notes,
     ],
   },
@@ -461,6 +491,13 @@ export function selectProductUsed(values: Record<string, unknown>, type: SelectP
     const v = values[selectProductKey(type, n, f.key)];
     return typeof v === "string" ? v.trim() !== "" : false;
   });
+}
+
+/** Whether a product's field is asked, given what else is filled in (`shownWhen`). */
+export function selectFieldShown(values: Record<string, unknown>, type: SelectProductType, n: number, field: SelectProductFieldDef): boolean {
+  if (!field.shownWhen) return true;
+  const other = values[selectProductKey(type, n, field.shownWhen.field)];
+  return typeof other === "string" && field.shownWhen.oneOf.includes(other);
 }
 
 /** Whether the form asks this field for these products: on one of their sheets, or one of them has no sheet. */
