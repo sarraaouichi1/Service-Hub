@@ -120,6 +120,7 @@ const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok 
   await login("sales@scheidt-bachmann.de");
   await openBell();
   const salesNote = page.locator(".notif-item", { hasText: "Delivery Check: Manchester Arena" }).first();
+  await salesNote.waitFor({ timeout: 10000 }).catch(() => {});
   check("Sales sees the Delivery Check in the bell", await salesNote.isVisible());
   check("marked as new", (await salesNote.getAttribute("class")).includes("unread"));
   await shot("42-sales-bell");
