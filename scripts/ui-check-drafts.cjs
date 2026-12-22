@@ -143,6 +143,8 @@ const withSecrets = (d) => ({
   await page.click('dialog.duplicate-dialog .modal-actions button:has-text("Continue as a change request")');
   await page.waitForURL(/\/onboarding\/installations\/\d+\/change\?fromDraft=\d+/);
   await page.waitForSelector(".carried-banner");
+  // The banner draws before the comparison with the live installation is in.
+  await page.waitForFunction(() => document.querySelector(".carried-banner")?.textContent?.includes("CC-Annex"), null, { timeout: 5000 }).catch(() => {});
   const carried = await page.locator(".carried-banner").innerText();
   check("the change form says what was carried over", carried.includes("CC-Annex") && carried.includes("Annex P1"), carried);
   check("and what will change, against the live installation", (await page.locator(".change-summary").innerText()).includes("Annex P1"));

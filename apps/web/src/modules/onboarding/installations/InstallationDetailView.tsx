@@ -1,12 +1,14 @@
 import { Fragment, useState, type FormEvent } from "react";
 import { Link, getRouteApi } from "@tanstack/react-router";
-import { OPEN_STATUSES } from "@service-hub/shared";
+import { OPEN_STATUSES, formatDay, lastActiveDay, type CancellationView } from "@service-hub/shared";
 import { Icon } from "../../../components/Icon";
 import { AsyncSection } from "../../../components/AsyncSection";
 import { Field } from "../../../components/Field";
 import { ApiError, type InstallationDetail } from "../../../api";
 import { STATUS_MAP } from "../../../data/display";
-import { useInstallation, useLinkCustomerUser, useUnlinkCustomerUser, usePsps } from "../../../queries";
+import { useInstallation, useInstallationCancellations, useLinkCustomerUser, useUnlinkCustomerUser, usePsps } from "../../../queries";
+import { CancellationCard } from "../cancellations/CancellationCard";
+import { RecordCancellationDialog } from "../cancellations/RecordCancellationDialog";
 import { useAuth } from "../../auth/useAuth";
 import type { ProjectStatus } from "../../../types";
 
@@ -35,9 +37,14 @@ export function InstallationDetailView() {
 function Detail({ inst }: { inst: InstallationDetail }) {
   const { can } = useAuth();
   const psps = usePsps();
-  const open = inst.requests.find((r) => r.kind === "change" && OPEN.includes(r.status));
+  const openChange = inst.requests.find((r) => r.kind === "change" && OPEN.includes(r.status));
   const canChange = can("installation:change");
   const active = inst.products.filter((p) => p.status === "active");
+  const cancellations = useInstallationCancellations(inst.id);
+  const [recording, setRecording] = useState(false);
+  const open = (cancellations.data?.cancellations ?? []).filter((c) => c.status === "scheduled" || c.status === "due");
+  // The open cancellation a product is in, if any: its row says when it ends.
+  const endingOf = (product: string): CancellationView | undefined => open.find((c) => c.products.some((p) => p.id === product));
   const pspName = inst.payment?.provider ? psps.data?.find((p) => p.id === inst.payment!.provider)?.name ?? inst.payment.provider : "";
 
   return (
@@ -50,8 +57,14 @@ function Detail({ inst }: { inst: InstallationDetail }) {
             {inst.customer.partner ? ` · ${inst.customer.partner}` : ""}{inst.country ? ` · ${inst.country}` : ""}
           </div>
         </div>
+        <div className="installation-actions">
+        {can("installation:cancel") && active.length > 0 && (
+          <button type="button" className="btn btn-secondary" onClick={() => setRecording(true)}>
+            <Icon name="calendar" size={14} /> Record cancellation
+          </button>
+        )}
         {canChange && (
-          open ? (
+          openChange ? (
             <span className="text-muted small" title="One change at a time">A change is in progress</span>
           ) : (
             <Link to="/onboarding/installations/$id/change" params={{ id: String(inst.id) }} search={{ focus: undefined }} className="btn btn-primary">
@@ -59,14 +72,15 @@ function Detail({ inst }: { inst: InstallationDetail }) {
             </Link>
           )
         )}
+        </div>
       </div>
 
-      {open && (
+      {openChange && (
         <div className="inst-banner" role="status">
           <Icon name="clock" size={16} />
           <div>
-            <strong>Change in progress</strong> — <Link to="/onboarding/projects/$id" params={{ id: String(open.id) }}>request #{open.id}</Link>, {STATUS_MAP[open.status as ProjectStatus]?.label ?? open.status}.
-            <ul>{open.changeSummary.map((line) => <li key={line}>{line}</li>)}</ul>
+            <strong>Change in progress</strong> — <Link to="/onboarding/projects/$id" params={{ id: String(openChange.id) }}>request #{openChange.id}</Link>, {STATUS_MAP[openChange.status as ProjectStatus]?.label ?? openChange.status}.
+            <ul>{openChange.changeSummary.map((line) => <li key={line}>{line}</li>)}</ul>
             The installation below changes when DevOps applies it.
           </div>
         </div>
@@ -79,7 +93,16 @@ function Detail({ inst }: { inst: InstallationDetail }) {
           {inst.products.map((p) => (
             <div key={p.id} className="admin-table-row" data-product={p.product}>
               <div className="strong">{p.name}</div>
-              <div><span className={`badge ${p.status === "active" ? "badge-onboarded" : "badge-draft"}`}>{p.status === "active" ? "Active" : "Removed"}</span></div>
+              <div>
+                {(() => {
+                  const ending = endingOf(p.product);
+                  if (ending?.status === "due") return <span className="badge badge-rejected">Switch-off pending</span>;
+                  return <>
+                    <span className={`badge ${p.status === "active" ? "badge-onboarded" : "badge-draft"}`}>{p.status === "active" ? "Active" : "Removed"}</span>
+                    {ending && <span className="product-ending">Cancelled: active until {formatDay(lastActiveDay(ending.endsOn))}</span>}
+                  </>;
+                })()}
+              </div>
               <div className="mono small">{p.purchaseNumber || "—"}</div>
               <div className="mono small">{p.salesOrderNumber || "—"}</div>
               <div className="small">{p.contractValidUntil ? date(p.contractValidUntil) : "—"}</div>
@@ -89,6 +112,19 @@ function Detail({ inst }: { inst: InstallationDetail }) {
         </div>
         {active.length === 0 && <p className="text-muted small">No active product.</p>}
       </section>
+
+      {(cancellations.data?.cancellations.length ?? 0) > 0 && (
+        <section className="inst-section" aria-labelledby="inst-cancellations">
+          <h2 id="inst-cancellations" className="admin-section-title"><Icon name="calendar" size={16} /> Cancellations</h2>
+          <div className="cancellation-list">
+            {cancellations.data!.cancellations.map((c) => <CancellationCard key={c.id} c={c} />)}
+          </div>
+        </section>
+      )}
+      {recording && (
+        <RecordCancellationDialog installationId={inst.id} installationName={inst.name} onClose={() => setRecording(false)}
+          products={active.map((p) => ({ id: p.product, name: p.name, taken: Boolean(endingOf(p.product)) }))} />
+      )}
 
       <section className="inst-section" aria-labelledby="inst-facilities">
         <h2 id="inst-facilities" className="admin-section-title"><Icon name="mapPin" size={16} /> Car parks</h2>

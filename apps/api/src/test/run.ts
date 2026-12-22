@@ -10,12 +10,13 @@ import { buildServer } from "../server.js";
 import { syncRules } from "../data/syncRules.js";
 import { prisma } from "../db.js";
 import { resetLoginRateLimits } from "../auth/rateLimit.js";
-import { DEMO_ACCOUNTS, DEMO_PASSWORD } from "@service-hub/shared";
+import { DEMO_ACCOUNTS, DEMO_PASSWORD, addDays, cancellationToday, formatDay } from "@service-hub/shared";
 import { deliveryConfig, settle } from "../notify/delivery.js";
 import { announce } from "../notify/workflow.js";
 import { decodeMime, startFakeSmtp, startFakeTeams } from "./fakes.js";
 import { makeWorkbook } from "./workbook.js";
 import { syncInstallations } from "../data/installations.js";
+import { runCancellationCheck } from "../data/cancellations.js";
 
 let failed = 0;
 /**
@@ -1454,7 +1455,7 @@ async function main() {
     const { modulePermissions } = await import("../auth/session.js");
     check("with Patch Management on, DevOps holds its permissions", modulePermissions(["DevOps"], { patch: true }).filter((p) => p.startsWith("patch:")), ["patch:read", "patch:schedule"]);
     check("switched off, nobody does — administrators included", [modulePermissions(["DevOps"], { patch: false }), modulePermissions(["Admin"], { patch: false })].some((ps) => ps.some((p) => p.startsWith("patch:"))), false);
-    check("and nothing else is taken away", modulePermissions(["DevOps"], { patch: false }), ["project:read", "project:read-any", "project:deploy", "template:read", "installation:read"]);
+    check("and nothing else is taken away", modulePermissions(["DevOps"], { patch: false }), ["project:read", "project:read-any", "project:deploy", "template:read", "installation:read", "installation:cancel"]);
     const devops = (await login("devops@scheidt-bachmann.de")).cookie;
     const ticket = await call("/api/patch/inquiries", { method: "POST", cookie: devops, body: JSON.stringify({ message: "Audit check inquiry" }) });
     check("a patch inquiry is recorded in the audit trail", [ticket.status, ((await call("/api/audit-log?action=patch.inquiry-sent&limit=1", { cookie: admin.cookie })).body as { entries: { actorRoles: string[] }[] }).entries[0]?.actorRoles], [201, ["DevOps"]]);
@@ -1554,6 +1555,112 @@ async function main() {
 
     await removeProject(sp.id);
     await prisma.user.deleteMany({ where: { email: { in: ["be.one@example.com", "be.two@example.com", "nl.one@example.com"] } } });
+  }
+
+  // ── v1.12: cancellations — end date, notice, switch-off, invoicing ──────
+  {
+    const post = (path: string, cookie: string, body: unknown) => call(path, { method: "POST", cookie, body: JSON.stringify(body) });
+    const patch = (path: string, cookie: string, body: unknown) => call(path, { method: "PATCH", cookie, body: JSON.stringify(body) });
+    const pmC = (await login(PM)).cookie;
+    const salesC = (await login(SALES)).cookie;
+    const devC = (await login("devops@scheidt-bachmann.de")).cookie;
+    const custC = (await login(CUSTOMER)).cookie;
+    const nlC = (await login("partner@scheidt-bachmann.de")).cookie;
+
+    // A live installation to cancel: onboarded the usual way.
+    const sub = (await post("/api/projects/submit", pmC, {
+      ...DEMO_ONBOARDING_DRAFT, opName: "Cancellation Test", opId: "61388", siteName: "Cancellation Test", country: "GB", salesApproved: true, contractDate: "2029-06-30",
+    })).body?.project as { id: number; version: number };
+    const rel = (await patch(`/api/projects/${sub.id}`, salesC, { status: "approved", salesOrderNumber: "4500661388", version: sub.version })).body?.project as { version: number };
+    const live = (await patch(`/api/projects/${sub.id}`, devC, { status: "onboarded", version: rel.version })).body?.project as { installationId: number };
+    const instId = live.installationId;
+    check("an installation to cancel", typeof instId, "number");
+    const product = (await prisma.productSubscription.findFirst({ where: { installationId: instId } }))!.product;
+
+    const today = cancellationToday();
+    const endsOn = addDays(today, 20);
+    const record = (cookie: string, body: Record<string, unknown>) => post(`/api/installations/${instId}/cancellations`, cookie, body);
+    check("a customer can't record one", (await record(custC, { products: [product], endsOn, reference: "x" })).status, 403);
+    check("nor a partner of another country", (await record(nlC, { products: [product], endsOn, reference: "x" })).status, 404);
+    check("it needs the customer's reference", (await record(pmC, { products: [product], endsOn, reference: "" })).body?.fieldErrors, { reference: "Give the customer's reference — their letter, or the sales team's message" });
+    check("and a real date", (await record(pmC, { products: [product], endsOn: "2027-02-30", reference: "x" })).status, 422);
+    check("only products the installation has", (await record(pmC, { products: ["mobility-connect"], endsOn, reference: "x" })).status, 422);
+
+    // Withdrawn before its date: nothing happens to the product.
+    const first = await record(pmC, { products: [product], endsOn, reference: "Letter 2026-12-01" });
+    const firstId = (first.body?.cancellation as { id: number })?.id;
+    check("a requester records the customer's cancellation", first.status, 201);
+    check("the same product can't be cancelled twice", (await record(salesC, { products: [product], endsOn, reference: "y" })).status, 409);
+    check("withdrawing needs a reason", (await post(`/api/cancellations/${firstId}/withdraw`, pmC, {})).status, 422);
+    check("the ISA team withdraws it when the customer changes their mind",
+      ((await post(`/api/cancellations/${firstId}/withdraw`, salesC, { reason: "Customer extended the contract" })).body?.cancellation as { status: string })?.status, "withdrawn");
+    await settle();
+
+    // The real one, recorded by the ISA team.
+    const c = (await record(salesC, { products: [product], endsOn, reference: "Sales team DE, ticket 4711", note: "Both sites" })).body?.cancellation as { id: number };
+    await settle();
+    const notes = (event: string) => prisma.notification.findMany({ where: { cancellationId: c.id, event } });
+    const devopsUser = (await prisma.user.findUnique({ where: { email: "devops@scheidt-bachmann.de" } }))!;
+    const salesUser = (await prisma.user.findUnique({ where: { email: SALES } }))!;
+    check("DevOps is told a site's contract will end", (await notes("cancellation-recorded")).some((n) => n.userId === devopsUser.id), true);
+    check("…but not the ISA member who recorded it", (await notes("cancellation-recorded")).some((n) => n.userId === salesUser.id), false);
+    check("the e-mails are written to the message log", (await prisma.outboundMessage.count({ where: { event: "cancellation-recorded", channel: "email" } })) > 0, true);
+    const listed = ((await call(`/api/installations/${instId}/cancellations`, { cookie: pmC })).body?.cancellations as { id: number; status: string }[]);
+    check("the installation lists its cancellations, newest first", listed.map((x) => [x.id, x.status]), [[c.id, "scheduled"], [firstId, "withdrawn"]]);
+
+    const run = async (day: string) => { await runCancellationCheck({ now: new Date(`${day}T10:00:00+01:00`), force: true }); await settle(); };
+    await run(addDays(endsOn, -15));
+    check("no notice before the notice period", (await notes("cancellation-notice")).length, 0);
+    await run(addDays(endsOn, -14));
+    const notice = await notes("cancellation-notice");
+    check("14 days before, DevOps is told the date", notice.some((n) => n.userId === devopsUser.id && n.category === "update" && n.title.startsWith(`Deactivation on ${formatDay(endsOn)}`)), true);
+    check("…and the ISA team asked to stop invoicing", notice.some((n) => n.userId === salesUser.id && n.category === "action" && n.task === "invoicing"), true);
+    await run(addDays(endsOn, -13));
+    check("the notice goes out once", (await notes("cancellation-notice")).length, notice.length);
+    check("the product is still active before the date", (await prisma.productSubscription.findFirst({ where: { installationId: instId, product } }))?.status, "active");
+    check("DevOps can't confirm a switch-off before the date", (await post(`/api/cancellations/${c.id}/deactivation-done`, devC, {})).status, 409);
+
+    // The hub was off on the date: two days later it catches up.
+    await run(addDays(endsOn, 2));
+    const sub2 = await prisma.productSubscription.findFirst({ where: { installationId: instId, product } });
+    check("on the date the hub switches the product off, kept as history", [sub2?.status, sub2?.removedAt?.toISOString().slice(0, 10)], ["removed", endsOn]);
+    check("the cancellation waits for the switch-off", (await prisma.cancellation.findUnique({ where: { id: c.id } }))?.status, "due");
+    check("the installation's history says so", (await prisma.installationRevision.findFirst({ where: { installationId: instId }, orderBy: { id: "desc" } }))?.summary[0]?.includes("switched off — cancelled"), true);
+    check("…and the audit log", await prisma.auditEntry.count({ where: { action: "cancellation.deactivated", targetId: String(c.id) } }), 1);
+    check("DevOps is asked to switch it off on the customer's system", (await notes("cancellation-due")).some((n) => n.userId === devopsUser.id && n.task === "switch-off" && n.category === "action"), true);
+    const reminders = await prisma.outboundMessage.count({ where: { event: "cancellation-reminder" } });
+    check("late, both teams are reminded by e-mail", reminders > 0, true);
+    await run(addDays(endsOn, 2));
+    check("once a day", await prisma.outboundMessage.count({ where: { event: "cancellation-reminder" } }), reminders);
+    check("no administrator yet", (await notes("cancellation-overdue")).length, 0);
+    await run(addDays(endsOn, 3));
+    check("3 days late an administrator is copied in", (await notes("cancellation-overdue")).length > 0, true);
+    const overdue = (await notes("cancellation-overdue")).length;
+    await run(addDays(endsOn, 4));
+    check("…once", (await notes("cancellation-overdue")).length, overdue);
+
+    const waiting = (await call("/api/cancellations/waiting", { cookie: devC })).body as { switchOff: number };
+    check("DevOps sees it waiting", waiting.switchOff >= 1, true);
+    check("only DevOps confirms the switch-off", (await post(`/api/cancellations/${c.id}/deactivation-done`, salesC, {})).status, 403);
+    check("only the ISA team confirms invoicing", (await post(`/api/cancellations/${c.id}/invoicing-stopped`, devC, {})).status, 403);
+    const off = await post(`/api/cancellations/${c.id}/deactivation-done`, devC, {});
+    check("DevOps confirms the switch-off", [(off.body?.cancellation as { status: string; switchedOffBy: string })?.status, (off.body?.cancellation as { switchedOffBy: string })?.switchedOffBy], ["due", devopsUser.name]);
+    check("…its reminders stop", (await prisma.notification.count({ where: { cancellationId: c.id, task: "switch-off", handledAt: null } })), 0);
+    check("…not twice", (await post(`/api/cancellations/${c.id}/deactivation-done`, devC, {})).status, 409);
+    const stopped = await post(`/api/cancellations/${c.id}/invoicing-stopped`, salesC, {});
+    check("the ISA team confirms invoicing stopped: done", (stopped.body?.cancellation as { status: string })?.status, "done");
+    check("…its reminders stop too", (await prisma.notification.count({ where: { cancellationId: c.id, task: "invoicing", handledAt: null } })), 0);
+    check("both confirmations are in the audit log", await prisma.auditEntry.count({ where: { targetType: "cancellation", targetId: String(c.id), action: { in: ["cancellation.switched-off", "cancellation.invoicing-stopped"] } } }), 2);
+    check("a done cancellation can't be withdrawn", (await post(`/api/cancellations/${c.id}/withdraw`, pmC, { reason: "x" })).status, 409);
+    const before = await prisma.outboundMessage.count({ where: { event: "cancellation-reminder" } });
+    await run(addDays(endsOn, 5));
+    check("nothing more is sent once done", await prisma.outboundMessage.count({ where: { event: "cancellation-reminder" } }), before);
+
+    check("the daily check runs once a day", [(await runCancellationCheck()).ran, (await runCancellationCheck()).ran].includes(false), true);
+    check("the notice period is a setting", (await call("/api/settings", { method: "PATCH", cookie: (await login("admin@scheidt-bachmann.de")).cookie, body: JSON.stringify({ cancellationNoticeDays: 0 }) })).status, 422);
+
+    await prisma.notification.deleteMany({ where: { cancellationId: { in: [c.id, firstId] } } });
+    await removeProject(sub.id);
   }
 
   // ── Sign out ────────────────────────────────────────────────────────────

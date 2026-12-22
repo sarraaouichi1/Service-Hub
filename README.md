@@ -322,6 +322,28 @@ Both are in the sidebar under **Projects**, for every role.
   After 90 days a notification moves to Archived. The bell keeps the newest
   ten and links to the page.
 
+## Cancellations (v1.12)
+
+When a customer cancels a product, whoever receives it — the onboarding team,
+the local technician (requester or partner) or the sales admin (ISA team) —
+opens the installation and clicks **Record cancellation**: the products, the
+date they go off, and the customer's reference. The dialog says which is the
+last day they work ("off from 14.04" = active until 13.04).
+
+- DevOps and the ISA team are told at once (in the hub, by e-mail and in Teams).
+- **14 days before** (Settings → Cancellations), DevOps hears the date and the
+  ISA team is asked to stop invoicing, with the sales order and purchase numbers.
+- **On the date** the hub switches the products off itself: removed, kept as
+  purchase history, in the installation's history and the audit log.
+- Then DevOps confirms **Deactivation done** (switched off on the customer's
+  system) and the ISA team **Invoicing stopped**. Until each confirms they are
+  reminded daily by e-mail; after 3 days late an administrator is copied in.
+- Both confirmed: done. Before the date it can be **withdrawn**, with a reason.
+
+The **Cancellations** page lists what is open, what waits for you first, and
+what is done or withdrawn. The check runs once a day (German time) and catches
+up if the hub was off.
+
 ## Requests organised by country (v1.11)
 
 Requesters and partners see and work on the requests and installations of
@@ -439,6 +461,7 @@ node scripts/ui-check-products.cjs       # smart select / smart tenant / mobilit
 node scripts/ui-check-settings.cjs       # personal settings: profile, password rule, sessions, sign-ins; when a draft is saved
 node scripts/ui-check-inbox.cjs          # Notifications page (action needed, handled, read/unread, filters) and My activity
 node scripts/ui-check-ereceipt.cjs       # e-receipt screen by screen, and DevOps handing the credentials to the requester
+node scripts/ui-check-cancellations.cjs  # a cancellation recorded, withdrawn, switched off on its date, confirmed by DevOps and the ISA team
 ```
 
 `ui-check.cjs` uses the partner's seeded draft and invites `ola.operator@example.com`:

@@ -30,6 +30,7 @@ import { NotificationsView } from "./modules/onboarding/inbox/NotificationsView"
 import { InstallationsView } from "./modules/onboarding/installations/InstallationsView";
 import { InstallationDetailView } from "./modules/onboarding/installations/InstallationDetailView";
 import { InstallationChangeView } from "./modules/onboarding/installations/InstallationChangeView";
+import { CancellationsView } from "./modules/onboarding/cancellations/CancellationsView";
 import { AccountSettingsView } from "./modules/onboarding/views/settings/AccountSettingsView";
 import { PrivacySecurityView } from "./modules/onboarding/views/settings/PrivacySecurityView";
 import { NotificationPreferencesView } from "./modules/onboarding/views/settings/NotificationPreferencesView";
@@ -224,6 +225,13 @@ const installationRoute = createRoute({
   path: "installations/$id",
   component: InstallationDetailView,
   staticData: { title: "Installations — Installation" } satisfies RouteStaticData,
+});
+
+const cancellationsRoute = createRoute({
+  getParentRoute: () => onboardingRoute,
+  path: "cancellations",
+  component: CancellationsView,
+  staticData: { title: "Cancellations" } satisfies RouteStaticData,
 });
 
 /** `focus` opens the form at a section: products, cells or facilities. */
@@ -466,6 +474,7 @@ export const routeTree = rootRoute.addChildren([
     installationsRoute,
     installationRoute,
     installationChangeRoute,
+    cancellationsRoute,
     accountSettingsRoute,
     privacySecurityRoute,
     notificationPreferencesRoute,

@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { DEFAULT_PLATFORM_CONFIG } from "../data/seed-data.js";
 import { audit } from "../data/audit.js";
-import { valueChanges, type AuditTargetType } from "@service-hub/shared";
+import { cancellationSettingsSchema, valueChanges, type AuditTargetType } from "@service-hub/shared";
 import type { Prisma } from "@prisma/client";
 import { requirePermission } from "../rbac/guard.js";
 
@@ -33,7 +33,7 @@ const settingsSchema = z.object({
   autoExportOnApprove: z.boolean().optional(),
   sessionTimeout: z.string().optional(),
   exportFormat: z.string().optional(),
-});
+}).extend(cancellationSettingsSchema.shape);
 
 function fieldErrorsFrom(issues: z.ZodError["issues"]) {
   const fieldErrors: Record<string, string> = {};

@@ -86,6 +86,11 @@ rewrites data says so in its notes and rolls back by restoring the snapshot.
 
 ## Operating notes
 
+- **Cancellations' daily check runs inside the API** (on start, then hourly;
+  it acts once per German calendar day). No scheduler or cron job is needed,
+  and with several API tasks it still runs once: the day is claimed in the
+  database. A hub that was stopped catches up on its next start.
+
 - One API instance is the supported setup for now: the sign-in rate limit is
   kept in memory. Several instances work, but each counts failed sign-ins on
   its own.

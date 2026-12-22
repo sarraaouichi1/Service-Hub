@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { Link, Outlet, getRouteApi, useMatches, useNavigate } from "@tanstack/react-router";
 import { countByStatus } from "../../data/display";
-import { useDrafts, useMarkNotifications, useNotifications, useProjects } from "../../queries";
+import { useCancellationsWaiting, useDrafts, useMarkNotifications, useNotifications, useProjects } from "../../queries";
 import { AccountMenu, AppHeader, Button, Icon, ThemeMenu, useDismiss, useSidebarCollapsed } from "../../design-system";
 import { OnboardingProvider } from "./context/OnboardingProvider";
 import { useOnboarding } from "./context/onboardingContext";
@@ -42,6 +42,7 @@ function OnboardingShell() {
   // The bell's query: the sidebar's badge and the bell share one request.
   const unread = useNotifications(BELL).data?.counts.unread ?? 0;
   const { can } = useAuth();
+  const waiting = useCancellationsWaiting(can("project:deploy") || can("payment:confirm"));
   const [collapsed, setCollapsed] = useSidebarCollapsed();
 
   // The deepest matched route carries the page title, so the page bar stays in
@@ -57,6 +58,10 @@ function OnboardingShell() {
     { to: "/onboarding/drafts", icon: "fileText", label: "My drafts", badge: drafts.length, permission: "project:create" },
     { to: "/onboarding/projects", icon: "list", label: "All projects", badge: projects.filter(projectFocusFor(can).includes).length },
     { to: "/onboarding/installations", icon: "server", label: "Installations", fuzzy: true, permission: "installation:read" },
+    // Whoever records cancellations or confirms their steps; the badge counts what waits for this person.
+    ...(can("installation:cancel") || can("project:deploy") || can("payment:confirm")
+      ? [{ to: "/onboarding/cancellations", icon: "calendar", label: "Cancellations", badge: (waiting.data ? waiting.data.switchOff + waiting.data.invoicing : 0) || undefined, permission: "installation:read" } satisfies NavLink]
+      : []),
   ];
   // The person's own lists, apart from the shared project lists.
   const personalNav: NavLink[] = [

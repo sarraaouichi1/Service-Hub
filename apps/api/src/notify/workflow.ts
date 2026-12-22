@@ -170,7 +170,8 @@ function facts(p: Project, accountManager: string | null): [string, string][] {
 }
 
 /** A plain, table-based email: renders the same in Outlook as in a browser. */
-export function renderEmail(heading: string, lead: string, rows: [string, string][], url: string, accent: string) {
+export function renderEmail(heading: string, lead: string, rows: [string, string][], url: string, accent: string,
+  footer = "You receive this because you are the account manager for this partner.") {
   const html = `<!doctype html><html><body style="margin:0;padding:24px;background:#f3f4f6;font-family:Segoe UI,Arial,sans-serif;color:#1a1a1a">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e5e7eb">
 <tr><td style="height:4px;background:${accent}"></td></tr>
@@ -185,7 +186,7 @@ ${rows.map(([k, v]) => `<tr><td style="padding:8px 0;color:#6b7280;width:40%;bor
 </table></td></tr>
 <tr><td style="padding:20px 28px 28px"><a href="${escapeHtml(url)}" style="display:inline-block;padding:10px 18px;background:#111111;color:#ffffff;text-decoration:none;border-radius:20px;font-size:13px;font-weight:600">Open in Service Hub</a></td></tr>
 </table>
-<p style="max-width:600px;margin:12px auto 0;font-size:11px;color:#9ca3af">Sent by entervo Service Hub, Scheidt &amp; Bachmann. You receive this because you are the account manager for this partner.</p>
+<p style="max-width:600px;margin:12px auto 0;font-size:11px;color:#9ca3af">Sent by entervo Service Hub, Scheidt &amp; Bachmann. ${escapeHtml(footer)}</p>
 </body></html>`;
   const text = `${heading}\n\n${lead}\n\n${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}\n\nOpen in Service Hub: ${url}\n`;
   return { html, text };
@@ -208,10 +209,10 @@ export function renderCard(heading: string, lead: string, rows: [string, string]
 }
 
 /** Users holding a permission through a role other than Admin, which holds every one for access, not as a mailbox. */
-async function holdersOf(permission: Permission) {
+export async function holdersOf(permission: Permission) {
   const roles = (Object.keys(ROLE_PERMISSIONS) as UserRole[])
     .filter((role) => role !== "Admin" && ROLE_PERMISSIONS[role].includes(permission));
-  return prisma.user.findMany({ where: { status: "active", roles: { hasSome: roles } }, select: { id: true } });
+  return prisma.user.findMany({ where: { status: "active", roles: { hasSome: roles } }, select: { id: true, name: true, email: true } });
 }
 
 /**

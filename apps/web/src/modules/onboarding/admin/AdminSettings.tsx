@@ -102,6 +102,27 @@ function SettingsForm({ settings }: { settings: PlatformConfig }) {
           ))}
         </div>
 
+        {/* Cancellations: when the teams hear, and when an administrator is copied in. */}
+        <div className="card" style={{ gridColumn: "span 2", padding: 24 }}>
+          <div style={{ fontSize: 14, fontWeight: 700, color: "var(--navy)", marginBottom: 6 }}>Cancellations</div>
+          <p className="small text-muted" style={{ margin: "0 0 14px" }}>
+            DevOps and the ISA team are told this many days before a cancelled product goes off. From the date, both are reminded
+            daily until they confirm; an administrator is copied in once a confirmation is this many days late.
+          </p>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, maxWidth: 560 }}>
+            {([
+              { label: "Advance notice (days)", key: "cancellationNoticeDays", fallback: 14, max: 90 },
+              { label: "Copy an administrator after (days late)", key: "cancellationEscalationDays", fallback: 3, max: 30 },
+            ] as const).map((f) => (
+              <label key={f.key} className="form-group">
+                <span className="form-label">{f.label}</span>
+                <input type="number" className="form-input" min={1} max={f.max} value={cfg[f.key] ?? f.fallback}
+                  onChange={(e) => setCfg({ ...cfg, [f.key]: Math.max(1, Math.min(f.max, Number(e.target.value) || 1)) })} />
+              </label>
+            ))}
+          </div>
+        </div>
+
         {/* The newest entries; the whole trail is on the Audit log page. */}
         <Can permission="audit:read">
           <div className="card audit-recent" style={{ gridColumn: "span 2" }}>

@@ -14,6 +14,8 @@ export const TEST_REQUEST_NAMES = [
   "Test Inbox",
   // scripts/ui-check-ereceipt.cjs
   "Test e-receipt",
+  // scripts/ui-check-cancellations.cjs (prisma/test-cancellation-fixture.ts)
+  "Test Cancellation",
   // The name before the role was renamed, so older demo data is cleared too.
   "Test Project manager",
 ];
@@ -24,6 +26,8 @@ async function main() {
   const customers = [...new Set(projects.map((p) => p.customerId).filter((id): id is number => id !== null))];
   await prisma.project.deleteMany({ where: { id: { in: projects.map((p) => p.id) } } });
   await prisma.notification.deleteMany({ where: { projectId: { in: projects.map((p) => p.id) } } });
+  const cancellations = await prisma.cancellation.findMany({ where: { installationId: { in: installations } }, select: { id: true } });
+  await prisma.notification.deleteMany({ where: { cancellationId: { in: cancellations.map((c) => c.id) } } });
   await prisma.installation.deleteMany({ where: { id: { in: installations } } });
   // Only customers nothing else belongs to: a test may have attached to a real one.
   const removedCustomers = await prisma.customer.deleteMany({ where: { id: { in: customers }, installations: { none: {} }, projects: { none: {} }, users: { none: {} } } });

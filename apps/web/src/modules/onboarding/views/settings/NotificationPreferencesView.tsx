@@ -20,19 +20,27 @@ export function NotificationPreferencesView() {
       { when: "A request you submitted goes live", how: "In the hub" },
       { when: "A request you submitted is sent back or rejected", how: "In the hub, with the reason" },
       { when: "Someone comments on a request you submitted", how: "In the hub" },
+      { when: "The same, for your countries' requests", how: "In the hub" },
     );
   }
   if (can("payment:confirm")) {
     rows.push(
       { when: "A new request reaches the Delivery Check", how: "In the hub" },
       { when: "A request you rejected is reopened or withdrawn", how: "In the hub" },
+      { when: "A customer's cancellation is recorded", how: "In the hub and by e-mail" },
+      { when: "A cancelled product nears its date: stop invoicing", how: "In the hub and by e-mail, daily once overdue" },
     );
+  }
+  if (can("user:write")) {
+    rows.push({ when: "A cancellation's switch-off or invoicing stop is overdue", how: "In the hub and by e-mail" });
   }
   if (can("project:deploy")) {
     rows.push(
       { when: "A request is released to DevOps, or a change request arrives", how: "In the hub" },
       { when: "A request you sent back is resubmitted", how: "In the hub" },
       { when: "The submitter comments on a request you hold", how: "In the hub" },
+      { when: "A customer's cancellation is recorded, or nears its date", how: "In the hub and by e-mail" },
+      { when: "A cancelled product is switched off in the hub: switch it off on the customer's system", how: "In the hub and by e-mail, daily once overdue" },
     );
   }
 

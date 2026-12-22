@@ -226,9 +226,11 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   person reading them doesn't read them for everybody. Reading and marking
   are scoped to the caller (`routes/inbox.ts`).
 - **Installations are written only by `applyProject`** (`apps/api/src/data/installations.ts`),
-  in the same transaction as the status change to onboarded. Nothing edits an
-  installation directly: every change is a `Project` with `kind: "change"`, so
-  there is always a request, a workflow and a revision behind it.
+  in the same transaction as the status change to onboarded — and by a
+  cancellation's `deactivate` (`data/cancellations.ts`), which only marks its
+  products removed. Nothing else edits an installation: every change is a
+  `Project` with `kind: "change"` or a `Cancellation`, so there is always a
+  record, a workflow and a revision behind it.
 - **`splitConfiguration` / `assembleConfiguration` are the only mapping** between
   a configuration and the installation tables, and their round trip is tested.
   A new form field lands in `Installation.settings` with no migration; give it
@@ -551,6 +553,44 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   administrator hasn't (`countriesSetAt` null), as it runs on every start.
 - **User management exports country access to Excel** for a periodic review.
 
+### Cancellations (v1.12)
+
+- **`packages/shared/src/cancellations.ts` is the workflow the business
+  agreed**: recorded on the installation by whoever receives it
+  (`installation:cancel`: requesters, partners, ISA team, DevOps — within
+  their scope), with the first day the products are off (`endsOn`; they work
+  until `lastActiveDay`). `PlatformSetting.cancellationNoticeDays` (14) before,
+  DevOps is told and the ISA team asked to stop invoicing; on the date the
+  hub switches the products off itself (`removed`, purchase history, a
+  revision, `cancellation.deactivated` in the audit log); then DevOps confirms
+  *Deactivation done* (`project:deploy`) and the ISA team *Invoicing stopped*
+  (`payment:confirm`, possible from recording on). Both in: `done`. Before the
+  date it can be withdrawn, with a reason.
+- **A `Cancellation` is its own record, not a `Project`**: it has no Sales /
+  DevOps release steps, and its two confirmations run side by side. Never
+  deleted (contract history); its installation's deletion cascades.
+- **Days are Germany's** (`CANCELLATION_TIME_ZONE`, `cancellationToday`) for
+  every country, and dates are compared as YYYY-MM-DD strings.
+- **The daily check (`runCancellationCheck`) runs on API start and hourly**,
+  claims the day in `PlatformSetting.cancellationsCheckedOn` so several API
+  instances run it once, and compares dates rather than counting runs, so a
+  hub that was off catches up. Every step claims itself with a conditional
+  `updateMany` (notice, switch-off, today's reminder, escalation), so a
+  repeated run sends nothing twice. Recording runs it for that cancellation
+  at once: a date already reached is switched off straight away.
+- **Who is told**: `tell()` writes in-app notifications (with
+  `cancellationId` and `task`, settled when that task is confirmed), e-mails
+  each team member (`holdersOf`, footer says why) and posts to Teams. Late
+  reminders are e-mail and Teams only, once a day — the open in-app task
+  stands; after `cancellationEscalationDays` late, administrators once.
+- **Screens**: *Record cancellation* and the cancellations on the
+  installation page; *Cancellations* in the sidebar (badge: what waits for
+  this person, `/cancellations/waiting`, shared with the dashboard banner).
+- **Tests**: API (`run.ts`, driving the check through the dates with
+  `runCancellationCheck({ now, force: true })`), unit
+  (`test/cancellations.test.ts`), browser (`ui-check-cancellations.cjs`, on
+  its own installation from `prisma/test-cancellation-fixture.ts`).
+
 ### e-receipt (v1.10)
 
 - **Built from the Confluence page "e-receipt core onboarding flow
@@ -672,7 +712,7 @@ anything user-facing, drive the running app.
   with "Browser extension is not connected". Use Playwright
   (`/opt/homebrew/bin/playwright`, Python, Chromium already downloaded).
   `chromium-cli` is not installed.
-- `scripts/ui-check*.cjs` are the browser checks (fourteen suites, see README).
+- `scripts/ui-check*.cjs` are the browser checks (fifteen suites, see README).
   `ui-check.cjs` consumes the partner's seeded draft and invites
   `ola.operator@example.com`: re-seed and delete that user between runs.
 - Write browser checks as labelled PASS/FAIL assertions and re-run them after
@@ -725,8 +765,8 @@ Don't re-report these as new findings.
 - **Countries from the company directory.** Accounts' countries are set by
   an administrator. Once sign-in moves to SSO (item 5), they should come from
   directory groups instead; `countries` / `allCountries` on `User` is the seam.
-- **Cancellations (contract end, deactivation, "Invoicing stopped")** are
-  designed, not built: next after the country scope.
+- **Cancellations aren't asked for in the onboarding form** (a site whose end
+  is known up front): they are recorded on the installation once it is live.
 - **No real mail server or Teams channel is connected** in the demo; messages
   are logged. The seed assigns every partner to one test Account Manager
   mailbox.

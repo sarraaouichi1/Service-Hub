@@ -1,10 +1,10 @@
 import type { CSSProperties } from "react";
 import { processStage } from "@service-hub/shared";
 import { useOpenProject } from "../requests/useOpenProject";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { STATUS_COLOR, progressPct } from "../../../data/display";
 import { AsyncSection } from "../../../components/AsyncSection";
-import { useDrafts, useProjects } from "../../../queries";
+import { useCancellationsWaiting, useDrafts, useProjects } from "../../../queries";
 import { ProjectMeta } from "../components/ProjectMeta";
 import { Can } from "../../auth/Can";
 import { useAuth } from "../../auth/useAuth";
@@ -28,6 +28,8 @@ export function DashboardView() {
   const drafts = useDrafts().data?.drafts ?? [];
   const projects = useProjects();
   const { can } = useAuth();
+  const waiting = useCancellationsWaiting(can("project:deploy") || can("payment:confirm"));
+  const waitingCount = (waiting.data?.switchOff ?? 0) + (waiting.data?.invoicing ?? 0);
 
   const openProject = useOpenProject();
   // The cards and the recent list show what this user works on (roleFocus.ts).
@@ -71,6 +73,22 @@ export function DashboardView() {
         title={`${greeting()}, ${currentUser.name.split(" ")[0]}`}
         description={focus.description}
       />
+      {/* Cancellations waiting for this person: DevOps' switch-offs, the ISA team's invoicing. */}
+      {waitingCount > 0 && (
+        <div className="resume-banner" role="status" data-banner="cancellations">
+          <div className="icon-tile sm"><Icon name="calendar" size={18} /></div>
+          <div className="resume-banner-text">
+            <div className="resume-banner-title">{waitingCount === 1 ? "A cancellation waits for you" : `${waitingCount} cancellations wait for you`}</div>
+            <div>
+              {[
+                waiting.data?.switchOff ? `${waiting.data.switchOff} to switch off on the customer's system` : "",
+                waiting.data?.invoicing ? `${waiting.data.invoicing} to stop invoicing for` : "",
+              ].filter(Boolean).join(" · ")}
+            </div>
+          </div>
+          <Link to="/onboarding/cancellations" className="btn btn-primary btn-sm">Open cancellations</Link>
+        </div>
+      )}
       {/* Drafts are the submitter's; Sales and DevOps open no requests (an old one is still on file). */}
       {drafts.length > 0 && can("project:create") && (
         <div className="resume-banner" role="status">

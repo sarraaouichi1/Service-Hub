@@ -294,6 +294,7 @@ model Installation {
 
   @@index([customerId])
   @@index([name])
+  cancellations Cancellation[]
 }
 
 /// A product the customer has bought for an installation.
@@ -435,6 +436,10 @@ model Notification {
   handledBy String?
   /// In-app route the notification opens.
   link      String?
+  /// A cancellation's task this asks for (`task`: "switch-off" or
+  /// "invoicing"); handled when that task is confirmed.
+  cancellationId Int?
+  task           String?
   createdAt DateTime  @default(now())
 
   @@index([userId, createdAt])
@@ -497,7 +502,50 @@ model PlatformSetting {
   autoExportOnApprove Boolean  @default(false)
   sessionTimeout      String   @default("30")
   exportFormat        String   @default("json")
+  /// Cancellations: days before the end date that DevOps and the ISA team are
+  /// told, and days overdue after which an administrator is copied in.
+  cancellationNoticeDays     Int    @default(14)
+  cancellationEscalationDays Int    @default(3)
+  /// The day (Europe/Berlin) the daily check last ran, so it runs once a day
+  /// however many API instances there are, and catches up after a pause.
+  cancellationsCheckedOn     String @default("")
   updatedAt           DateTime @updatedAt
+}
+
+/// A customer's cancellation of products on an installation (shared/cancellations.ts).
+/// scheduled → due (switched off in the hub on `endsOn`; DevOps still to switch
+/// off the customer's system) → done once DevOps and the ISA team have both
+/// confirmed; or withdrawn before the date. Never deleted: it is contract history.
+model Cancellation {
+  id                 Int          @id @default(autoincrement())
+  installationId     Int
+  installation       Installation @relation(fields: [installationId], references: [id], onDelete: Cascade)
+  /// Product ids it ends.
+  products           String[]
+  /// The first day the products are off (YYYY-MM-DD); they work until the day before.
+  endsOn             String
+  /// The customer's reference: their letter, the national sales team's ticket.
+  reference          String
+  note               String       @default("")
+  status             String       @default("scheduled")
+  recordedById       String?
+  recordedByName     String
+  recordedAt         DateTime     @default(now())
+  noticeSentAt       DateTime?
+  deactivatedAt      DateTime?
+  switchedOffAt      DateTime?
+  switchedOffBy      String       @default("")
+  invoicingStoppedAt DateTime?
+  invoicingStoppedBy String       @default("")
+  withdrawnAt        DateTime?
+  withdrawnBy        String       @default("")
+  withdrawReason     String       @default("")
+  /// The last day a reminder went out, so there is one a day.
+  remindedOn         String       @default("")
+  escalatedAt        DateTime?
+
+  @@index([status])
+  @@index([installationId])
 }
 
 /// A request someone is still filling in. Several per person: starting a new

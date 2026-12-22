@@ -162,6 +162,9 @@ const PDF = Buffer.from("%PDF-1.4\n1 0 obj << >> endobj\n%%EOF\n");
   await page.goto(`${BASE}/onboarding/drafts`);
   const before = (await (await page.request.get(`${BASE}/api/drafts`)).json()).drafts.length;
   await page.click('.page-header button:has-text("New onboarding")');
+  // With other drafts on file (earlier suites leave some), the hub asks first.
+  await page.waitForTimeout(400);
+  if (await page.isVisible("dialog.modal[open]").catch(() => false)) await page.click("dialog.modal >> text=Start fresh");
   await page.waitForURL(/wizard\/0/);
   await page.click(".wizard-step-item >> nth=6");
   await page.waitForURL(/wizard\/6/);

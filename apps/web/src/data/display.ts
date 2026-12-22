@@ -4,10 +4,18 @@
 // change reaches every view.
 
 import { processStage } from "@service-hub/shared";
-import type { NotificationType, PatchSeverity, PatchStatus } from "@service-hub/shared";
+import type { CancellationStatus, NotificationType, PatchSeverity, PatchStatus } from "@service-hub/shared";
 import type { BadgeTone } from "../design-system/components/Badge";
 import type { IconName, Project, ProjectStatus, RuleCategory, UserRole } from "../types";
 import type { StatusMeta } from "../types";
+
+/** A cancellation's state (shared/cancellations.ts), as its badge reads. */
+export const CANCELLATION_STATUS: Record<CancellationStatus, StatusMeta> = {
+  scheduled: { label: "Scheduled", cls: "badge-sales" },
+  due: { label: "Switch-off pending", cls: "badge-rejected" },
+  done: { label: "Done", cls: "badge-onboarded" },
+  withdrawn: { label: "Withdrawn", cls: "badge-draft" },
+};
 
 export const STATUS_MAP: Record<ProjectStatus, StatusMeta> = {
   draft: { label: "Draft", cls: "badge-draft" },

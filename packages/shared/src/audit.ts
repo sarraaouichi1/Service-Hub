@@ -22,7 +22,7 @@ export interface AuditChange {
   secret?: boolean;
 }
 
-export type AuditTargetType = "request" | "installation" | "user" | "rule" | "settings" | "template" | "account-manager" | "messaging" | "customer" | "draft" | "account" | "patch";
+export type AuditTargetType = "request" | "installation" | "cancellation" | "user" | "rule" | "settings" | "template" | "account-manager" | "messaging" | "customer" | "draft" | "account" | "patch";
 
 export interface AuditEntry {
   id: number;
@@ -72,6 +72,11 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "user.invite-resent": "Resent an invitation",
   "user.updated": "Changed a user",
   "user.countries-confirmed": "Confirmed a user's countries",
+  "cancellation.recorded": "Recorded a cancellation",
+  "cancellation.withdrawn": "Withdrew a cancellation",
+  "cancellation.deactivated": "Switched off cancelled products in the hub",
+  "cancellation.switched-off": "Confirmed a switch-off",
+  "cancellation.invoicing-stopped": "Confirmed invoicing stopped",
   "user.deleted": "Deleted a user",
   "customer.user-linked": "Linked a user to a customer",
   "customer.user-unlinked": "Unlinked a user from a customer",
@@ -130,7 +135,8 @@ const EXTRA_LABELS: Record<string, string> = {
   product: "Products", purchaseNumber: "Purchase number", salesOrderNumber: "Sales order number",
   contractDate: "Contract valid until", psp: "Payment provider", pspKey: "Payment provider API key",
   pspSecret: "Payment provider secret", country: "Country", lang: "Language", status: "Status",
-  name: "Name", partner: "Partner", countries: "Countries", allCountries: "All countries", pm: "Requested by",
+  name: "Name", partner: "Partner", countries: "Countries", allCountries: "All countries",
+  cancellationNoticeDays: "Cancellation notice (days)", cancellationEscalationDays: "Overdue cancellations copied to admins after (days)", pm: "Requested by",
   erOptions: "e-receipt options", tplName: "TPL name", tplId: "TPL ID", orderId: "Order ID", erContact: "Contact",
   erPortalCity: "City shown on the portal", erPortalCarPark: "Car park shown on the portal",
   tenantName: "Tenant name", clientId: "Client ID", clientSecret: "Client secret",

@@ -15,6 +15,7 @@ import { patchInquiriesRoutes } from "./routes/patchInquiries.js";
 import { patchTicketsRoutes } from "./routes/patchTickets.js";
 import { preferenceRoutes } from "./routes/preferences.js";
 import { messagingRoutes } from "./routes/messaging.js";
+import { cancellationRoutes } from "./routes/cancellations.js";
 import { installationRoutes } from "./routes/installations.js";
 import { projectRoutes } from "./routes/projects.js";
 import { lifecycleRoutes } from "./routes/lifecycle.js";
@@ -118,6 +119,7 @@ export async function buildServer() {
     await preferenceRoutes(api);
     await messagingRoutes(api);
     await installationRoutes(api);
+    await cancellationRoutes(api);
   }, { prefix: "/api" });
 
   return app;

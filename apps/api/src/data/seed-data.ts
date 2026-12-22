@@ -4,10 +4,10 @@
 import type { CountryTemplate, NotificationType, PlatformConfig, Project } from "@service-hub/shared";
 
 export const PROJECTS: Project[] = [
-  { id: 1, name: "Medway Hospital", partner: "S&B UK", pm: "Requester Test", step: 4, total: 6, status: "progress", psp: "Fiserv", country: "UK", product: "smart-web-pay" },
+  { id: 1, name: "Medway Hospital", partner: "S&B UK", pm: "Requester Test", step: 4, total: 6, status: "progress", psp: "Fiserv", country: "GB", product: "smart-web-pay" },
   { id: 2, name: "Frankfurt Airport P3", partner: "S&B DE", pm: "Stefan Brandt", step: 6, total: 6, status: "review", psp: "Worldline", country: "DE", product: "econnect" },
   { id: 3, name: "Geneva Centre Mall", partner: "S&B CH", pm: "Reviewer Test", step: 2, total: 6, status: "progress", psp: "CCV", country: "CH", product: "smart-validation" },
-  { id: 4, name: "Manchester Arena", partner: "S&B UK", pm: "James Hill", step: 5, total: 6, status: "sales-approval", psp: "Planet", country: "UK", product: "smart-web-pay" },
+  { id: 4, name: "Manchester Arena", partner: "S&B UK", pm: "James Hill", step: 5, total: 6, status: "sales-approval", psp: "Planet", country: "GB", product: "smart-web-pay" },
   { id: 5, name: "Rotterdam Harbour", partner: "S&B NL", pm: "Joost van Dijk", step: 5, total: 6, status: "sales-approval", psp: "NMI", country: "NL", product: "econnect" },
   { id: 6, name: "Brussels Central Station", partner: "S&B BE", pm: "Kai Harperscheidt", step: 6, total: 6, status: "onboarded", psp: "Worldline", country: "BE", product: "smart-validation", salesOrderNumber: "4500118734" },
 ];

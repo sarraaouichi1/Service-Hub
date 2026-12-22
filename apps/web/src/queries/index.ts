@@ -9,7 +9,7 @@ import type {
 import { parseProducts } from "@service-hub/shared";
 import { blockingRulesFor, createOnboardingSchemas } from "@service-hub/shared";
 import { useChangeForm, useDraftSession } from "../components/formMode";
-import type { FormTextKey, OnboardingSchemas, RuleOverrides } from "@service-hub/shared";
+import type { CancellationTask, CancellationView, FormTextKey, OnboardingSchemas, RuleOverrides } from "@service-hub/shared";
 import * as api from "../api";
 import { useAuth } from "../modules/auth/useAuth";
 
@@ -39,6 +39,10 @@ export const keys = {
   installations: ["installations"] as const,
   installation: (id: number) => ["installations", id] as const,
   installationConfiguration: (id: number) => ["installations", id, "configuration"] as const,
+  // Every cancellation query starts with "cancellations", so one key refreshes them all.
+  cancellations: (state: string) => ["cancellations", state] as const,
+  installationCancellations: (id: number) => ["cancellations", "installation", id] as const,
+  cancellationsWaiting: ["cancellations", "waiting"] as const,
   message: (id: number) => ["messaging", "messages", id] as const,
   drafts: ["drafts"] as const,
   draftById: (id: number) => ["drafts", id] as const,
@@ -353,3 +357,20 @@ export const useResubmitProject = (options?: UseMutationOptions<Project, Error, 
   useInvalidating(api.resubmitProject, LIFECYCLE_KEYS, options);
 export const useAddProjectComment = (options?: UseMutationOptions<unknown, Error, { id: number; message: string }>) =>
   useInvalidating(api.addProjectComment, [keys.projects], options);
+
+// ─── Cancellations ─────────────────────────────────────────────────────────
+export const useCancellations = (state: "open" | "closed") =>
+  useQuery({ queryKey: keys.cancellations(state), queryFn: () => api.listCancellations(state) });
+export const useInstallationCancellations = (id: number) =>
+  useQuery({ queryKey: keys.installationCancellations(id), queryFn: () => api.installationCancellations(id) });
+/** The sidebar badge and the dashboard banner share it. */
+export const useCancellationsWaiting = (enabled = true) =>
+  useQuery({ queryKey: keys.cancellationsWaiting, queryFn: api.cancellationsWaiting, enabled });
+// Recording or confirming changes the installation's products and the inbox too.
+const CANCELLATION_KEYS = [["cancellations"], ["installations"], keys.notifications] as const;
+export const useRecordCancellation = (options?: UseMutationOptions<CancellationView, Error, Parameters<typeof api.recordCancellation>[0]>) =>
+  useInvalidating(api.recordCancellation, CANCELLATION_KEYS, options);
+export const useWithdrawCancellation = (options?: UseMutationOptions<CancellationView, Error, { id: number; reason: string }>) =>
+  useInvalidating(api.withdrawCancellation, CANCELLATION_KEYS, options);
+export const useConfirmCancellationTask = (options?: UseMutationOptions<CancellationView, Error, { id: number; task: CancellationTask }>) =>
+  useInvalidating(api.confirmCancellationTask, CANCELLATION_KEYS, options);

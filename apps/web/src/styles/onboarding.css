@@ -668,7 +668,7 @@
 .inst-banner ul { margin: 4px 0; padding-left: 18px; }
 .inst-section { margin-bottom: var(--space-6); }
 .inst-section > .admin-section-title { margin-bottom: var(--space-3); }
-.inst-products .admin-table-head, .inst-products .admin-table-row { grid-template-columns: 1.6fr 110px 1fr 1fr 1.2fr; }
+.inst-products .admin-table-head, .inst-products .admin-table-row { grid-template-columns: 1.6fr 160px 1fr 1fr 1.1fr 1fr; }
 .inst-facilities .admin-table-head, .inst-facilities .admin-table-row { grid-template-columns: 1.6fr 100px 1fr 1fr 1.4fr; }
 .inst-cells .admin-table-head, .inst-cells .admin-table-row { grid-template-columns: 1.2fr 90px 1.6fr 90px 90px 100px; }
 .inst-accounts .admin-table-row { grid-template-columns: 1.2fr 1.6fr 1fr 100px; }
@@ -1020,3 +1020,27 @@
 .user-countries { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 12.5px; }
 .user-countries .link-button { text-align: left; }
 .badge.country-confirm { background: var(--color-warning-soft); color: var(--color-warning-text); font-size: 10.5px; }
+
+/* Cancellations (modules/onboarding/cancellations) */
+.cancellation-list { display: grid; gap: 14px; margin-bottom: 24px; }
+.cancellation-card { border: 1px solid var(--color-border); border-left: 3px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); padding: 16px 18px; }
+.cancellation-card.status-scheduled { border-left-color: var(--status-sales); }
+.cancellation-card.status-due { border-left-color: var(--color-danger); }
+.cancellation-card.status-done { border-left-color: var(--status-onboarded); }
+.cancellation-head { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+.cancellation-title { font-weight: var(--weight-bold); color: var(--color-text); }
+.cancellation-dates { font-size: var(--text-small); margin-top: 4px; color: var(--color-text); }
+.cancellation-facts { display: grid; grid-template-columns: 160px 1fr; gap: 4px 12px; margin: 12px 0; font-size: var(--text-small); }
+.cancellation-facts dt { color: var(--color-text-muted); }
+.cancellation-facts dd { margin: 0; }
+.cancellation-steps { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 4px; font-size: var(--text-small); }
+.cancellation-steps li { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.cancellation-steps li.todo { color: var(--color-text-muted); }
+.cancellation-steps li.done svg { color: var(--status-onboarded); }
+.cancellation-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.cancellation-withdraw { margin-top: 10px; display: grid; gap: 8px; max-width: 520px; }
+.cancellation-dialog { width: min(720px, 94vw); }
+.cancellation-products { border: 0; padding: 0; margin: 0 0 14px; display: flex; flex-wrap: wrap; gap: 8px; }
+.cancellation-products legend { margin-bottom: 8px; }
+.product-ending { display: block; font-size: 11.5px; color: var(--color-text-muted); margin-top: 3px; }
+.installation-actions { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }

@@ -63,6 +63,10 @@ export const PERMISSIONS = [
   "installation:change",
   // Customer companies: edit them and link user accounts to them.
   "customer:manage",
+  // Recording a customer's cancellation of products on an installation, and
+  // withdrawing it before its date (cancellations.ts): the onboarding team,
+  // local technicians and the sales admin, who all receive them.
+  "installation:cancel",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
@@ -76,23 +80,23 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   // every one. Customers see their own company's requests.
   Requester: [
     "project:read", "project:read-country", "project:delivery-check", "project:create", "project:update", "project:submit",
-    "template:read", "rule:read", "account-manager:read", "installation:read", "installation:change",
+    "template:read", "rule:read", "account-manager:read", "installation:read", "installation:change", "installation:cancel",
   ],
   // Sales sees installations to confirm what a change request adds, but doesn't request changes.
-  Sales: ["project:read", "project:read-any", "payment:confirm", "project:reject", "account-manager:read", "installation:read"],
+  Sales: ["project:read", "project:read-any", "payment:confirm", "project:reject", "account-manager:read", "installation:read", "installation:cancel"],
   Reviewer: ["project:read", "project:read-any", "project:review", "project:approve", "rule:read", "audit:read"],
   // DevOps sets up what Sales released and applies change requests; it neither
   // opens requests nor asks for changes — those come from requesters, partners
   // and customers.
   DevOps: [
     "project:read", "project:read-any", "project:deploy", "patch:read", "patch:schedule",
-    "template:read", "installation:read",
+    "template:read", "installation:read", "installation:cancel",
   ],
   // Everyone who fills in the wizard reads the country templates: choosing a
   // country prefills its locale from them.
   Partner: [
     "project:read", "project:read-country", "project:create", "project:update", "project:submit", "project:delivery-check", "template:read",
-    "installation:read", "installation:change",
+    "installation:read", "installation:change", "installation:cancel",
   ],
   // A customer (the operator) fills in and submits their own onboarding request.
   // …and later finds what they bought, and asks for changes to it.

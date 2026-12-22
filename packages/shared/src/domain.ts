@@ -408,6 +408,9 @@ export interface PlatformConfig {
   autoExportOnApprove: boolean;
   sessionTimeout: string;
   exportFormat: string;
+  /** Cancellations (cancellations.ts): days of advance notice, days overdue before an administrator is copied in. */
+  cancellationNoticeDays?: number;
+  cancellationEscalationDays?: number;
 }
 
 export type PlatformConfigTextKey =

@@ -1,4 +1,5 @@
 import type {
+  CancellationTask, CancellationView,
   AppNotification, AuditEntry, CountryTemplate, OnboardingForm, PatchBulletin,
   PatchServiceTier, PatchStage, PlatformConfig, ProductDefinition, Project, Psp,
   TemplateDraft, ValidationRule, AuthUser, UserRole, ProjectsView,
@@ -416,3 +417,22 @@ export const linkCustomerUser = ({ customerId, email }: { customerId: number; em
 
 export const unlinkCustomerUser = ({ customerId, userId }: { customerId: number; userId: string }) =>
   request<void>(`/customers/${customerId}/users/${userId}`, { method: "DELETE" });
+
+// ─── Cancellations (shared/cancellations.ts) ───────────────────────────────
+export const listCancellations = (state: "open" | "closed" | "all" = "open") =>
+  request<{ cancellations: CancellationView[]; today: string }>(`/cancellations?state=${state}`);
+
+export const installationCancellations = (installationId: number) =>
+  request<{ cancellations: CancellationView[]; today: string }>(`/installations/${installationId}/cancellations`);
+
+export const recordCancellation = ({ installationId, ...body }: { installationId: number; products: string[]; endsOn: string; reference: string; note?: string }) =>
+  request<{ cancellation: CancellationView }>(`/installations/${installationId}/cancellations`, { method: "POST", body: JSON.stringify(body) }).then((r) => r.cancellation);
+
+export const withdrawCancellation = ({ id, reason }: { id: number; reason: string }) =>
+  request<{ cancellation: CancellationView }>(`/cancellations/${id}/withdraw`, { method: "POST", body: JSON.stringify({ reason }) }).then((r) => r.cancellation);
+
+export const confirmCancellationTask = ({ id, task }: { id: number; task: CancellationTask }) =>
+  request<{ cancellation: CancellationView }>(`/cancellations/${id}/${task === "switch-off" ? "deactivation-done" : "invoicing-stopped"}`, { method: "POST", body: "{}" }).then((r) => r.cancellation);
+
+export const cancellationsWaiting = () =>
+  request<{ switchOff: number; invoicing: number; upcoming: number }>("/cancellations/waiting");

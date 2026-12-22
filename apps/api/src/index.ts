@@ -4,6 +4,7 @@ import { purgeExpiredSessions } from "./auth/session.js";
 import { buildServer } from "./server.js";
 import { syncRules } from "./data/syncRules.js";
 import { syncInstallations } from "./data/installations.js";
+import { runCancellationCheck } from "./data/cancellations.js";
 
 // New releases can add validation rules; make sure the admin table lists them.
 await syncRules();
@@ -18,9 +19,21 @@ const sweep = setInterval(() => {
 }, 60 * 60 * 1000);
 sweep.unref();
 
+/**
+ * Cancellations' daily check (data/cancellations.ts): on start, then hourly.
+ * It runs once per day however often it is asked, and catches up after the
+ * hub was off, so "hourly" only bounds how late after midnight it happens.
+ */
+const checkCancellations = () =>
+  runCancellationCheck().catch((error) => app.log.error({ err: error }, "cancellation check failed"));
+void checkCancellations();
+const cancellationTimer = setInterval(() => void checkCancellations(), 60 * 60 * 1000);
+cancellationTimer.unref();
+
 async function shutdown(signal: string) {
   app.log.info({ signal }, "shutting down");
   clearInterval(sweep);
+  clearInterval(cancellationTimer);
   await app.close();
   await prisma.$disconnect();
   process.exit(0);
