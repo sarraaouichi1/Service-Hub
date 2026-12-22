@@ -61,7 +61,10 @@ console.log(execSync("npx tsx prisma/remove-test-requests.ts", { cwd: path.join(
     (await personal.locator(".nav-label").allInnerTexts()).join("|") === "My activity|Notifications"
       && (await personal.evaluate((el) => getComputedStyle(el).borderTopStyle)) === "solid");
   const navBadge = personal.locator('.nav-item:has-text("Notifications") .nav-badge');
-  check("the Notifications item counts what waits for you, in red", Number(await navBadge.innerText().catch(() => "0")) > 0
+  await navBadge.waitFor({ timeout: 10000 }).catch(() => {});
+  // Past 99 the badge reads "99+".
+  const countOf = (text) => (text === "99+" ? 100 : Number(text));
+  check("the Notifications item counts what waits for you, in red", countOf(await navBadge.innerText().catch(() => "0")) > 0
     && (await navBadge.getAttribute("class")).includes("alert"));
   const bellBadge = page.locator('header button[aria-label^="Notifications"] .icon-button-badge');
   check("the bell's count is red and the same number", (await bellBadge.getAttribute("class")).includes("alert")

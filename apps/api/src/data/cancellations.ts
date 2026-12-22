@@ -89,8 +89,20 @@ function facts(c: WithInstallation): [string, string][] {
   ];
 }
 
-/** One message to a team: in the hub (unless a reminder), each member by e-mail, and the Teams channel. */
-async function tell(c: WithInstallation, m: Message) {
+/**
+ * How messages leave: the daily check waits for each; a request records the
+ * steps first and sends after answering, so the screen it refreshes already
+ * shows the switch-off and what waits — without waiting on a mail server.
+ */
+type Send = (work: Promise<unknown>) => Promise<unknown> | void;
+const awaitIt: Send = (work) => work;
+
+/**
+ * One message to a team: in the hub (unless a reminder), each member by e-mail,
+ * and the Teams channel. The in-app notifications are written before it
+ * returns; e-mail and Teams go through `send`.
+ */
+async function tell(c: WithInstallation, m: Message, send: Send = awaitIt) {
   const people = (await members(m.team)).filter((u) => u.id !== m.except);
   const link = `/onboarding/installations/${c.installationId}`;
   if (m.inApp !== false && people.length) {
@@ -104,11 +116,11 @@ async function tell(c: WithInstallation, m: Message) {
   const url = `${deliveryConfig.appUrl}${link}`;
   const rows = facts(c);
   const { html, text } = renderEmail(m.title, m.lead, rows, url, m.task ? "#C0185A" : "#1A6FD4", TEAMS[m.team].footer);
-  await Promise.all([
-    ...people.filter((u) => u.email).map((u) =>
-      sendEmail({ event: m.event, to: `${u.name} <${u.email}>`, subject: `[Service Hub] ${m.title}`, text, html })),
-  ]);
-  await sendTeams({ event: m.event, title: m.title, text: m.lead, card: renderCard(m.title, m.lead, rows, url) as unknown as Prisma.InputJsonObject });
+  await send((async () => {
+    await Promise.all(people.filter((u) => u.email).map((u) =>
+      sendEmail({ event: m.event, to: `${u.name} <${u.email}>`, subject: `[Service Hub] ${m.title}`, text, html })));
+    await sendTeams({ event: m.event, title: m.title, text: m.lead, card: renderCard(m.title, m.lead, rows, url) as unknown as Prisma.InputJsonObject });
+  })());
 }
 
 /** A task's open notifications, once it is done (or no longer needed). */
@@ -121,21 +133,18 @@ function settle(cancellationId: number, task: CancellationTask | null, by: strin
 
 const what = (c: Cancellation) => c.products.map(productName).join(", ");
 
-/**
- * How messages leave: the daily check waits for each; a request records the
- * steps first and sends after answering, so the screen it refreshes already
- * shows the switch-off and what waits — without waiting on a mail server.
- */
-type Send = (work: Promise<unknown>) => Promise<unknown> | void;
-const awaitIt: Send = (work) => work;
-
 // ── The steps ──────────────────────────────────────────────────────────────
 
-/** Told when it is recorded: DevOps and the ISA team know a site's contract will end. */
-export async function announceRecorded(c: WithInstallation, actorId: string | null) {
+/**
+ * Told when it is recorded: DevOps and the ISA team know a site's contract
+ * will end. Writes its in-app notifications before returning, so the notice check that
+ * runs next for the same cancellation sees the ISA team's task and doesn't
+ * write a second; only the e-mails and Teams posts go through `send`.
+ */
+export async function announceRecorded(c: WithInstallation, actorId: string | null, send: Send = awaitIt) {
   const title = `Cancellation recorded: ${what(c)} — ${c.installation.name}`;
   const lead = `${c.recordedByName} recorded the customer's cancellation. ${what(c)} stays active until ${formatDay(lastActiveDay(c.endsOn))} and goes off on ${formatDay(c.endsOn)}.`;
-  await tell(c, { team: "devops", event: "cancellation-recorded", title, lead, except: actorId });
+  await tell(c, { team: "devops", event: "cancellation-recorded", title, lead, except: actorId }, send);
   // The ISA team may stop invoicing from now on, so it is asked now — the
   // recorder included, if they are in the team: it is still a step to confirm.
   if (!c.invoicingStoppedAt) {
@@ -143,7 +152,7 @@ export async function announceRecorded(c: WithInstallation, actorId: string | nu
       team: "isa", event: "cancellation-recorded", task: "invoicing", type: "reject",
       title: `Stop invoicing from ${formatDay(c.endsOn)}: ${what(c)} — ${c.installation.name}`,
       lead: `${lead} Stop creating invoices for ${c.installation.customer.name} from ${formatDay(c.endsOn)} — the last invoiced day is ${formatDay(lastActiveDay(c.endsOn))}. Confirm "Invoicing stopped" in the hub once done.`,
-    });
+    }, send);
   }
 }
 

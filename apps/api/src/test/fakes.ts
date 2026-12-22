@@ -9,7 +9,8 @@ import http from "node:http";
 export interface ReceivedMail { from: string; to: string[]; data: string; authUser: string | null }
 
 /** A minimal SMTP server: EHLO, optional AUTH, MAIL/RCPT/DATA. No TLS. */
-export async function startFakeSmtp(options: { auth?: boolean } = {}) {
+/** `delayMs` holds the greeting back, like a slow relay, to expose ordering bugs. */
+export async function startFakeSmtp(options: { auth?: boolean; delayMs?: number } = {}) {
   const messages: ReceivedMail[] = [];
   const server = net.createServer((socket) => {
     socket.setEncoding("utf8");
@@ -17,7 +18,7 @@ export async function startFakeSmtp(options: { auth?: boolean } = {}) {
     let mail: ReceivedMail = { from: "", to: [], data: "", authUser: null };
     let inData = false;
     let authStep: "user" | "pass" | null = null;
-    socket.write("220 fake.smtp ready\r\n");
+    setTimeout(() => socket.write("220 fake.smtp ready\r\n"), options.delayMs ?? 0);
     socket.on("data", (chunk: string) => {
       buffer += chunk;
       if (inData) {

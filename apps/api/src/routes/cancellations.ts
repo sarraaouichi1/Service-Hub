@@ -89,7 +89,7 @@ export async function cancellationRoutes(app: FastifyInstance) {
     // A date inside the notice period, or already reached, is acted on now,
     // before answering: the page and the sidebar refresh from this answer, so
     // they must already show the switch-off and what waits. Messages go after.
-    track(announceRecorded((await loadCancellation(created.id))!, user.id));
+    await announceRecorded((await loadCancellation(created.id))!, user.id, track);
     await processCancellation(created.id, cancellationToday(), track);
     return reply.code(201).send({ cancellation: toView((await loadCancellation(created.id))!) });
   });

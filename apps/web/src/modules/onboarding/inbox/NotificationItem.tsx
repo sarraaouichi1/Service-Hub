@@ -49,11 +49,15 @@ export function NotificationItem({ n, onOpen, compact = false, selected, onSelec
       {n.category === "comment" && <span className="notif-pill">Comment</span>}
     </>
   );
-  const cta = open && n.link && (
-    <button type="button" className="notif-cta" onClick={(e) => { e.stopPropagation(); onOpen(n); }}>
-      {notificationCta(n.event)} <Icon name="arrowRight" size={12} />
-    </button>
-  );
+  // In the bell the whole row is the button, so its call to action is only a
+  // label: a button inside a button is lost to screen readers.
+  const cta = open && n.link && (compact
+    ? <span className="notif-cta" aria-hidden="true">{notificationCta(n.event)} <Icon name="arrowRight" size={12} /></span>
+    : (
+      <button type="button" className="notif-cta" onClick={(e) => { e.stopPropagation(); onOpen(n); }}>
+        {notificationCta(n.event)} <Icon name="arrowRight" size={12} />
+      </button>
+    ));
   const dot = !n.read && <div className="notif-dot" aria-label="Unread" />;
 
   if (compact) {

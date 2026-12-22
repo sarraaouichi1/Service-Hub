@@ -32,14 +32,12 @@ export async function upgradeOldTasks() {
       where: { id: { in: [...new Set(rows.map((n) => n.projectId!))] } }, select: { id: true, status: true },
     });
     const statusOf = new Map(projects.map((p) => [p.id, p.status]));
-    for (const n of rows) {
-      const open = statusOf.get(n.projectId!) === old.status && !n.handledAt && holds(n.user.roles, old.permission);
-      await prisma.notification.update({
-        where: { id: n.id },
-        data: { event: old.event, projectStatus: old.status, ...(open ? { category: "action" } : {}) },
-      });
-      if (open) upgraded++;
-    }
+    const tasks = rows.filter((n) => statusOf.get(n.projectId!) === old.status && !n.handledAt && holds(n.user.roles, old.permission));
+    await prisma.$transaction([
+      prisma.notification.updateMany({ where: { id: { in: rows.map((n) => n.id) } }, data: { event: old.event, projectStatus: old.status } }),
+      prisma.notification.updateMany({ where: { id: { in: tasks.map((n) => n.id) } }, data: { category: "action" } }),
+    ]);
+    upgraded += tasks.length;
   }
   return upgraded;
 }

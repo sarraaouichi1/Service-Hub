@@ -1615,6 +1615,24 @@ async function main() {
       ((await post(`/api/cancellations/${firstId}/withdraw`, salesC, { reason: "Customer extended the contract" })).body?.cancellation as { status: string })?.status, "withdrawn");
     await settle();
 
+    let soonId = 0;
+    // Inside the notice period, with a slow mail server: the notice check runs
+    // while the recorded messages are still being e-mailed. The ISA team is
+    // still asked once, not twice.
+    {
+      const slow = await startFakeSmtp({ delayMs: 400 });
+      deliveryConfig.smtp = { host: "127.0.0.1", port: slow.port, secure: false };
+      const soon = await record(salesC, { products: [product], endsOn: addDays(today, 5), reference: "Phone — slow relay" });
+      soonId = (soon.body?.cancellation as { id: number }).id;
+      await settle();
+      const asked = await prisma.notification.groupBy({ by: ["userId"], where: { cancellationId: soonId, task: "invoicing" }, _count: true });
+      check("inside the notice period, each ISA member is asked once, even with a slow mail server", asked.length > 0 && asked.every((a) => a._count === 1), true);
+      check("…and it can still be withdrawn", (await post(`/api/cancellations/${soonId}/withdraw`, salesC, { reason: "Test of the notice period" })).status, 200);
+      await settle();
+      deliveryConfig.smtp = null;
+      await slow.close();
+    }
+
     // The real one, recorded by the ISA team.
     const c = (await record(salesC, { products: [product], endsOn, reference: "Sales team DE, ticket 4711", note: "Both sites" })).body?.cancellation as { id: number };
     await settle();
@@ -1626,7 +1644,7 @@ async function main() {
     check("…which waits for them in the sidebar from now on", ((await call("/api/cancellations/waiting", { cookie: salesC })).body as { invoicing: number }).invoicing >= 1, true);
     check("the e-mails are written to the message log", (await prisma.outboundMessage.count({ where: { event: "cancellation-recorded", channel: "email" } })) > 0, true);
     const listed = ((await call(`/api/installations/${instId}/cancellations`, { cookie: pmC })).body?.cancellations as { id: number; status: string }[]);
-    check("the installation lists its cancellations, newest first", listed.map((x) => [x.id, x.status]), [[c.id, "scheduled"], [firstId, "withdrawn"]]);
+    check("the installation lists its cancellations, newest first", listed.map((x) => [x.id, x.status]), [[c.id, "scheduled"], [soonId, "withdrawn"], [firstId, "withdrawn"]]);
 
     const run = async (day: string) => { await runCancellationCheck({ now: new Date(`${day}T10:00:00+01:00`), force: true }); await settle(); };
     await run(addDays(endsOn, -15));
@@ -1681,7 +1699,7 @@ async function main() {
     check("the daily check runs once a day", [(await runCancellationCheck()).ran, (await runCancellationCheck()).ran].includes(false), true);
     check("the notice period is a setting", (await call("/api/settings", { method: "PATCH", cookie: (await login("admin@scheidt-bachmann.de")).cookie, body: JSON.stringify({ cancellationNoticeDays: 0 }) })).status, 422);
 
-    await prisma.notification.deleteMany({ where: { cancellationId: { in: [c.id, firstId] } } });
+    await prisma.notification.deleteMany({ where: { cancellationId: { in: [c.id, firstId, soonId] } } });
     await removeProject(sub.id);
   }
 
