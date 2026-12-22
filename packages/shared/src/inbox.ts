@@ -39,9 +39,36 @@ export function notificationCategory(event: string | null | undefined, holdsStep
   return event && holdsStep && ACTION_EVENTS.includes(event) ? "action" : "update";
 }
 
-/** inbox: everything not archived · unread · action: action needed and not yet handled · archived. */
-export const NOTIFICATION_VIEWS = ["inbox", "unread", "action", "archived"] as const;
+/**
+ * action ("Needs you"): action needed and not yet handled · inbox ("All"):
+ * everything not archived · unread · handled: action needed that someone has
+ * since taken care of · archived.
+ */
+export const NOTIFICATION_VIEWS = ["action", "inbox", "unread", "handled", "archived"] as const;
 export type NotificationView = (typeof NOTIFICATION_VIEWS)[number];
+
+export const NOTIFICATION_VIEW_LABELS: Record<NotificationView, string> = {
+  action: "Needs you", inbox: "All", unread: "Unread", handled: "Handled", archived: "Archived",
+};
+
+/** Whether a notification still asks this person for something. */
+export const isOpenTask = (n: { category: string; handledAt: string | Date | null }) => n.category === "action" && !n.handledAt;
+
+/**
+ * The button on a task: it opens the page where the step is taken, never takes
+ * the step itself, so nothing is confirmed by a stray click in the bell.
+ */
+export function notificationCta(event: string | null | undefined): string {
+  switch (event) {
+    case "delivery-check": return "Open the Delivery Check";
+    case "ready-for-deployment": return "Open the configuration";
+    case "sent-back": return "Make the changes";
+    case "resubmitted": return "Review the changes";
+    case "reopened": return "Open the request";
+    case "cancellation-due": case "cancellation-notice": case "cancellation-reminder": return "Open the cancellation";
+    default: return "Open";
+  }
+}
 
 export const notificationQuerySchema = z.object({
   view: z.enum(NOTIFICATION_VIEWS).default("inbox"),
@@ -66,8 +93,10 @@ export const notificationMarkSchema = z.object({
 export interface NotificationCounts {
   /** Unread in the inbox (archived ones aren't counted). */
   unread: number;
-  /** Action needed and not yet handled, in the inbox. */
+  /** Action needed and not yet handled, in the inbox: the bell's red count. */
   action: number;
+  /** Sent in the last 7 days. */
+  week: number;
 }
 
 /** Whether a notification is old enough to be archived. */

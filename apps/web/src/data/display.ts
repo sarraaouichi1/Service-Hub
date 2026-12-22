@@ -151,3 +151,6 @@ export const PRODUCT_ICONS: Record<string, IconName> = {
   "e-receipt": "fileText",
 };
 export const productIcon = (id: string): IconName => PRODUCT_ICONS[id] ?? "package";
+
+/** "99+" past 99, so a count fits its badge. */
+export const badgeCount = (n: number) => (n > 99 ? "99+" : String(n));

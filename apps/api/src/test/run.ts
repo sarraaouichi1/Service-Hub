@@ -661,7 +661,7 @@ async function main() {
   // ── v1.9: the notification inbox and My activity ────────────────────────
   {
     type Note = { id: number; title: string; category: string; read: boolean; handledAt: string | null; handledBy: string | null; archived: boolean };
-    type Page = { notifications: Note[]; more: boolean; counts: { unread: number; action: number } };
+    type Page = { notifications: Note[]; more: boolean; counts: { unread: number; action: number; week: number } };
     const salesCookie = (await login(SALES)).cookie;
     const devopsCookie = (await login("devops@scheidt-bachmann.de")).cookie;
     const amCookie = (await login(SARRA)).cookie;
@@ -674,7 +674,9 @@ async function main() {
     check("an account manager copied in is kept informed, not asked to act", find(await page(amCookie), "Delivery Check: Notify Test Garage")?.category, "update");
     const ready = find(await page(devopsCookie), "Ready for deployment: Notify Test Garage");
     check("DevOps' step is handled when the request goes live", [ready?.category, ready?.handledBy], ["action", "DevOps Bot"]);
-    check("handled steps leave Action needed", (await page(salesCookie, "?view=action")).notifications.some(n => n.title === "Delivery Check: Notify Test Garage"), false);
+    check("handled steps leave Needs you", (await page(salesCookie, "?view=action")).notifications.some(n => n.title === "Delivery Check: Notify Test Garage"), false);
+    check("…for Handled", (await page(salesCookie, "?view=handled")).notifications.some(n => n.title === "Delivery Check: Notify Test Garage"), true);
+    check("the counts include this week's", typeof (await page(salesCookie, "")).counts.week, "number");
     check("the submitter's onboarded notice is a status update", find(await page(pmCookie), "Onboarded: Notify Test Garage")?.category, "update");
     check("a filter by kind returns only that kind", (await page(salesCookie, "?category=action")).notifications.every(n => n.category === "action"), true);
     check("search narrows by title", (await page(salesCookie, "?q=Notify%20Test%20Garage")).notifications.every(n => n.title.includes("Notify Test Garage")), true);

@@ -60,24 +60,42 @@ console.log(execSync("npx tsx prisma/remove-test-requests.ts", { cwd: path.join(
   check("My activity and Notifications sit right under Projects, set apart by a line",
     (await personal.locator(".nav-label").allInnerTexts()).join("|") === "My activity|Notifications"
       && (await personal.evaluate((el) => getComputedStyle(el).borderTopStyle)) === "solid");
-  const navBadge = await personal.locator('.nav-item:has-text("Notifications") .nav-badge').innerText().catch(() => "");
-  check("the Notifications item counts the unread ones", Number(navBadge) > 0, navBadge);
+  const navBadge = personal.locator('.nav-item:has-text("Notifications") .nav-badge');
+  check("the Notifications item counts what waits for you, in red", Number(await navBadge.innerText().catch(() => "0")) > 0
+    && (await navBadge.getAttribute("class")).includes("alert"));
+  const bellBadge = page.locator('header button[aria-label^="Notifications"] .icon-button-badge');
+  check("the bell's count is red and the same number", (await bellBadge.getAttribute("class")).includes("alert")
+    && (await bellBadge.innerText()) === (await navBadge.innerText()));
+  check("the bell says what the count means", /waiting for you/.test(await page.getAttribute('header button[aria-label^="Notifications"]', "aria-label")));
 
   await page.click('button[aria-label^="Notifications"]');
   await page.waitForSelector(".notif-list");
-  check("the bell lists the newest", (await page.locator(".menu .notif-item").count()) <= 10);
+  check("the bell opens on Needs you", (await page.locator('.notif-menu [role="tab"][aria-selected="true"]').innerText()).startsWith("Needs you"));
+  const bellTask = page.locator(".menu .notif-item", { hasText: `Delivery Check: ${NAME}` });
+  await bellTask.waitFor();
+  check("a task stands out: Action needed, and a button to its page", (await bellTask.getAttribute("class")).includes("task")
+    && (await bellTask.innerText()).includes("Action needed") && await bellTask.locator('.notif-cta:has-text("Open the Delivery Check")').isVisible());
+  await shot("inbox-bell");
+  await page.click('.notif-menu [role="tab"]:has-text("All")');
+  await page.waitForTimeout(500);
+  check("All lists the newest, tasks first", (await page.locator(".menu .notif-item").count()) <= 10
+    && (await page.locator(".menu .notif-item").first().getAttribute("class")).includes("task"));
   await page.click('.menu-footer-link:has-text("See all notifications")');
   await page.waitForURL(/\/onboarding\/notifications$/);
   check("the bell's See all opens the Notifications page", true);
 
-  await page.click('role=tab[name=/Action needed/]');
+  check("the page opens on Needs you", await page.locator('.inbox-tabs [role="tab"][aria-selected="true"]', { hasText: "Needs you" }).isVisible());
+  check("and counts what waits, in red", Number(await page.locator(".inbox-stat.waiting .inbox-stat-value").innerText()) > 0
+    && (await page.locator(".inbox-stat.waiting").getAttribute("class")).includes("has"));
   const row = page.locator(".notif-row", { hasText: `Delivery Check: ${NAME}` });
   await row.waitFor();
-  check("Action needed lists the new Delivery Check", await row.isVisible());
-  check("marked as waiting for Sales", (await row.innerText()).includes("Waiting for you"));
+  check("Needs you lists the new Delivery Check", await row.isVisible());
+  check("marked Action needed, with a button to its page", (await row.innerText()).includes("Action needed") && await row.locator(".notif-cta").isVisible());
   check("and unread", (await row.getAttribute("class")).includes("unread"));
+  check("no checkboxes until Select", (await page.locator(".notif-select").count()) === 0);
   await shot("inbox-sales-action");
 
+  await page.click('.audit-filters button:has-text("Select")');
   await row.locator(".notif-select").check();
   check("selecting one shows the bulk actions", (await page.textContent(".inbox-toolbar")).includes("1 selected"));
   await page.click('.inbox-toolbar button:has-text("Mark read")');
@@ -91,7 +109,7 @@ console.log(execSync("npx tsx prisma/remove-test-requests.ts", { cwd: path.join(
   await page.waitForFunction((name) => [...document.querySelectorAll(".notif-row")].find((r) => r.textContent.includes(`Delivery Check: ${name}`))?.classList.contains("unread"), NAME);
   check("and it can be marked unread again", true);
 
-  await page.click('role=tab[name=/Inbox/]');
+  await page.click('.inbox-tabs [role="tab"]:has-text("All")');
   await page.fill('input[aria-label="Search notifications"]', NAME);
   await page.waitForTimeout(900);
   const found = await page.locator(".notif-row .notif-title").allInnerTexts();
@@ -106,15 +124,20 @@ console.log(execSync("npx tsx prisma/remove-test-requests.ts", { cwd: path.join(
   await api("PATCH", `/projects/${project.id}`, { status: "approved", salesOrderNumber: `45${stamp}`, contractDate: latest.contractValidUntil, version: latest.version });
   await page.waitForTimeout(1200);
   await page.goto(`${BASE}/onboarding/notifications`);
+  await page.waitForSelector(".inbox-tabs");
+  await page.click('.inbox-tabs [role="tab"]:has-text("All")');
   const handled = page.locator(".notif-row", { hasText: `Delivery Check: ${NAME}` });
   await handled.waitFor();
   check("once released it reads Handled by you", (await handled.innerText()).includes("Handled by you"), await handled.innerText());
-  await page.click('role=tab[name=/Action needed/]');
+  check("greyed, with no Action needed or button", !(await handled.innerText()).includes("Action needed") && (await handled.locator(".notif-cta").count()) === 0
+    && (await handled.getAttribute("class")).includes("handled"));
+  await page.click('.inbox-tabs [role="tab"]:has-text("Needs you")');
   await page.waitForTimeout(700);
-  check("and leaves Action needed", (await page.locator(".notif-row", { hasText: `Delivery Check: ${NAME}` }).count()) === 0);
-  await page.click('.page-header button:has-text("Mark all read")');
-  await page.waitForTimeout(900);
-  check("Mark all read clears the badge", (await page.locator('.sidebar-section .nav-item:has-text("Notifications") .nav-badge').count()) === 0);
+  check("and leaves Needs you", (await page.locator(".notif-row", { hasText: `Delivery Check: ${NAME}` }).count()) === 0);
+  await page.click('.inbox-tabs [role="tab"]:has-text("Handled")');
+  await page.waitForTimeout(700);
+  check("for Handled", (await page.locator(".notif-row", { hasText: `Delivery Check: ${NAME}` }).count()) === 1);
+  await shot("inbox-handled");
 
   // ── The requester's timeline ────────────────────────────────────────────
   await login("requester@scheidt-bachmann.de");

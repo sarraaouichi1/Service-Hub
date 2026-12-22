@@ -1044,3 +1044,44 @@
 .cancellation-products legend { margin-bottom: 8px; }
 .product-ending { display: block; font-size: 11.5px; color: var(--color-text-muted); margin-top: 3px; }
 .installation-actions { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+
+/* Notifications (v1.13): red only for what waits for this person; lighter rows; tasks stand out */
+.icon-button-badge.alert { background: var(--color-danger); color: #fff; min-width: 19px; height: 19px; top: 0; right: -2px; font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.icon-button-dot { position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--color-accent); border: 2px solid var(--color-surface); box-sizing: content-box; }
+.count-badge.alert { background: var(--color-danger); color: #fff; }
+.inbox-tab.active .count-badge.alert { background: #fff; color: var(--color-danger-text); }
+.notif-menu { width: 440px; }
+.notif-menu .notif-list { max-height: 520px; }
+.notif-tabs { display: flex; gap: 6px; padding: 0 var(--space-5) 12px; border-bottom: 1px solid var(--color-border-subtle); }
+.notif-item.unread { background: none; }
+.notif-item.unread .notif-title, .notif-item.unread .notif-title-button { font-weight: var(--weight-bold); }
+.notif-item:not(.unread) .notif-title, .notif-item:not(.unread) .notif-title-button { font-weight: var(--weight-medium, 500); }
+.notif-item.task { box-shadow: inset 3px 0 0 var(--color-danger); }
+.notif-item.handled { opacity: .65; }
+.notif-icon { border-radius: 9px; }
+.notif-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.notif-row .notif-desc { -webkit-line-clamp: 3; }
+.notif-pill { display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--sb-grey-100); color: var(--color-text-muted); }
+.notif-pill.task { background: var(--color-danger-soft); color: var(--color-danger-text); }
+.notif-pill.task span { font-size: 8px; }
+.notif-pill.done { background: var(--sb-grey-100); color: var(--color-text-muted); }
+.notif-cta { margin-top: 8px; display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; border: 0; background: var(--color-text); color: var(--color-surface); font: inherit; font-size: 11.5px; font-weight: 700; letter-spacing: .03em; cursor: pointer; }
+.notif-cta:hover { opacity: .88; }
+.notif-cta:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.notif-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; min-width: 90px; }
+.notif-when { font-size: 11.5px; color: var(--color-text-subtle); }
+.notif-side .notif-dot { margin-top: 4px; }
+.inbox-day.waiting { color: var(--color-danger-text); background: var(--color-danger-soft); }
+.inbox-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 16px; }
+.inbox-stat { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left; padding: 14px 16px; border: 1px solid var(--color-border); border-radius: var(--radius-md); background: var(--color-surface); font: inherit; color: var(--color-text); }
+button.inbox-stat { cursor: pointer; }
+button.inbox-stat:hover { border-color: var(--color-text-subtle); }
+.inbox-stat-label { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--color-text-subtle); }
+.inbox-stat-value { font-size: 26px; font-weight: 700; }
+.inbox-stat.waiting.has { border-left: 3px solid var(--color-danger); }
+.inbox-stat.waiting.has .inbox-stat-value { color: var(--color-danger-text); }
+.inbox-dates { position: relative; }
+.inbox-dates > summary { list-style: none; }
+.inbox-dates > summary::-webkit-details-marker { display: none; }
+.inbox-dates.on > summary { border-color: var(--color-accent); color: var(--color-accent); }
+.inbox-dates-panel { position: absolute; z-index: 20; top: calc(100% + 6px); right: 0; display: flex; gap: 10px; padding: 12px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); box-shadow: var(--shadow); }

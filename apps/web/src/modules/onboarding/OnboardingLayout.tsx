@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { Link, Outlet, getRouteApi, useMatches, useNavigate } from "@tanstack/react-router";
-import { countByStatus } from "../../data/display";
+import { badgeCount, countByStatus } from "../../data/display";
 import { useCancellationsWaiting, useDrafts, useMarkNotifications, useNotifications, useProjects } from "../../queries";
 import { AccountMenu, AppHeader, Button, Icon, ThemeMenu, useDismiss, useSidebarCollapsed } from "../../design-system";
 import { OnboardingProvider } from "./context/OnboardingProvider";
@@ -8,7 +8,7 @@ import { useOnboarding } from "./context/onboardingContext";
 import { NotificationItem } from "./inbox/NotificationItem";
 import { useAuth } from "../auth/useAuth";
 import { projectFocusFor } from "../../data/roleFocus";
-import type { AppNotification, Permission } from "@service-hub/shared";
+import { isOpenTask, type AppNotification, type Permission } from "@service-hub/shared";
 import type { IconName, RouteStaticData } from "../../types";
 import "../../styles/onboarding.css";
 
@@ -19,6 +19,8 @@ interface NavLink {
   icon: IconName;
   label: string;
   badge?: number;
+  /** Red: the count is of things waiting for this person. */
+  alert?: boolean;
   /** Also highlight this entry while a descendant route is active. */
   fuzzy?: boolean;
   /** Hidden from anyone who lacks any of these. The API enforces the same rule. */
@@ -40,7 +42,8 @@ function OnboardingShell() {
   const projects = useProjects().data ?? [];
   const drafts = useDrafts().data?.drafts ?? [];
   // The bell's query: the sidebar's badge and the bell share one request.
-  const unread = useNotifications(BELL).data?.counts.unread ?? 0;
+  // What waits for this person: the same red count as the bell.
+  const waitingForYou = useNotifications(BELL).data?.counts.action ?? 0;
   const { can } = useAuth();
   const waiting = useCancellationsWaiting(can("project:deploy") || can("payment:confirm"));
   const [collapsed, setCollapsed] = useSidebarCollapsed();
@@ -60,13 +63,13 @@ function OnboardingShell() {
     { to: "/onboarding/installations", icon: "server", label: "Installations", fuzzy: true, permission: "installation:read" },
     // Whoever records cancellations or confirms their steps; the badge counts what waits for this person.
     ...(can("installation:cancel") || can("project:deploy") || can("payment:confirm")
-      ? [{ to: "/onboarding/cancellations", icon: "calendar", label: "Cancellations", badge: (waiting.data ? waiting.data.switchOff + waiting.data.invoicing : 0) || undefined, permission: "installation:read" } satisfies NavLink]
+      ? [{ to: "/onboarding/cancellations", icon: "calendar", label: "Cancellations", badge: (waiting.data ? waiting.data.switchOff + waiting.data.invoicing : 0) || undefined, alert: true, permission: "installation:read" } satisfies NavLink]
       : []),
   ];
   // The person's own lists, apart from the shared project lists.
   const personalNav: NavLink[] = [
     { to: "/onboarding/activity", icon: "clock", label: "My activity" },
-    { to: "/onboarding/notifications", icon: "bell", label: "Notifications", badge: unread || undefined },
+    { to: "/onboarding/notifications", icon: "bell", label: "Notifications", badge: waitingForYou || undefined, alert: true },
   ];
   const reviewNav: NavLink[] = [
     {
@@ -107,7 +110,7 @@ function OnboardingShell() {
       aria-label={collapsed ? item.label : undefined}>
       <Icon name={item.icon} />
       <span className="nav-label">{item.label}</span>
-      {item.badge !== undefined && <span className="count-badge nav-badge">{item.badge}</span>}
+      {item.badge !== undefined && <span className={`count-badge nav-badge${item.alert ? " alert" : ""}`}>{item.alert ? badgeCount(item.badge) : item.badge}</span>}
     </Link>
   ));
 
@@ -189,25 +192,43 @@ function OnboardingShell() {
   );
 }
 
-/** The bell shows the newest few; the Notifications page has the rest. */
+/** The bell shows the newest few; the Notifications page has the rest. Its counts are the sidebar's too. */
 const BELL = { limit: 10 } as const;
+type BellTab = "action" | "inbox" | "unread";
 
 function NotificationsMenu() {
   const { data } = useNotifications(BELL);
   const mark = useMarkNotifications();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<BellTab>("action");
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(false), []);
   useDismiss(ref, open, close);
-  const notifs = data?.notifications ?? [];
-  const unread = data?.counts.unread ?? 0;
+  const counts = data?.counts;
+  const waiting = counts?.action ?? 0;
+  const unread = counts?.unread ?? 0;
+  // The tab's own list; "All" is the bell's shared query.
+  const listed = useNotifications({ ...BELL, view: tab }, { enabled: open && tab !== "inbox" });
+  const notifs = (tab === "inbox" ? data : listed.data)?.notifications ?? [];
+  // All: what waits for this person first, then the rest by time.
+  const shown = tab === "inbox" ? [...notifs.filter(isOpenTask), ...notifs.filter((n) => !isOpenTask(n))] : notifs;
 
+  const toggle = () => setOpen((o) => {
+    // Opens on what waits for this person, when something does.
+    if (!o) setTab(waiting > 0 ? "action" : "inbox");
+    return !o;
+  });
   const openOne = (n: AppNotification) => {
     if (!n.read) mark.mutate({ ids: [n.id], read: true });
     // Workflow notifications open the page where the next step is taken.
     if (n.link) { close(); void navigate({ to: n.link }); }
   };
+  const tabs: { id: BellTab; label: string; count?: number }[] = [
+    { id: "action", label: "Needs you", count: waiting },
+    { id: "inbox", label: "All" },
+    { id: "unread", label: "Unread", count: unread },
+  ];
 
   return (
     <div ref={ref} style={{ position: "relative" }}>
@@ -216,21 +237,33 @@ function NotificationsMenu() {
         className="icon-button"
         aria-haspopup="menu"
         aria-expanded={open}
-        aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
-        onClick={() => setOpen(o => !o)}
+        aria-label={waiting ? `Notifications, ${waiting} waiting for you` : unread ? `Notifications, ${unread} unread` : "Notifications"}
+        onClick={toggle}
       >
         <Icon name="bell" size={18} />
-        {unread > 0 && <span className="icon-button-badge">{unread}</span>}
+        {/* Red: only what waits for this person. Something merely new is a quiet dot. */}
+        {waiting > 0 ? <span className="icon-button-badge alert">{badgeCount(waiting)}</span>
+          : unread > 0 && <span className="icon-button-dot" aria-hidden="true" />}
       </button>
       {open && (
-        <div className="menu menu-wide fade-in" role="menu">
+        <div className="menu menu-wide notif-menu fade-in" role="menu">
           <div className="menu-header">
             <div className="menu-title">Notifications</div>
             <button type="button" className="link-arrow" onClick={() => mark.mutate({ all: true, read: true })} disabled={!unread}>Mark all read</button>
           </div>
+          <div className="notif-tabs" role="tablist" aria-label="Which notifications">
+            {tabs.map((t) => (
+              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id}
+                className={`inbox-tab${tab === t.id ? " active" : ""}`} onClick={() => setTab(t.id)}>
+                {t.label}{t.count ? <span className={`count-badge${t.id === "action" ? " alert" : ""}`}>{badgeCount(t.count)}</span> : null}
+              </button>
+            ))}
+          </div>
           <div className="notif-list">
-            {notifs.length === 0 && <div className="data-table-empty">You're all caught up.</div>}
-            {notifs.map(n => <NotificationItem key={n.id} n={n} compact onOpen={openOne} />)}
+            {shown.length === 0 && (
+              <div className="data-table-empty">{tab === "action" ? "Nothing is waiting for you." : tab === "unread" ? "You're all caught up." : "No notifications yet."}</div>
+            )}
+            {shown.map((n) => <NotificationItem key={n.id} n={n} compact onOpen={openOne} />)}
           </div>
           <Link to="/onboarding/notifications" className="menu-footer-link" onClick={close}>
             See all notifications <Icon name="arrowRight" size={14} />

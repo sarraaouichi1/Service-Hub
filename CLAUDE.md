@@ -522,6 +522,15 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   pages are open can't fall between two of them. Don't page with local state. The bell and the sidebar badge share one query
   (`useNotifications({ limit: 10 })`), so they never disagree.
 
+- **Red means "waiting for you", nothing else** (v1.13). The bell's and the
+  sidebar's red count is `counts.action` — open action-needed tasks — not
+  unread; unread without tasks shows a small dot. A task row carries "Action
+  needed" and a button naming its page (`notificationCta`); the button only
+  navigates, never performs the step, so nothing is approved by a stray click.
+  Handled tasks go grey with "Handled by …". The page and the bell open on
+  *Needs you* when something waits; *Handled* is its own view. Checkboxes
+  appear only in Select mode.
+
 ### Requests organised by country (v1.11)
 
 - **The rule is `shared/scope.ts`** (see Security). An account's countries

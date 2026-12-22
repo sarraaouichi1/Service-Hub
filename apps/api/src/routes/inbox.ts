@@ -32,11 +32,12 @@ export function toAppNotification(n: Notification, cutoff = archiveCutoff()): Ap
 /** Unread and open action-needed notifications in the inbox, for the badges. */
 async function countsFor(userId: string): Promise<NotificationCounts> {
   const inbox = { userId, createdAt: { gte: archiveCutoff() } };
-  const [unread, action] = await Promise.all([
+  const [unread, action, week] = await Promise.all([
     prisma.notification.count({ where: { ...inbox, readAt: null } }),
     prisma.notification.count({ where: { ...inbox, category: "action", handledAt: null } }),
+    prisma.notification.count({ where: { userId, createdAt: { gte: new Date(Date.now() - 7 * 86_400_000) } } }),
   ]);
-  return { unread, action };
+  return { unread, action, week };
 }
 
 export async function inboxRoutes(app: FastifyInstance) {
@@ -56,6 +57,7 @@ export async function inboxRoutes(app: FastifyInstance) {
       q.view === "archived" ? { createdAt: { lt: cutoff } } : { createdAt: { gte: cutoff } },
       q.view === "unread" ? { readAt: null } : {},
       q.view === "action" ? { category: "action", handledAt: null } : {},
+      q.view === "handled" ? { category: "action", handledAt: { not: null } } : {},
       q.category ? { category: q.category } : {},
       q.project ? { projectId: q.project } : {},
       q.from ? { createdAt: { gte: new Date(q.from) } } : {},

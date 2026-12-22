@@ -147,8 +147,8 @@ export const useEndSessions = () => {
 };
 export const useAuditLog = (filters: api.AuditFilters = {}) => useQuery({ queryKey: keys.auditLog(filters), queryFn: () => api.listAuditLog(filters) });
 // Polled, so a workflow notification arrives without a reload.
-export const useNotifications = (filters: api.NotificationFilters = {}) =>
-  useQuery({ queryKey: keys.notificationList(filters), queryFn: () => api.listNotifications(filters), refetchInterval: 15_000 });
+export const useNotifications = (filters: api.NotificationFilters = {}, options: { enabled?: boolean } = {}) =>
+  useQuery({ queryKey: keys.notificationList(filters), queryFn: () => api.listNotifications(filters), refetchInterval: 15_000, enabled: options.enabled ?? true });
 /**
  * The Notifications page and My activity load older entries page by page.
  * One infinite query holds every page, so a refetch reloads them in order,
