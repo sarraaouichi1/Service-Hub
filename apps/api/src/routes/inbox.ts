@@ -2,11 +2,12 @@ import type { FastifyInstance } from "fastify";
 import type { Notification, Prisma } from "@prisma/client";
 import {
   ACTIVITY_EXCLUDED_ACTIONS, ACTIVITY_GROUPS, ACTIVITY_SUMMARY_DAYS, ACTIVITY_SUMMARY_GROUPS, FOLLOWED_ACTIONS,
-  NOTIFICATION_ARCHIVE_DAYS, activityGroupOf, can, activityQuerySchema, notificationMarkSchema, notificationQuerySchema,
-  type ActivityEntry, type ActivitySummary, type AppNotification, type AuditChange, type NotificationCounts, type NotificationType,
+  NOTIFICATION_ARCHIVE_DAYS, activityGroupOf, activityQuerySchema, notificationMarkSchema, notificationQuerySchema,
+  type ActivityEntry, type ActivitySummary, type AppNotification, type AuthUser, type AuditChange, type NotificationCounts, type NotificationType,
 } from "@service-hub/shared";
 import { prisma } from "../db.js";
 import { requireSignedIn } from "../rbac/guard.js";
+import { projectScope } from "../data/projectAccess.js";
 
 /**
  * A person's own lists: their notifications and My activity. Both are scoped
@@ -107,7 +108,7 @@ export async function inboxRoutes(app: FastifyInstance) {
     if (!parsed.success) return reply.code(422).send({ message: "Check the filters", fieldErrors: fieldErrorsFrom(parsed.error.issues) });
     const q = parsed.data;
     const me = request.authUser!.id;
-    const followed = await followedRequests(me, can(request.authUser!.permissions, "project:read-any"));
+    const followed = await followedRequests(request.authUser!);
 
     const mine: Prisma.AuditEntryWhereInput = { actorId: me };
     const others: Prisma.AuditEntryWhereInput = { projectId: { in: followed }, OR: [{ actorId: null }, { actorId: { not: me } }] };
@@ -159,17 +160,19 @@ export async function inboxRoutes(app: FastifyInstance) {
 }
 
 /**
- * The requests someone follows: those they submitted, and — while they may
- * still read any request — those they released, set up, sent back or
- * rejected. Permissions are today's, not the ones they acted with: someone
- * moved from the ISA team to Partner stops following other partners' requests.
+ * The requests someone follows: those they submitted, and those they released,
+ * set up, sent back, rejected or took over — while they may still see them
+ * (shared/scope.ts). Access is today's, not the one they acted with: someone
+ * moved to another country, or from the ISA team to Partner, stops following
+ * requests they may no longer read.
  */
-async function followedRequests(userId: string, readsAny: boolean): Promise<number[]> {
+async function followedRequests(user: AuthUser): Promise<number[]> {
   const [submitted, actedOn] = await Promise.all([
-    prisma.project.findMany({ where: { createdById: userId }, select: { id: true } }),
-    readsAny
-      ? prisma.auditEntry.findMany({ where: { actorId: userId, action: { in: [...FOLLOWED_ACTIONS] }, projectId: { not: null } }, select: { projectId: true }, distinct: ["projectId"] })
-      : Promise.resolve([]),
+    prisma.project.findMany({ where: { createdById: user.id }, select: { id: true } }),
+    prisma.auditEntry.findMany({ where: { actorId: user.id, action: { in: [...FOLLOWED_ACTIONS] }, projectId: { not: null } }, select: { projectId: true }, distinct: ["projectId"] }),
   ]);
-  return [...new Set([...submitted.map((p) => p.id), ...actedOn.map((e) => e.projectId!)])];
+  const stillVisible = actedOn.length === 0 ? [] : await prisma.project.findMany({
+    where: { AND: [{ id: { in: actedOn.map((e) => e.projectId!) } }, projectScope(user)] }, select: { id: true },
+  });
+  return [...new Set([...submitted.map((p) => p.id), ...stillVisible.map((p) => p.id)])];
 }

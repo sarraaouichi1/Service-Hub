@@ -1,6 +1,6 @@
 import { Prisma, type PrismaClient } from "@prisma/client";
 import {
-  assembleConfiguration, normalizeDraft, splitConfiguration,
+  assembleConfiguration, can, normalizeDraft, seesEveryCountry, splitConfiguration,
   type AuthUser, type CarparkType, type OnboardingForm, type ProductId, type SplitConfiguration,
 } from "@service-hub/shared";
 import { prisma } from "../db.js";
@@ -31,11 +31,12 @@ export const loadInstallation = (id: number, tx: Tx = prisma) =>
   tx.installation.findUnique({ where: { id }, include: installationGraph });
 
 /** Which installations a person may see: S&B staff all; others their company's, their partner's, or what they submitted. */
+/** Which installations this person sees: the same rule as requests (shared/scope.ts). */
 export function installationScope(user: AuthUser): Prisma.InstallationWhereInput {
-  if (user.permissions.includes("project:read-any")) return {};
+  if (seesEveryCountry(user)) return {};
   const or: Prisma.InstallationWhereInput[] = [{ projects: { some: { createdById: user.id } } }];
   if (user.customerId) or.push({ customerId: user.customerId });
-  if (user.partner) or.push({ customer: { partner: user.partner } });
+  if (can(user.permissions, "project:read-country") && user.countries?.length) or.push({ country: { in: [...user.countries] } });
   return { OR: or };
 }
 

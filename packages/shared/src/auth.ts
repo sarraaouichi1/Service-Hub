@@ -36,6 +36,15 @@ export interface AuthUser {
   company?: string | null;
   department?: string | null;
   country?: string | null;
+  /**
+   * The countries whose requests and installations this account works on
+   * (scope.ts), set by an administrator only. Matters with project:read-country.
+   */
+  countries?: string[];
+  /** The exception: every country. */
+  allCountries?: boolean;
+  /** Whether an administrator has set the countries, rather than the upgrade to v1.11. */
+  countriesConfirmed?: boolean;
   language?: string | null;
   timezone?: string | null;
   notificationSettings?: Record<string, unknown> | null;

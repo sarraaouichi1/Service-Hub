@@ -5,6 +5,7 @@ import { AsyncSection } from "../../../components/AsyncSection";
 import { clickable } from "../../../components/clickable";
 import { useInstallations, useProductLookup } from "../../../queries";
 import { useAuth } from "../../auth/useAuth";
+import { seesEveryCountry } from "@service-hub/shared";
 
 const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
 
@@ -15,21 +16,24 @@ const date = (iso: string) => new Date(iso).toLocaleDateString("en-GB", { day: "
  * address.
  */
 export function InstallationsView() {
-  const { can } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const query = useInstallations();
   const productById = useProductLookup();
   const [q, setQ] = useState("");
-  const staff = can("project:read-any");
+  const staff = user ? seesEveryCountry(user) : false;
+  const byCountry = !staff && Boolean(user?.countries?.length);
 
   return (
     <div className="fade-in">
       <div className="page-header">
         <div>
-          <div className="page-title">{staff ? "Installations" : "My installations"}</div>
+          <div className="page-title">{staff ? "Installations" : byCountry ? "Installations in your countries" : "My installations"}</div>
           <div className="page-desc">
             {staff
               ? "Every customer installation that is live on entervo smart: its products, car parks and cell computers, and every change made since."
+              : byCountry
+              ? "The installations of the countries you work on, whoever requested them: products, car parks and cell computers. Open one to request a change."
               : "What you have on entervo smart — your products, car parks and cell computers. Open one to request a change: another product, a new car park or cell computer, a new IP address."}
           </div>
         </div>

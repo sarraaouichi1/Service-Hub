@@ -1006,3 +1006,17 @@
 .select-key-figures-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; background: none; border: 0; padding: 0 0 12px; cursor: pointer; text-align: left; color: var(--color-text); font: inherit; }
 .select-key-figures-title { font-weight: var(--weight-bold); }
 @media (max-width: 900px) { .select-guide { grid-template-columns: 1fr; } }
+
+/* Country access (admin/CountryAccess.tsx) */
+.country-check-bar > span { flex: 1; }
+.country-picker { border: 0; padding: 0; margin: 0; min-width: 0; }
+.country-picker-legend { font-size: 12px; font-weight: var(--weight-semibold); color: var(--gray-800); margin-bottom: 8px; padding: 0; }
+.country-picker-options { display: flex; flex-wrap: wrap; gap: 8px; }
+.country-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border: 1px solid var(--color-border); border-radius: 999px; font-size: 12.5px; cursor: pointer; background: var(--color-surface); color: var(--color-text); }
+.country-chip.on { border-color: var(--color-accent); background: var(--color-accent-soft); font-weight: var(--weight-semibold); }
+.country-chip.muted { opacity: .55; cursor: default; }
+.country-chip input { margin: 0; }
+.country-all { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 12.5px; color: var(--color-text); cursor: pointer; }
+.user-countries { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 12.5px; }
+.user-countries .link-button { text-align: left; }
+.badge.country-confirm { background: var(--color-warning-soft); color: var(--color-warning-text); font-size: 10.5px; }

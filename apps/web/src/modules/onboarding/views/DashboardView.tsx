@@ -44,49 +44,12 @@ export function DashboardView() {
   const startNewOnboarding = requestNewOnboarding;
 
   /**
-   * Filter and sort projects based on user context:
-   * 1. If user has a company/carpark/country associated, filter to their own car park and country.
-   * 2. Sort projects primarily by country so visitors see their country's installations together.
+   * The server already sends only what this person may see (shared/scope.ts:
+   * their countries, their company, what they submitted). Here they are only
+   * ordered: what needs this person first, then by country, then by name.
    */
   const filterAndSortProjects = (list: Project[]) => {
-    let result = [...list];
-
-    // Country/carpark segregation if customer is scoped
-    const isCustomer = currentUser.roles?.some(r => String(r).toLowerCase() === "customer") ?? false;
-    const userCompany = (currentUser.company || currentUser.partner || "").trim().toLowerCase();
-
-    if (isCustomer && userCompany) {
-      result = result.filter(p => {
-        if (p.mine) return true;
-        const pName = (p.name || "").toLowerCase();
-        const pPartner = (p.partner || "").toLowerCase();
-        return pName.includes(userCompany) || pPartner.includes(userCompany) || userCompany.includes(pName);
-      });
-    }
-
-    // Filter by user's assigned country from Account Settings. Not for S&B
-    // staff, who see every request: the counters above count them all, and a
-    // list that hid some of them contradicted the counters.
-    const userCountry = can("project:read-any") ? "" : (currentUser.country || "").trim().toUpperCase();
-    if (userCountry) {
-      const matchCountry = (pCountry: string) => {
-        const pC = (pCountry || "").trim().toUpperCase();
-        if (!pC) return false;
-        if (pC === userCountry) return true;
-        if (userCountry === "DE" && (pC === "GERMANY" || pC === "DEUTSCHLAND")) return true;
-        if ((userCountry === "GERMANY" || userCountry === "DEUTSCHLAND") && pC === "DE") return true;
-        if (userCountry === "UK" && (pC === "GB" || pC === "UNITED KINGDOM")) return true;
-        if (userCountry === "GB" && (pC === "UK" || pC === "UNITED KINGDOM")) return true;
-        if (userCountry === "FR" && pC === "FRANCE") return true;
-        if (userCountry === "FRANCE" && pC === "FR") return true;
-        if (userCountry === "US" && (pC === "USA" || pC === "UNITED STATES")) return true;
-        if (userCountry === "AT" && pC === "AUSTRIA") return true;
-        if (userCountry === "CH" && pC === "SWITZERLAND") return true;
-        if (userCountry === "NL" && (pC === "NETHERLANDS" || pC === "HOLLAND")) return true;
-        return pC.includes(userCountry) || userCountry.includes(pC);
-      };
-      result = result.filter(p => p.mine || matchCountry(p.country));
-    }
+    const result = [...list];
 
     // What needs this person first (Sales' Delivery Check), then by country,
     // then alphabetically by project name.
@@ -134,8 +97,8 @@ export function DashboardView() {
         {(list) => {
           const focused = list.filter(focus.includes);
           const displayProjects = filterAndSortProjects(focused);
-          // The submitter's to-do: requests sent back to them.
-          const toFix = list.filter((p) => p.mine && p.status === "changes-requested");
+          // The submitter side's to-do: requests sent back to them or a colleague of their country.
+          const toFix = list.filter((p) => (p.yours ?? p.mine) && p.status === "changes-requested");
 
           return (
             <>

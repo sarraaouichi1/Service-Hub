@@ -30,6 +30,14 @@ model User {
   company      String?
   department   String?
   country      String?   @default("DE")
+  /// The countries whose requests and installations this account works on
+  /// (shared/scope.ts). Set by an administrator only; ISO codes.
+  countries      String[]  @default([])
+  /// The exception: every country.
+  allCountries   Boolean   @default(false)
+  /// When an administrator last set the countries. Null: carried over by the
+  /// v1.11 upgrade and still to be confirmed on User management.
+  countriesSetAt DateTime?
   language     String?   @default("en-GB")
   timezone     String?   @default("Europe/Berlin")
 

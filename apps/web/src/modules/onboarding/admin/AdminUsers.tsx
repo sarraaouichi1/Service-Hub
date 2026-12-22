@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { worksByCountry, type AuthUser } from "@service-hub/shared";
 import type { InviteDraft, InviteDraftTextKey, UserRole } from "../../../types";
 import { ROLE_COLORS, USER_ROLES, roleLabel } from "../../../data/display";
 import { Icon } from "../../../components/Icon";
@@ -6,8 +7,11 @@ import { AsyncSection } from "../../../components/AsyncSection";
 import { ApiError, type Invitation } from "../../../api";
 import { useCreateUser, useIssueActivationLink, useUpdateUser, useUsers } from "../../../queries";
 import { InvitationDialog } from "./InvitationDialog";
+import { CountriesDialog, CountryPicker } from "./CountryAccess";
+import { countriesText, exportCountryAccess, needsCountryCheck, type CountryChoice } from "./countries";
 
-const EMPTY_INVITE: InviteDraft = { name: "", email: "", role: "Customer", partner: "" };
+type Invite = InviteDraft & CountryChoice;
+const EMPTY_INVITE: Invite = { name: "", email: "", role: "Customer", partner: "", countries: [], allCountries: false };
 
 /** "Today, 09:14" is friendlier than an ISO string for a table you scan. */
 function formatLastLogin(iso: string | null | undefined): string {
@@ -23,9 +27,12 @@ export function AdminUsers() {
   const query = useUsers();
   const users = query.data ?? [];
   const [showInvite, setShowInvite] = useState(false);
-  const [invite, setInvite] = useState<InviteDraft>(EMPTY_INVITE);
-  const [filter, setFilter] = useState<"all" | UserRole>("all");
+  const [invite, setInvite] = useState<Invite>(EMPTY_INVITE);
+  const [filter, setFilter] = useState<"all" | "check" | UserRole>("all");
   const [failure, setFailure] = useState<string | null>(null);
+  const [editing, setEditing] = useState<AuthUser | null>(null);
+  const [countryError, setCountryError] = useState<string | null>(null);
+  const [exported, setExported] = useState<string | null>(null);
   // The link the administrator still has to pass on. Email isn't connected
   // yet, so this dialog is how a new user gets their way in.
   const [issued, setIssued] = useState<{ name: string; email: string; invitation: Invitation } | null>(null);
@@ -51,12 +58,21 @@ export function AdminUsers() {
   const resendLink = (user: { id: string; name: string; email: string }) =>
     issueLink.mutate(user.id, { onSuccess: (invitation) => setIssued({ name: user.name, email: user.email, invitation }) });
 
-  const filtered = filter === "all" ? users : users.filter(u => u.roles.includes(filter));
+  const saveCountries = useUpdateUser({
+    onError: (error) => setCountryError(error instanceof ApiError ? error.message : "Couldn't save the countries"),
+    onSuccess: () => { setEditing(null); setCountryError(null); },
+  });
+
+  const toCheck = users.filter(needsCountryCheck);
+  const filtered = filter === "all" ? users : filter === "check" ? toCheck : users.filter(u => u.roles.includes(filter));
+  const inviteByCountry = worksByCountry([invite.role]);
+  const inviteNeedsCountries = inviteByCountry && !invite.allCountries && invite.countries.length === 0;
 
   const sendInvite = () => {
-    if (!invite.email || !invite.name) return;
+    if (!invite.email || !invite.name || inviteNeedsCountries) return;
     createUser.mutate({
       email: invite.email, name: invite.name, partner: invite.partner, roles: [invite.role],
+      ...(inviteByCountry ? { countries: invite.countries, allCountries: invite.allCountries } : {}),
     });
   };
 
@@ -107,8 +123,14 @@ export function AdminUsers() {
               </select>
             </div>
           </div>
+          {inviteByCountry && (
+            <div style={{ marginBottom: 16 }}>
+              <CountryPicker idPrefix="invite-countries" value={invite} onChange={(c) => setInvite({ ...invite, ...c })}
+                error={inviteNeedsCountries && invite.email && invite.name ? "Choose at least one country, or All countries" : null} />
+            </div>
+          )}
           <div style={{ display: "flex", gap: 10 }}>
-            <button className="btn btn-primary" onClick={sendInvite} disabled={createUser.isPending}>Create user &amp; invitation link</button>
+            <button className="btn btn-primary" onClick={sendInvite} disabled={createUser.isPending || inviteNeedsCountries}>Create user &amp; invitation link</button>
             <button className="btn btn-secondary" onClick={() => setShowInvite(false)}>Cancel</button>
           </div>
         </div>
@@ -129,18 +151,35 @@ export function AdminUsers() {
         ))}
       </div>
 
+      {toCheck.length > 0 && (
+        <div className="notif-bar country-check-bar" role="status">
+          <Icon name="globe" size={16} />
+          <span>
+            <strong>{toCheck.length} {toCheck.length === 1 ? "account needs its" : "accounts need their"} countries confirmed.</strong>{" "}
+            Requesters and partners now see only their countries' requests and installations. The upgrade kept what each
+            saw before; check and confirm each one.
+          </span>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setFilter("check")}>Show them</button>
+        </div>
+      )}
+
       {/* Filter tabs */}
       <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
-        {(["all", ...USER_ROLES] as ("all" | UserRole)[]).map(r => (
+        {(["all", ...(toCheck.length ? ["check" as const] : []), ...USER_ROLES] as ("all" | "check" | UserRole)[]).map(r => (
           <button key={r} onClick={() => setFilter(r)}
             style={{ padding: "5px 12px", borderRadius: 20, border: "1px solid", fontSize: 12, fontWeight: 600, cursor: "pointer", transition: "all 0.12s",
               background: filter === r ? "var(--navy)" : "var(--color-surface)",
               color: filter === r ? "white" : "var(--gray-600)",
               borderColor: filter === r ? "var(--navy)" : "var(--gray-200)" }}>
-            {r === "all" ? "All Users" : roleLabel(r)}
+            {r === "all" ? "All Users" : r === "check" ? `Countries to confirm (${toCheck.length})` : roleLabel(r)}
           </button>
         ))}
+        <button type="button" className="btn btn-ghost btn-sm" style={{ marginLeft: "auto" }}
+          onClick={() => { const n = exportCountryAccess(users); setExported(`Exported ${n} accounts`); }}>
+          <Icon name="download" size={14} /> Country access to Excel
+        </button>
       </div>
+      {exported && <div className="small text-muted" role="status" style={{ marginBottom: 10 }}>{exported}</div>}
 
       {failure && (
         <div className="error-msg" role="alert" style={{ marginBottom: 14 }}>⚠ {failure}</div>
@@ -148,15 +187,15 @@ export function AdminUsers() {
 
       {/* User list */}
       <div style={{ background: "var(--color-surface)", border: "1px solid var(--gray-200)", borderRadius: 10, overflow: "hidden", boxShadow: "var(--shadow-sm)" }}>
-        <div style={{ display: "grid", gridTemplateColumns: "2.5fr 2fr 1.2fr 1.2fr 1.2fr 80px", padding: "10px 18px", background: "var(--gray-50)", borderBottom: "1px solid var(--gray-200)" }}>
-          {["User", "Email", "Role", "Organisation", "Last Login", ""].map((h, i) => (
+        <div style={{ display: "grid", gridTemplateColumns: "2.3fr 2fr 1.1fr 1.1fr 1.6fr 1fr 80px", padding: "10px 18px", background: "var(--gray-50)", borderBottom: "1px solid var(--gray-200)" }}>
+          {["User", "Email", "Role", "Organisation", "Countries", "Last Login", ""].map((h, i) => (
             <div key={i} style={{ fontSize: 11, fontWeight: 700, color: "var(--gray-400)", textTransform: "uppercase", letterSpacing: "0.8px" }}>{h}</div>
           ))}
         </div>
         <AsyncSection query={query} label="users">
           {() => <>
         {filtered.map((u, i) => (
-          <div key={u.id} style={{ display: "grid", gridTemplateColumns: "2.5fr 2fr 1.2fr 1.2fr 1.2fr 80px", padding: "12px 18px", borderBottom: i < filtered.length - 1 ? "1px solid var(--gray-100)" : "none", alignItems: "center" }}>
+          <div key={u.id} style={{ display: "grid", gridTemplateColumns: "2.3fr 2fr 1.1fr 1.1fr 1.6fr 1fr 80px", padding: "12px 18px", borderBottom: i < filtered.length - 1 ? "1px solid var(--gray-100)" : "none", alignItems: "center" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <div style={{ width: 34, height: 34, borderRadius: "50%", background: "var(--blue-mid)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 700, color: "var(--blue)", flexShrink: 0 }}>{u.initials}</div>
               <div>
@@ -173,6 +212,14 @@ export function AdminUsers() {
               </span>
             </div>
             <div style={{ fontSize: 12.5, color: "var(--gray-600)" }}>{u.partner}</div>
+            <div className="user-countries">
+              {worksByCountry(u.roles) ? <>
+                <button type="button" className="link-button" onClick={() => { setCountryError(null); setEditing(u); }} aria-label={`Countries for ${u.name}`}>
+                  {countriesText(u)}
+                </button>
+                {needsCountryCheck(u) && <span className="badge plain country-confirm">To confirm</span>}
+              </> : <span className="text-muted small">{u.roles.includes("Customer") ? "Own company" : "All (by role)"}</span>}
+            </div>
             <div style={{ fontSize: 12, color: "var(--gray-400)" }}>{formatLastLogin(u.lastLoginAt)}</div>
             <div style={{ display: "flex", gap: 6 }}>
               {u.status === "pending" && (
@@ -192,6 +239,10 @@ export function AdminUsers() {
         </AsyncSection>
       </div>
       {issued && <InvitationDialog {...issued} onClose={() => setIssued(null)} />}
+      {editing && (
+        <CountriesDialog user={editing} saving={saveCountries.isPending} error={countryError} onClose={() => setEditing(null)}
+          onSave={(c) => saveCountries.mutate({ id: editing.id, patch: { countries: c.countries, allCountries: c.allCountries } })} />
+      )}
     </div>
   );
 }

@@ -51,11 +51,11 @@ All seven share the password in `SEED_PASSWORD` (`ChangeMe123!dev` by default).
 | Role | Email | Can do |
 |---|---|---|
 | Admin | `admin@scheidt-bachmann.de` | everything |
-| Requester (formerly Project Manager) | `requester@scheidt-bachmann.de` | create, edit and submit projects; read templates, rules and users |
+| Requester (formerly Project Manager) | `requester@scheidt-bachmann.de` | create, edit and submit projects for their countries, and carry on with colleagues' there; the demo account is set to All countries |
 | Sales | `sales@scheidt-bachmann.de` | confirms delivery (correcting the sales order number or contract date itself) or rejects; sees what waits for them, what they approved and what was rejected |
 | Reviewer | `reviewer@scheidt-bachmann.de` | read projects; review, approve; read rules and the audit log |
 | DevOps | `devops@scheidt-bachmann.de` | sets up released onboardings and applies change requests; read and schedule patches; files no requests |
-| Partner | `partner@scheidt-bachmann.de` | create, edit and submit projects; see the configurations they submitted |
+| Partner | `partner@scheidt-bachmann.de` | create, edit and submit projects; see their countries' requests and installations (the demo partner: NL) |
 | Customer / Operator (not offered on the sign-in page for now) | `customer@scheidt-bachmann.de` | files their own onboarding request on the simple one-page form (only required fields); Sales confirms the delivery check afterwards; sees the configurations they submitted |
 
 The addresses are role-based so they're easy to remember; the display names stay
@@ -321,6 +321,22 @@ Both are in the sidebar under **Projects**, for every role.
   by whoever did it. An Account Manager copied in is told, not asked.
   After 90 days a notification moves to Archived. The bell keeps the newest
   ten and links to the page.
+
+## Requests organised by country (v1.11)
+
+Requesters and partners see and work on the requests and installations of
+**their countries**, whoever submitted them, so the work carries on while a
+colleague is away: they are told what the submitter is told, and may correct,
+resubmit or withdraw the request. The ISA team, DevOps and administrators see
+every country. Customers see their own company's.
+
+An administrator sets each person's countries on **User management** (several
+allowed; *All countries* for the few who need every one). Nobody sets their
+own. After the upgrade, *Countries to confirm* lists the accounts whose
+countries were carried over: requesters start on All countries (what they
+saw before), partners on the countries their organisation's name names.
+Check and confirm each one. *Country access to Excel* exports who sees what,
+for a periodic review.
 
 ## smart select: guided product descriptions (v1.11)
 

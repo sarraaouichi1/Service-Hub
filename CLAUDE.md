@@ -165,8 +165,14 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   strips credentials. `toPublicProject` enforces that.
 - **Status changes follow `TRANSITIONS` in `projects.ts`.** `project:update`
   edits details; it does not move a project past Sales or DevOps.
-- **`project:read-any` separates S&B staff from partners and customers**, who
-  see only the configurations they submitted.
+- **Who sees which request is one rule, `packages/shared/src/scope.ts`**
+  (`canSeeRequest`, `actsForRequest`; on the API `canSeeProject`,
+  `projectScope`, `installationScope`). `project:read-any` (ISA team, DevOps,
+  reviewers, admins) sees all; `project:read-country` (requesters, partners)
+  sees its countries' requests and installations, whoever submitted them;
+  everyone sees what they submitted and their customer company's. Don't test
+  `createdById === user.id` for access or for "may act as the submitter":
+  use `actsForRequest`, or a colleague can't carry on while someone is away.
 - **`project:delivery-check` decides whether the Delivery Check step is
   required** (`requireDeliveryCheck` in the schema options, set on both sides
   from the same permission).
@@ -514,6 +520,37 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   pages are open can't fall between two of them. Don't page with local state. The bell and the sidebar badge share one query
   (`useNotifications({ limit: 10 })`), so they never disagree.
 
+### Requests organised by country (v1.11)
+
+- **The rule is `shared/scope.ts`** (see Security). An account's countries
+  (`User.countries`, ISO codes, several allowed) and `allCountries` — the
+  exception, shown as such on User management — are set by an administrator
+  only (`PATCH /users/:id`, audited). Personal settings show them read-only;
+  the profile's own *Country* is where someone is based, not access.
+- **No country, no access**: an account whose roles work by country
+  (`worksByCountry`) can't be created or saved without one, or All countries.
+  Without any it would still see only its own requests.
+- **The upgrade (migration `20261222120000_country_scope`) takes nobody's
+  access away**: requesters get All countries (they saw everything before),
+  partners the countries their organisation's name names as whole words
+  (`countriesNamedIn` — "Berlin" is not Belgium). `countriesSetAt` stays
+  empty, so User management lists them under *Countries to confirm* until an
+  administrator saves each one (saving unchanged confirms it, recorded as
+  `user.countries-confirmed`). The same migration turns stored country names
+  into codes (UK → GB); new requests store `normalizeCountry`'d codes.
+- **The submitter's side is told what the submitter is told**: a
+  `"submitter"` notification goes to the submitter, their customer company and
+  the requesters and partners of the request's country (`submitterSide` in
+  `notify/workflow.ts`) — but not to All-countries accounts, who would get
+  every country's.
+- **A colleague may do what the submitter may** (`actsForRequest`, sent to
+  the screens as `yours`): resubmit, withdraw, upload, read the e-receipt
+  credentials. History still names who did it.
+- **The seed's requester is All countries** so the browser suites see every
+  example; the partner is NL. The seed sets demo countries only while an
+  administrator hasn't (`countriesSetAt` null), as it runs on every start.
+- **User management exports country access to Excel** for a periodic review.
+
 ### e-receipt (v1.10)
 
 - **Built from the Confluence page "e-receipt core onboarding flow
@@ -533,11 +570,12 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
 - **DevOps hands the credentials back** (`shared/handover.ts`): completing a
   new e-receipt onboarding requires `handover` (tenant name, client ID, client
   secret) on the PATCH, stored in `Project.handover`. `toPublicProject` sends
-  only `hasHandover`; `GET /projects/:id/handover` (requester, DevOps, admin —
-  `canSeeHandover`) gives the name and ID, `POST …/handover/reveal` the secret,
+  only `hasHandover`; `GET /projects/:id/handover` (the requester's side —
+  `actsForRequest` — DevOps, admin: `canSeeHandover`) gives the name and ID, `POST …/handover/reveal` the secret,
   audited each time, and `PUT …/handover` lets DevOps correct them (blank
-  secret keeps the one on file). The secret is in `SECRET_KEYS`, so history
-  and audit say "changed (hidden)". Such a request opens on its own page even
+  secret keeps the one on file). All three are in `SECRET_KEYS`, so history
+  and audit say "changed (hidden)": the history is read by more people than
+  the card. Such a request opens on its own page even
   when live (`useOpenProject`), and its onboarded notification leads there.
 
 ### Deployment readiness (v1.7)
@@ -684,10 +722,11 @@ Don't re-report these as new findings.
 - **Attachments are stored in Postgres** (`AttachmentBlob`), not an object
   store. `Attachment.storage` names where the bytes are, so moving them is a
   data migration once hosting is decided. No virus scanning either.
-- **Item 2 — organising data by role rather than by account or country** is
-  next and not started. The project list still scopes partners and customers
-  by a country guess from their organisation's name (plus their own and their
-  company's requests); installations already scope by customer link / partner.
+- **Countries from the company directory.** Accounts' countries are set by
+  an administrator. Once sign-in moves to SSO (item 5), they should come from
+  directory groups instead; `countries` / `allCountries` on `User` is the seam.
+- **Cancellations (contract end, deactivation, "Invoicing stopped")** are
+  designed, not built: next after the country scope.
 - **No real mail server or Teams channel is connected** in the demo; messages
   are logged. The seed assigns every partner to one test Account Manager
   mailbox.

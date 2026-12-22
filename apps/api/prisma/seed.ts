@@ -21,11 +21,11 @@ const SEED_PASSWORD = process.env.SEED_PASSWORD ?? "ChangeMe123!dev";
 const users = [
   { email: "aouichi.sarra@scheidt-bachmann.de", name: "Sarra Aouichi", initials: "SA", partner: "S&B HQ", color: "#00A3E0", roles: ["Admin"] },
   { email: "admin@scheidt-bachmann.de", name: "Kai Harperscheidt", initials: "KH", partner: "S&B HQ", color: "#1A6FD4", roles: ["Admin"] },
-  { email: "requester@scheidt-bachmann.de", name: "Requester Test", initials: "RQ", partner: "S&B UK", color: "#1AB870", roles: ["Requester"] },
+  { email: "requester@scheidt-bachmann.de", name: "Requester Test", initials: "RQ", partner: "S&B UK", color: "#1AB870", roles: ["Requester"], allCountries: true },
   { email: "sales@scheidt-bachmann.de", name: "Sales Team", initials: "ST", partner: "S&B HQ", color: "#C0185A", roles: ["Sales"] },
   { email: "reviewer@scheidt-bachmann.de", name: "Reviewer Test", initials: "RT", partner: "S&B CH", color: "#6B4FBB", roles: ["Reviewer"] },
   { email: "devops@scheidt-bachmann.de", name: "DevOps Bot", initials: "DB", partner: "S&B HQ", color: "#0E7490", roles: ["DevOps"] },
-  { email: "partner@scheidt-bachmann.de", name: "Joost van Dijk", initials: "JV", partner: "S&B NL", color: "#B07800", roles: ["Partner"] },
+  { email: "partner@scheidt-bachmann.de", name: "Joost van Dijk", initials: "JV", partner: "S&B NL", color: "#B07800", roles: ["Partner"], countries: ["NL"] },
   { email: "customer@scheidt-bachmann.de", name: "Medway IT", initials: "MI", partner: "Medway Hospital", color: "#F4A136", roles: ["Customer"] },
 ];
 
@@ -50,7 +50,14 @@ async function main() {
         name: user.name, initials: user.initials, partner: user.partner, color: user.color, roles: user.roles,
         ...(demo && { passwordHash: demoPasswordHash, status: "active" }),
       },
-      create: { ...user, status: "active", issuer: "local", passwordHash: demo ? demoPasswordHash : passwordHash },
+      create: { ...user, status: "active", issuer: "local", passwordHash: demo ? demoPasswordHash : passwordHash, countriesSetAt: new Date() },
+    });
+    // The demo countries (the requester: All countries, so the browser suites
+    // see every example; the partner: NL), unless an administrator has set
+    // them since — the seed runs on every start and must not undo that.
+    await prisma.user.updateMany({
+      where: { email: user.email, countriesSetAt: null },
+      data: { countries: ("countries" in user && user.countries) || [], allCountries: ("allCountries" in user && user.allCountries) || false, countriesSetAt: new Date() },
     });
   }
 

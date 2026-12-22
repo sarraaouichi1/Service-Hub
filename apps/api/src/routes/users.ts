@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { valueChanges } from "@service-hub/shared";
+import { normalizeCountry, valueChanges, worksByCountry } from "@service-hub/shared";
 import { auditRequest } from "../data/audit.js";
 import { z } from "zod";
 import { passwordSchema } from "@service-hub/shared";
@@ -15,12 +15,20 @@ const ROLE_VALUES = [
 
 const rolesSchema = z.array(z.enum(ROLE_VALUES)).min(1, "Give the user at least one role");
 
+/** Country codes, as the hub stores them (shared/scope.ts). */
+const countriesSchema = z.array(z.string().transform(normalizeCountry).refine(Boolean, "Pick countries from the list"))
+  .max(50).transform((list) => [...new Set(list)].sort());
+
+const NEEDS_COUNTRIES = "Choose the countries this person works on, or All countries";
+
 const createUserSchema = z.object({
   email: z.string().min(1).pipe(z.email("Enter a valid email address")),
   name: z.string().min(1, "A name is required"),
   partner: z.string().default(""),
   roles: rolesSchema,
   password: passwordSchema.optional(),
+  countries: countriesSchema.default([]),
+  allCountries: z.boolean().default(false),
 });
 
 const updateUserSchema = z.object({
@@ -28,6 +36,8 @@ const updateUserSchema = z.object({
   partner: z.string().optional(),
   status: z.enum(["active", "inactive", "pending"]).optional(),
   roles: rolesSchema.optional(),
+  countries: countriesSchema.optional(),
+  allCountries: z.boolean().optional(),
 });
 
 function initialsFor(name: string): string {
@@ -53,8 +63,9 @@ async function wouldOrphanAdmins(userId: string): Promise<boolean> {
 }
 
 /** A user's fields as the audit trail compares them. */
-const USER_FIELDS = (u: { name: string; email: string; partner: string; roles: string[]; status: string }) => ({
+const USER_FIELDS = (u: { name: string; email: string; partner: string; roles: string[]; status: string; countries?: string[]; allCountries?: boolean }) => ({
   name: u.name, email: u.email, partner: u.partner, roles: [...u.roles].sort(), status: u.status,
+  countries: [...(u.countries ?? [])].sort().join(", "), allCountries: u.allCountries ? "Yes" : "No",
 });
 
 export async function userRoutes(app: FastifyInstance) {
@@ -67,6 +78,11 @@ export async function userRoutes(app: FastifyInstance) {
     const parsed = createUserSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.code(422).send({ message: "Check the form", fieldErrors: invalid(parsed.error.issues) });
+    }
+
+    // No country, no access: someone who works by country starts with theirs.
+    if (worksByCountry(parsed.data.roles) && !parsed.data.allCountries && parsed.data.countries.length === 0) {
+      return reply.code(422).send({ message: NEEDS_COUNTRIES, fieldErrors: { countries: NEEDS_COUNTRIES } });
     }
 
     const email = parsed.data.email.trim().toLowerCase();
@@ -87,6 +103,9 @@ export async function userRoutes(app: FastifyInstance) {
           initials: initialsFor(parsed.data.name),
           partner: parsed.data.partner,
           roles: parsed.data.roles,
+          countries: parsed.data.countries,
+          allCountries: parsed.data.allCountries,
+          countriesSetAt: new Date(),
           status: passwordHash ? "active" : "pending",
           passwordHash,
         },
@@ -133,6 +152,14 @@ export async function userRoutes(app: FastifyInstance) {
       const target = await prisma.user.findUnique({ where: { id: request.params.id } });
       if (!target) return reply.code(404).send({ message: "No such user" });
 
+      const roles = parsed.data.roles ?? target.roles;
+      const countries = parsed.data.countries ?? target.countries;
+      const allCountries = parsed.data.allCountries ?? target.allCountries;
+      if (worksByCountry(roles) && !allCountries && countries.length === 0) {
+        return reply.code(422).send({ message: NEEDS_COUNTRIES, fieldErrors: { countries: NEEDS_COUNTRIES } });
+      }
+      const settingCountries = parsed.data.countries !== undefined || parsed.data.allCountries !== undefined;
+
       // Losing Admin, or going inactive, must not remove the last administrator.
       const losesAdmin = parsed.data.roles && !parsed.data.roles.includes("Admin");
       const goesInactive = parsed.data.status && parsed.data.status !== "active";
@@ -146,10 +173,16 @@ export async function userRoutes(app: FastifyInstance) {
           data: {
             ...parsed.data,
             ...(parsed.data.name ? { initials: initialsFor(parsed.data.name) } : {}),
+            // Saving the countries confirms them, even unchanged: that is how an
+            // administrator signs off what the upgrade carried over.
+            ...(settingCountries ? { countriesSetAt: new Date() } : {}),
           },
         });
         const changes = valueChanges(USER_FIELDS(target), USER_FIELDS(row));
         if (changes.length) await auditRequest(request, { action: "user.updated", targetType: "user", targetId: row.id, targetName: row.name, changes }, tx);
+        else if (settingCountries && target.countriesSetAt == null) {
+          await auditRequest(request, { action: "user.countries-confirmed", targetType: "user", targetId: row.id, targetName: row.name }, tx);
+        }
         return row;
       });
 

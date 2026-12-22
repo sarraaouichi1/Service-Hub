@@ -50,6 +50,12 @@ export interface Project {
   accountManager?: string;
   /** True when the signed-in person submitted it. Set by the API. */
   mine?: boolean;
+  /**
+   * True when the signed-in person is on the submitter's side (scope.ts): the
+   * submitter, the same customer company, or a requester or partner of its
+   * country. They may do what the submitter may. Set by the API.
+   */
+  yours?: boolean;
   /** "onboarding" for a new installation, "change" for a change to a live one. */
   kind?: "onboarding" | "change";
   /** The installation it created or changes, once there is one. */

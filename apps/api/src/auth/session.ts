@@ -43,6 +43,9 @@ type UserRow = {
   company?: string | null;
   department?: string | null;
   country?: string | null;
+  countries?: string[];
+  allCountries?: boolean;
+  countriesSetAt?: Date | null;
   language?: string | null;
   timezone?: string | null;
   notificationSettings?: unknown;
@@ -83,6 +86,9 @@ export function toAuthUser(user: UserRow): AuthUser {
     company: user.company ?? user.partner ?? undefined,
     department: user.department ?? undefined,
     country: user.country ?? "DE",
+    countries: user.countries ?? [],
+    allCountries: user.allCountries ?? false,
+    countriesConfirmed: user.countriesSetAt != null,
     language: user.language ?? "en-GB",
     timezone: user.timezone ?? "Europe/Berlin",
     notificationSettings: (user.notificationSettings as Record<string, unknown>) ?? null,

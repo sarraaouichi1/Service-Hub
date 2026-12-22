@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import {
-  blockingRulesFor, can, contractProblem, createOnboardingSchemas, describeWarnings, handoverSchema, needsHandover, normalizeDraft,
+  blockingRulesFor, can, contractProblem, createOnboardingSchemas, describeWarnings, handoverSchema, needsHandover, normalizeCountry, normalizeDraft,
   configurationChanges, valueChanges,
 } from "@service-hub/shared";
 import type { OnboardingForm } from "@service-hub/shared";
@@ -16,7 +16,7 @@ import { moveDraftAttachments } from "./attachments.js";
 import { loadRuleOverrides } from "../data/ruleOverrides.js";
 import { applyProject, findOrCreateCustomer } from "../data/installations.js";
 import { StaleVersionError, recordEvent, writeProject } from "../data/projectEvents.js";
-import { accountManagerNames, canSeeProject, toPublicProject } from "../data/projectAccess.js";
+import { accountManagerNames, canSeeProject, projectScope, toPublicProject } from "../data/projectAccess.js";
 
 /**
  * Statuses a PATCH may name. Sending back, rejecting, withdrawing and the rest
@@ -64,42 +64,8 @@ function fieldErrorsFrom(issues: z.ZodError["issues"]) {
 export async function projectRoutes(app: FastifyInstance) {
   // ── Project portfolio ──────────────────────────────────────────────────
   app.get("/projects", { preHandler: requirePermission("project:read") }, async (request) => {
-    let projects = await prisma.project.findMany({ orderBy: { id: "asc" } });
-
-    // Filter projects by country for Partner and Customer roles
-    const isPartnerOrCustomer = request.authUser?.roles?.some(r => r === "Partner" || r === "Customer");
-    const userPartner = (request.authUser?.partner || "").toUpperCase();
-
-    // Map partner to country code
-    let userCountry = "";
-    if (userPartner.includes("UK")) userCountry = "UK";
-    else if (userPartner.includes("DE") || userPartner.includes("GERMANY")) userCountry = "DE";
-    else if (userPartner.includes("FR") || userPartner.includes("FRANCE")) userCountry = "FR";
-    else if (userPartner.includes("AT") || userPartner.includes("AUSTRIA")) userCountry = "AT";
-    else if (userPartner.includes("CH") || userPartner.includes("SWITZERLAND")) userCountry = "CH";
-    else if (userPartner.includes("NL") || userPartner.includes("NETHERLANDS") || userPartner.includes("HOLLAND")) userCountry = "NL";
-    else if (userPartner.includes("BE") || userPartner.includes("BELGIUM")) userCountry = "BE";
-    else if (userPartner.includes("ES") || userPartner.includes("SPAIN")) userCountry = "ES";
-    else if (userPartner.includes("IT") || userPartner.includes("ITALY")) userCountry = "IT";
-    else if (userPartner.includes("MEDWAY") || userPartner.includes("HOSPITAL")) userCountry = "UK";
-
-    if (isPartnerOrCustomer && userCountry) {
-      const matchCountry = (projectCountry: string) => {
-        const pC = (projectCountry || "").toUpperCase();
-        if (userCountry === "UK" && (pC === "UK" || pC === "GB" || pC.includes("UNITED KINGDOM"))) return true;
-        if (userCountry === "DE" && (pC === "DE" || pC === "GERMANY" || pC === "DEUTSCHLAND")) return true;
-        if (userCountry === "FR" && (pC === "FR" || pC === "FRANCE")) return true;
-        if (userCountry === "AT" && pC === "AUSTRIA") return true;
-        if (userCountry === "CH" && pC === "SWITZERLAND") return true;
-        if (userCountry === "NL" && (pC === "NETHERLANDS" || pC === "HOLLAND")) return true;
-        return pC.includes(userCountry) || userCountry.includes(pC);
-      };
-      // A partner's or customer's own submissions are always theirs to see,
-      // whatever the country guess makes of their organisation's name.
-      const customerId = request.authUser!.customerId;
-      projects = projects.filter(p => matchCountry(p.country) || p.createdById === request.authUser!.id ||
-        (customerId != null && p.customerId === customerId));
-    }
+    // Who sees which requests is one rule (shared/scope.ts), applied in the query.
+    const projects = await prisma.project.findMany({ where: projectScope(request.authUser!), orderBy: { id: "asc" } });
 
     // Sort projects by country, then by name
     projects.sort((a, b) => {
@@ -368,7 +334,7 @@ export async function projectRoutes(app: FastifyInstance) {
       total: 6,
       status: "sales-approval",
       psp: draft.psp ?? "",
-      country: draft.country ?? "",
+      country: normalizeCountry(draft.country),
       product: draft.product ?? "smart-web-pay",
       // The ISA team enters the sales order number when releasing the request;
       // the requester gives the purchase number, which stays in the configuration.

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { ONBOARDING_COUNTRIES, passwordSchema } from "@service-hub/shared";
+import { ONBOARDING_COUNTRIES, passwordSchema, worksByCountry } from "@service-hub/shared";
+import { countriesText } from "../../admin/countries";
 import { Field } from "../../../../components/Field";
 import { Icon } from "../../../../components/Icon";
 import { ApiError, changePassword, updateMyProfile } from "../../../../api";
@@ -72,12 +73,18 @@ export function AccountSettingsView() {
             <Field label="Phone" hint="With the country code, e.g. +49 2166 454-0">
               <input className="form-input" value={profile.phone} onChange={(e) => set({ phone: e.target.value })} autoComplete="tel" />
             </Field>
-            <Field label="Country">
+            <Field label="Country you're based in">
               <select className="form-select" value={profile.country} onChange={(e) => set({ country: e.target.value })}>
                 <option value="">Not set</option>
                 {ONBOARDING_COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
               </select>
             </Field>
+            {worksByCountry(currentUser.roles) && (
+              // Which requests someone sees is an access decision: an administrator sets it.
+              <Field label="Countries you work on" hint="Set by an administrator — ask them to change it">
+                <input className="form-input" value={countriesText(currentUser)} readOnly aria-readonly="true" />
+              </Field>
+            )}
             <Field label="Language">
               <select className="form-select" value={profile.language} onChange={(e) => set({ language: e.target.value })}>
                 {LANGUAGES.map((l) => <option key={l.tag} value={l.tag}>{l.name}</option>)}

@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import {
   ATTACHMENT_KINDS, MAX_ATTACHMENTS, MAX_ATTACHMENT_BYTES, OPEN_STATUSES, attachmentKind, can, fileExtension,
-  type AttachmentInfo, type AuthUser,
+  actsForRequest, type AttachmentInfo, type AuthUser,
 } from "@service-hub/shared";
 import { prisma } from "../db.js";
 import { requirePermission, requireSignedIn } from "../rbac/guard.js";
@@ -66,7 +66,7 @@ function projectAccess(user: AuthUser, project: Project): Access {
   const open = OPEN.includes(project.status);
   const staff = can(user.permissions, "project:read-any");
   const override = can(user.permissions, "project:override");
-  const involved = project.createdById === user.id || staff;
+  const involved = actsForRequest(user, project) || staff;
   return {
     list: sees,
     upload: sees && open && involved,

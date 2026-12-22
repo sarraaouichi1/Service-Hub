@@ -76,6 +76,9 @@ public password, and it refuses to run in production for that reason.
    `RUN_MIGRATIONS=false` and run `pnpm --filter @service-hub/api db:deploy`
    once as a one-off task before updating the services.
 4. Check `/api/health` reports the new `version`.
+5. After the v1.11 release (requests organised by country): an administrator
+   opens User management → *Countries to confirm* and sets each requester's
+   and partner's countries. Until then requesters keep seeing every country.
 
 Rollback: redeploy the previous tags. Migrations normally only add tables or
 columns, so the previous image keeps working; a release whose migration

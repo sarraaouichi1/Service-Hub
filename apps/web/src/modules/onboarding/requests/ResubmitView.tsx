@@ -86,7 +86,7 @@ function ResubmitForm({ project: p, initial, sentBack }: { project: Project; ini
     // The contract details belong to whoever filled in the Delivery Check.
     ...(p.kind !== "change" && can("project:delivery-check") ? [{ step: 5, body: <SalesApprovalStep /> }] : []),
   ];
-  const allowed = availableActions(p, user?.permissions).includes("resubmit");
+  const allowed = availableActions({ ...p, mine: p.yours ?? p.mine }, user?.permissions).includes("resubmit");
 
   const send = async () => {
     setFailure(null);

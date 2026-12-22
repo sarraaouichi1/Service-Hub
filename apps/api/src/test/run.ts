@@ -1437,7 +1437,7 @@ async function main() {
     check("sign-ins carry the person's roles", signIns.entries[0]?.actorRoles, ["DevOps"]);
 
     // Administrator changes.
-    const temp = (await post("/api/users", admin.cookie, { email: "audit.temp@example.com", name: "Audit Temp", partner: "S&B", roles: ["Requester"] })).body?.user as { id: string };
+    const temp = (await post("/api/users", admin.cookie, { email: "audit.temp@example.com", name: "Audit Temp", partner: "S&B", roles: ["Requester"], countries: ["DE"] })).body?.user as { id: string };
     await patch(`/api/users/${temp.id}`, admin.cookie, { roles: ["DevOps"] });
     await call(`/api/users/${temp.id}`, { method: "DELETE", cookie: admin.cookie });
     const userLog = await log("area=user&q=Audit Temp");
@@ -1486,6 +1486,74 @@ async function main() {
     const signIns = ((await call("/api/auth/sign-ins", { cookie: laptop })).body as { signIns: { ok: boolean }[] }).signIns;
     check("recent sign-ins include the failed attempt with this address", [signIns[0]?.ok, signIns.some((x) => x.ok)], [false, true]);
     check("ending sessions is in the audit trail", ((await call("/api/audit-log?action=account.other-sessions-ended&limit=1", { cookie: admin.cookie })).body as { entries: { actorRoles: string[] }[] }).entries[0]?.actorRoles, ["Sales"]);
+  }
+
+  // ── v1.11: requests are organised by country (shared/scope.ts) ─────────
+  {
+    const post = (path: string, cookie: string, body: unknown) => call(path, { method: "POST", cookie, body: JSON.stringify(body) });
+    const patch = (path: string, cookie: string, body: unknown) => call(path, { method: "PATCH", cookie, body: JSON.stringify(body) });
+    const adminC = (await login("admin@scheidt-bachmann.de")).cookie;
+    const pw = "Country-Scope-Test-9!";
+    const make = async (email: string, extra: Record<string, unknown>) =>
+      (await post("/api/users", adminC, { email, name: email.split("@")[0], partner: "S&B", roles: ["Requester"], password: pw, ...extra })).body?.user as { id: string };
+
+    check("a requester can't be invited without countries", (await post("/api/users", adminC, { email: "no.country@example.com", name: "No Country", roles: ["Requester"] })).status, 422);
+    check("a country that isn't one is refused", (await post("/api/users", adminC, { email: "no.country@example.com", name: "No Country", roles: ["Requester"], countries: ["Atlantis"] })).status, 422);
+    const be1 = await make("be.one@example.com", { countries: ["Belgium"] });
+    const be2 = await make("be.two@example.com", { countries: ["BE"] });
+    const nl = await make("nl.one@example.com", { countries: ["NL"] });
+    check("countries are stored as codes", (await prisma.user.findUnique({ where: { id: be1.id } }))?.countries, ["BE"]);
+    const [c1, c2, cNl] = [(await login("be.one@example.com", pw)).cookie, (await login("be.two@example.com", pw)).cookie, (await login("nl.one@example.com", pw)).cookie];
+    check("an account sees the countries an administrator set", ((await call("/api/auth/me", { cookie: c2 })).body?.user as { countries: string[] })?.countries, ["BE"]);
+
+    const submitted = await post("/api/projects/submit", c1, {
+      ...DEMO_ONBOARDING_DRAFT, opName: "Country Scope Test", opId: "61377", siteName: "Country Scope Test", country: "BE", salesApproved: true, contractDate: "2029-06-30",
+    });
+    const sp = submitted.body?.project as { id: number; version: number; country: string };
+    check("a requester submits for their country", [submitted.status, sp?.country], [201, "BE"]);
+    const listed = async (cookie: string) => ((await call("/api/projects", { cookie })).body?.projects as { id: number; yours?: boolean }[]).find((p) => p.id === sp.id);
+    check("a colleague of the same country sees it, as theirs to work on", (await listed(c2))?.yours, true);
+    check("…and opens it", (await call(`/api/projects/${sp.id}`, { cookie: c2 })).status, 200);
+    check("a requester of another country doesn't see it", await listed(cNl), undefined);
+    check("…nor open it", (await call(`/api/projects/${sp.id}`, { cookie: cNl })).status, 404);
+    check("its configuration neither", (await call(`/api/projects/${sp.id}/configuration`, { cookie: cNl })).status, 404);
+    check("the ISA team sees every country", (await call(`/api/projects/${sp.id}`, { cookie: (await login(SALES)).cookie })).status, 200);
+
+    // DevOps sends it back: the country team is told, and a colleague can take it over.
+    const salesC = (await login(SALES)).cookie;
+    const devC = (await login("devops@scheidt-bachmann.de")).cookie;
+    const released = await patch(`/api/projects/${sp.id}`, salesC, { status: "approved", salesOrderNumber: "4500661377", version: sp.version });
+    const rp = released.body?.project as { version: number };
+    check("the ISA team releases it", released.status, 200);
+    await post(`/api/projects/${sp.id}/actions/send-back`, devC, { message: "Check the IP", sections: ["cells"], version: rp.version });
+    await settle();
+    const told = await prisma.notification.findMany({ where: { projectId: sp.id, event: "sent-back" }, select: { userId: true, category: true } });
+    check("a send-back tells the submitter and their country's colleagues", [be1.id, be2.id].every((id) => told.some((n) => n.userId === id && n.category === "action")), true);
+    check("…but not other countries", told.some((n) => n.userId === nl.id), false);
+    const now = (await call(`/api/projects/${sp.id}`, { cookie: c2 })).body?.project as { version: number };
+    check("another country can't withdraw it", (await post(`/api/projects/${sp.id}/actions/withdraw`, cNl, { message: "x", version: now.version })).status, 404);
+    const withdrawn = await post(`/api/projects/${sp.id}/actions/withdraw`, c2, { message: "Customer postponed — on behalf of be.one", version: now.version });
+    check("a colleague of the same country can carry on with it (withdraw)", [withdrawn.status, (withdrawn.body?.project as { status: string })?.status], [200, "withdrawn"]);
+
+    // Installations follow the same rule: the seeded Belgian one.
+    const instCountries = async (cookie: string) => ((await call("/api/installations", { cookie })).body?.installations as { country: string }[]).map((i) => i.country);
+    check("installations of one's countries are listed", (await instCountries(c1)).every((c) => c === "BE") && (await instCountries(c1)).includes("BE"), true);
+    check("…and no other country's", (await instCountries(cNl)).includes("BE"), false);
+
+    // Confirming what the upgrade carried over, and the audit trail.
+    await prisma.user.update({ where: { id: nl.id }, data: { countriesSetAt: null } });
+    check("an upgraded account is marked to confirm", ((await call("/api/users", { cookie: adminC })).body?.users as { id: string; countriesConfirmed: boolean }[]).find((u) => u.id === nl.id)?.countriesConfirmed, false);
+    check("saving the same countries confirms them", (await patch(`/api/users/${nl.id}`, adminC, { countries: ["NL"] })).status, 200);
+    check("…and is recorded", (await prisma.auditEntry.count({ where: { action: "user.countries-confirmed", targetId: nl.id } })), 1);
+    await patch(`/api/users/${nl.id}`, adminC, { countries: ["NL", "BE"] });
+    const change = await prisma.auditEntry.findFirst({ where: { action: "user.updated", targetId: nl.id }, orderBy: { createdAt: "desc" } });
+    check("a change of countries is recorded from and to", JSON.stringify(change?.changes).includes("BE, NL"), true);
+    check("emptying a requester's countries is refused", (await patch(`/api/users/${nl.id}`, adminC, { countries: [] })).status, 422);
+    check("All countries is the exception", (await patch(`/api/users/${nl.id}`, adminC, { countries: [], allCountries: true })).status, 200);
+    check("…and sees every country", (await listed((await login("nl.one@example.com", pw)).cookie))?.id, sp.id);
+
+    await removeProject(sp.id);
+    await prisma.user.deleteMany({ where: { email: { in: ["be.one@example.com", "be.two@example.com", "nl.one@example.com"] } } });
   }
 
   // ── Sign out ────────────────────────────────────────────────────────────

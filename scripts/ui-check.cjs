@@ -397,6 +397,30 @@ const passDuplicateCheck = async (page) => {
   await page.waitForURL(/login/);
   await login("admin@scheidt-bachmann.de");
   await page.goto(`${BASE}/onboarding/admin/users`);
+
+  // Countries: requesters and partners see their countries' requests; only an administrator sets them.
+  await page.click('button:has-text("Invite User")');
+  await page.locator(".fade-in select").first().selectOption("Requester");
+  check("inviting a requester asks for their countries", await page.locator(".country-picker").isVisible());
+  await page.fill('input[placeholder="e.g. Anna Schmidt"]', "Rita Requester");
+  await page.fill('input[placeholder="anna@company.com"]', "rita.requester@example.com");
+  check("…and can't be sent without one", await page.locator('button:has-text("Create user")').isDisabled());
+  await page.locator(".country-chip", { hasText: "Belgium" }).click();
+  await page.locator(".country-chip", { hasText: "Netherlands" }).click();
+  await shot(page, "12a-invite-countries");
+  await page.click('button:has-text("Create user")');
+  await page.waitForSelector("dialog.modal[open]");
+  await page.click('dialog.modal >> text=Done');
+  check("the new requester's countries are listed", (await page.locator('button[aria-label="Countries for Rita Requester"]').innerText()) === "Belgium, Netherlands");
+  await page.click('button[aria-label="Countries for Rita Requester"]');
+  await page.waitForSelector('dialog.modal[open] .country-picker');
+  await page.locator("dialog.modal .country-all input").check();
+  await page.click('dialog.modal button:has-text("Save countries")');
+  await page.waitForSelector("dialog.modal[open]", { state: "detached" });
+  // The list refetches after the save.
+  await page.waitForFunction(() => document.querySelector('button[aria-label="Countries for Rita Requester"]')?.textContent === "All countries", null, { timeout: 5000 }).catch(() => {});
+  check("an administrator changes them to All countries", (await page.locator('button[aria-label="Countries for Rita Requester"]').innerText()) === "All countries");
+
   await page.click('button:has-text("Invite User")');
   await page.fill('input[placeholder="e.g. Anna Schmidt"]', "Ola Operator");
   await page.fill('input[placeholder="anna@company.com"]', "ola.operator@example.com");

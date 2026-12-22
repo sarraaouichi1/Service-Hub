@@ -1,5 +1,5 @@
 import type { Project } from "@prisma/client";
-import { ROLE_PERMISSIONS, STAGE_OWNER, notificationCategory, parseProducts, type Permission, type ProjectStatus, type UserRole } from "@service-hub/shared";
+import { ROLE_PERMISSIONS, STAGE_OWNER, normalizeCountry, notificationCategory, parseProducts, type Permission, type ProjectStatus, type UserRole } from "@service-hub/shared";
 import { prisma } from "../db.js";
 import { PRODUCTS, PSP_LIST } from "../data/reference.js";
 import { deliveryConfig, sendEmail, sendTeams, track } from "./delivery.js";
@@ -214,6 +214,28 @@ async function holdersOf(permission: Permission) {
   return prisma.user.findMany({ where: { status: "active", roles: { hasSome: roles } }, select: { id: true } });
 }
 
+/**
+ * The submitter's side (shared/scope.ts): the submitter, colleagues of the same
+ * customer company, and the requesters and partners of the request's country,
+ * so the work carries on while the submitter is away. Accounts set to "All
+ * countries" aren't told about every country's requests, only their own.
+ */
+async function submitterSide(project: Project) {
+  const ids = new Set<string>();
+  if (project.createdById) ids.add(project.createdById);
+  const country = normalizeCountry(project.country);
+  const roles = (Object.keys(ROLE_PERMISSIONS) as UserRole[])
+    .filter((role) => role !== "Admin" && ROLE_PERMISSIONS[role].includes("project:read-country"));
+  const or = [
+    ...(country ? [{ roles: { hasSome: roles }, countries: { has: country } }] : []),
+    ...(project.customerId != null ? [{ customerId: project.customerId }] : []),
+  ];
+  if (or.length) {
+    for (const u of await prisma.user.findMany({ where: { status: "active", OR: or }, select: { id: true } })) ids.add(u.id);
+  }
+  return ids;
+}
+
 async function deliver(event: WorkflowEvent, project: Project, actorId: string | null, ctx: EventContext) {
   const copy = EVENTS[event];
   const audience = typeof copy.inApp === "function" ? copy.inApp(project, ctx) : copy.inApp;
@@ -230,7 +252,7 @@ async function deliver(event: WorkflowEvent, project: Project, actorId: string |
   // asked to act; the Account Manager is kept informed.
   const holders = new Set<string>();
   if (audience === "submitter") {
-    if (project.createdById) holders.add(project.createdById);
+    for (const id of await submitterSide(project)) holders.add(id);
   } else if (audience) {
     for (const u of await holdersOf(audience)) holders.add(u.id);
   }

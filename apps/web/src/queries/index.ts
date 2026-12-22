@@ -312,7 +312,7 @@ export const useMarkNotifications = () => useInvalidating(api.markNotifications,
 export const useCreateUser = (options?: UseMutationOptions<Awaited<ReturnType<typeof api.createUser>>, Error, { email: string; name: string; partner?: string; roles: UserRole[]; password?: string }>) =>
   useInvalidating(api.createUser, [keys.users], options);
 
-export const useUpdateUser = (options?: UseMutationOptions<unknown, Error, { id: string; patch: { name?: string; partner?: string; status?: string; roles?: UserRole[] } }>) =>
+export const useUpdateUser = (options?: UseMutationOptions<unknown, Error, { id: string; patch: { name?: string; partner?: string; status?: string; roles?: UserRole[]; countries?: string[]; allCountries?: boolean } }>) =>
   useInvalidating(({ id, patch }) => api.updateUser(id, patch), [keys.users], options);
 
 export const useIssueActivationLink = (options?: UseMutationOptions<api.Invitation, Error, string>) =>

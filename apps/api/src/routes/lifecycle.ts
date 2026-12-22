@@ -4,7 +4,7 @@ import { z } from "zod";
 import {
   ACTION_NEEDS_MESSAGE, REQUEST_SECTION_IDS, actionTarget, availableActions, createOnboardingSchemas, describeWarnings,
   describeChanges, normalizeDraft, splitConfiguration,
-  type AuthUser, type LifecycleAction, type OnboardingForm, type ProjectStatus, configurationChanges } from "@service-hub/shared";
+  actsForRequest, type AuthUser, type LifecycleAction, type OnboardingForm, type ProjectStatus, configurationChanges } from "@service-hub/shared";
 import { prisma } from "../db.js";
 import { requirePermission } from "../rbac/guard.js";
 import { announce, type WorkflowEvent } from "../notify/workflow.js";
@@ -92,7 +92,7 @@ export async function lifecycleRoutes(app: FastifyInstance) {
     const parsed = commentSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(422).send({ message: "Check the comment", fieldErrors: { message: parsed.error.issues[0]?.message ?? "Invalid comment" } });
     const event = await recordEvent(prisma, { projectId: project.id, kind: "comment", actor: user, message: parsed.data.message, ip: request.ip });
-    announce("comment", project, user.id, { actorName: user.name, note: parsed.data.message, bySubmitter: project.createdById === user.id });
+    announce("comment", project, user.id, { actorName: user.name, note: parsed.data.message, bySubmitter: actsForRequest(user, project) });
     const { actorId: _a, projectId: _p, ...rest } = event;
     void _a; void _p;
     return reply.code(201).send({ event: { ...rest, mine: true } });
@@ -112,7 +112,7 @@ export async function lifecycleRoutes(app: FastifyInstance) {
     if (!parsed.success) return reply.code(422).send({ message: "Check the form", fieldErrors: { message: parsed.error.issues[0]?.message ?? "Invalid" } });
     const { message, sections, version } = parsed.data;
 
-    const allowed = availableActions({ status: project.status, mine: project.createdById === user.id }, user.permissions);
+    const allowed = availableActions({ status: project.status, mine: actsForRequest(user, project) }, user.permissions);
     if (!allowed.includes(action)) {
       return reply.code(403).send({ message: refusal(action, project.status) });
     }
@@ -153,7 +153,7 @@ export async function lifecycleRoutes(app: FastifyInstance) {
     const user = request.authUser!;
     const project = await visibleProject(Number(request.params.id), user);
     if (!project) return reply.code(404).send({ message: "No such project" });
-    if (!availableActions({ status: project.status, mine: project.createdById === user.id }, user.permissions).includes("resubmit")) {
+    if (!availableActions({ status: project.status, mine: actsForRequest(user, project) }, user.permissions).includes("resubmit")) {
       return reply.code(403).send({ message: refusal("resubmit", project.status) });
     }
     const parsed = resubmitSchema.safeParse(request.body);

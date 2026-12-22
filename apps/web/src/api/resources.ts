@@ -304,7 +304,7 @@ export const listUsers = () =>
 /** A one-time link the new person uses to choose a password. Prefix it with the app's origin. */
 export interface Invitation { activationPath: string; expiresAt: string }
 
-export const createUser = (user: { email: string; name: string; partner?: string; roles: UserRole[]; password?: string }) =>
+export const createUser = (user: { email: string; name: string; partner?: string; roles: UserRole[]; password?: string; countries?: string[]; allCountries?: boolean }) =>
   request<{ user: AuthUser; invitation: Invitation | null }>("/users", { method: "POST", body: JSON.stringify(user) });
 
 export const issueActivationLink = (id: string) =>
@@ -317,7 +317,7 @@ export const getActivation = (token: string) =>
 export const activateAccount = (token: string, password: string) =>
   request<{ email: string }>("/auth/activate", { method: "POST", body: JSON.stringify({ token, password }) });
 
-export const updateUser = (id: string, patch: { name?: string; partner?: string; status?: string; roles?: UserRole[] }) =>
+export const updateUser = (id: string, patch: { name?: string; partner?: string; status?: string; roles?: UserRole[]; countries?: string[]; allCountries?: boolean }) =>
   request<{ user: AuthUser }>(`/users/${id}`, { method: "PATCH", body: JSON.stringify(patch) }).then((r) => r.user);
 
 export const deleteUser = (id: string) =>

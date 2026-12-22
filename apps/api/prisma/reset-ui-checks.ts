@@ -6,7 +6,7 @@
  */
 import { prisma } from "../src/db.js";
 
-const INVITED = ["ola.operator@example.com"];
+const INVITED = ["ola.operator@example.com", "rita.requester@example.com"];
 
 prisma.user.deleteMany({ where: { email: { in: INVITED } } })
   .then(({ count }) => console.log(`Removed ${count} user(s) left by an earlier browser-check run.`))

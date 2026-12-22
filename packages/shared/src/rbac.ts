@@ -20,6 +20,11 @@ export const PERMISSIONS = [
   // submitted configuration holds IP addresses, ports and contacts, so roles
   // outside S&B see only the projects they created themselves.
   "project:read-any",
+  // Reading and working on the requests and installations of one's own
+  // countries (scope.ts): requesters and partners. Which countries is set by
+  // an administrator on the account, so a colleague can carry on with a
+  // request while its submitter is away.
+  "project:read-country",
   "project:create",
   "project:update",
   "project:submit",
@@ -66,10 +71,11 @@ export type Permission = (typeof PERMISSIONS)[number];
 export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   Admin: PERMISSIONS,
   // S&B staff who open onboarding requests (formerly "Project Manager"; the
-  // rename is migration 20261208130000_requester_role). Customers and
-  // partners stay separate roles: they see only their own requests.
+  // rename is migration 20261208130000_requester_role). They work within
+  // their countries, like partners; an account set to "All countries" sees
+  // every one. Customers see their own company's requests.
   Requester: [
-    "project:read", "project:read-any", "project:delivery-check", "project:create", "project:update", "project:submit",
+    "project:read", "project:read-country", "project:delivery-check", "project:create", "project:update", "project:submit",
     "template:read", "rule:read", "account-manager:read", "installation:read", "installation:change",
   ],
   // Sales sees installations to confirm what a change request adds, but doesn't request changes.
@@ -85,7 +91,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   // Everyone who fills in the wizard reads the country templates: choosing a
   // country prefills its locale from them.
   Partner: [
-    "project:read", "project:create", "project:update", "project:submit", "project:delivery-check", "template:read",
+    "project:read", "project:read-country", "project:create", "project:update", "project:submit", "project:delivery-check", "template:read",
     "installation:read", "installation:change",
   ],
   // A customer (the operator) fills in and submits their own onboarding request.

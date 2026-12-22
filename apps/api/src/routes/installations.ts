@@ -2,8 +2,8 @@ import type { FastifyInstance } from "fastify";
 import { auditRequest } from "../data/audit.js";
 import type { Prisma } from "@prisma/client";
 import {
-  OPEN_STATUSES, can, createOnboardingSchemas, describeChanges, describeWarnings, normalizeDraft, splitConfiguration,
-  type AuthUser, type OnboardingForm, configurationChanges } from "@service-hub/shared";
+  OPEN_STATUSES, createOnboardingSchemas, describeChanges, describeWarnings, normalizeDraft, splitConfiguration,
+  canSeeRequest, type AuthUser, type OnboardingForm, configurationChanges } from "@service-hub/shared";
 import { prisma } from "../db.js";
 import { requirePermission } from "../rbac/guard.js";
 import { productName } from "../data/reference.js";
@@ -86,12 +86,9 @@ async function duplicatesFor(opId: string, user: AuthUser, excludeProject?: numb
       data: { path: ["opId"], equals: opId },
       ...(excludeProject ? { id: { not: excludeProject } } : {}),
     },
-    select: { id: true, name: true, status: true, createdById: true, partner: true, customerId: true },
+    select: { id: true, name: true, status: true, createdById: true, partner: true, customerId: true, country: true },
   });
-  const seeRequest = (r: (typeof requests)[number]) =>
-    can(user.permissions, "project:read-any") || r.createdById === user.id
-    || (user.customerId != null && r.customerId === user.customerId)
-    || (Boolean(user.partner) && r.partner === user.partner);
+  const seeRequest = (r: (typeof requests)[number]) => canSeeRequest(user, r);
   const shownRequests = requests.filter(seeRequest);
   return {
     installations: shown.map((i) => ({

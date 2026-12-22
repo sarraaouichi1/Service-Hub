@@ -51,7 +51,8 @@ function RequestDetail({ project: p }: { project: Project }) {
   const setTab = (next: Tab) =>
     void navigate({ to: "/onboarding/projects/$id", params: { id: String(p.id) }, search: { tab: next }, replace: true });
   const events = useProjectEvents(p.id);
-  const actions = availableActions(p, user?.permissions);
+  // A colleague on the submitter's side (same country or company) may do what the submitter may.
+  const actions = availableActions({ ...p, mine: p.yours ?? p.mine }, user?.permissions);
   const [dialog, setDialog] = useState<DialogAction | null>(null);
   const status = STATUS_MAP[p.status];
   const lastSendBack = useMemo(() => [...(events.data ?? [])].reverse().find((e) => e.kind === "sent-back"), [events.data]);
@@ -117,7 +118,7 @@ function RequestDetail({ project: p }: { project: Project }) {
         <div className="request-grid" role="tabpanel" id="panel-overview" aria-labelledby="tab-overview">
           <div>
             {/* The credentials DevOps handed over: to the requester, DevOps and administrators only (the API says the same). */}
-            {p.hasHandover && (p.mine || can("project:deploy") || can("project:override")) && (
+            {p.hasHandover && (p.yours || can("project:deploy") || can("project:override")) && (
               <HandoverCard project={p} canEdit={can("project:deploy")} />
             )}
             <Summary project={p} onShowConfiguration={() => setTab("configuration")} />
@@ -250,7 +251,7 @@ function NextStep({ project: p, actions, onAction, canDeploy, canConfirm }: {
   } else if (p.status === "changes-requested" && actions.includes("reject")) {
     body = <><p>Waiting for {p.pm} to make the changes.</p>{secondary}</>;
   } else if (p.status === "onboarded" && p.hasHandover) {
-    body = <p>Live. The e-receipt credentials DevOps handed over are below{p.mine ? ", for you to set up the project" : ""}.</p>;
+    body = <p>Live. The e-receipt credentials DevOps handed over are below{p.yours ? ", for you to set up the project" : ""}.</p>;
   } else if (p.status === "onboarded") {
     body = p.installationId
       ? <p>Live. <Link to="/onboarding/installations/$id" params={{ id: String(p.installationId) }}>Open the installation</Link> to see what the customer has and to request changes.</p>

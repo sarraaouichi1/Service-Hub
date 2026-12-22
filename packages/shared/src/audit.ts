@@ -71,6 +71,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "user.invited": "Invited a user",
   "user.invite-resent": "Resent an invitation",
   "user.updated": "Changed a user",
+  "user.countries-confirmed": "Confirmed a user's countries",
   "user.deleted": "Deleted a user",
   "customer.user-linked": "Linked a user to a customer",
   "customer.user-unlinked": "Unlinked a user from a customer",
@@ -129,7 +130,7 @@ const EXTRA_LABELS: Record<string, string> = {
   product: "Products", purchaseNumber: "Purchase number", salesOrderNumber: "Sales order number",
   contractDate: "Contract valid until", psp: "Payment provider", pspKey: "Payment provider API key",
   pspSecret: "Payment provider secret", country: "Country", lang: "Language", status: "Status",
-  name: "Name", partner: "Partner", pm: "Requested by",
+  name: "Name", partner: "Partner", countries: "Countries", allCountries: "All countries", pm: "Requested by",
   erOptions: "e-receipt options", tplName: "TPL name", tplId: "TPL ID", orderId: "Order ID", erContact: "Contact",
   erPortalCity: "City shown on the portal", erPortalCarPark: "Car park shown on the portal",
   tenantName: "Tenant name", clientId: "Client ID", clientSecret: "Client secret",
@@ -155,7 +156,9 @@ function humanize(key: string): string {
 export const SECRET_KEYS: ReadonlySet<string> = new Set<string>([
   ...SECRET_FIELDS, ...CELL_SECRET_FIELDS, "password", "smtpPass", "webhookUrl", "teamsWebhookUrl",
   // The e-receipt credentials DevOps hands to the requester (handover.ts).
-  "clientSecret",
+  // All three, since the history is read by more people than the credentials
+  // card (which is limited to the requester's side, DevOps and administrators).
+  "clientSecret", "tenantName", "clientId",
 ]);
 
 function push(changes: AuditChange[], field: string, label: string, a: unknown, b: unknown, secret = false) {

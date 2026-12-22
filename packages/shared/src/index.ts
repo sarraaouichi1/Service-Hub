@@ -19,3 +19,4 @@ export * from "./audit.js";
 export * from "./credentials.js";
 export * from "./inbox.js";
 export * from "./handover.js";
+export * from "./scope.js";
