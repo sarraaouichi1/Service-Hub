@@ -542,6 +542,11 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   Handled tasks go grey with "Handled by …". The page and the bell open on
   *Needs you* when something waits; *Handled* is its own view. Checkboxes
   appear only in Select mode.
+- **The Notifications page picks its opening tab once, from the bell's
+  counts, and never switches by itself.** Deciding before the counts loaded
+  drew All first and jumped a moment later; following the count afterwards
+  pulled people off the tab they were reading whenever a task arrived. Its
+  list query waits (`enabled`) until that choice is made.
 
 ### Requests organised by country (v1.11)
 

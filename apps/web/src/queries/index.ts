@@ -156,8 +156,9 @@ export const useNotifications = (filters: api.NotificationFilters = {}, options:
  * while older pages are open pushes the rest down instead of dropping one
  * between two pages.
  */
-export const useNotificationPages = (filters: Omit<api.NotificationFilters, "before"> = {}) =>
+export const useNotificationPages = (filters: Omit<api.NotificationFilters, "before"> = {}, options: { enabled?: boolean } = {}) =>
   useInfiniteQuery({
+    enabled: options.enabled ?? true,
     queryKey: [...keys.notificationList(filters), "pages"] as const,
     queryFn: ({ pageParam }) => api.listNotifications({ ...filters, before: pageParam }),
     initialPageParam: undefined as number | undefined,

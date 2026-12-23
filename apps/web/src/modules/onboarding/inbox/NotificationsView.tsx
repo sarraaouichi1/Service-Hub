@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import {
   NOTIFICATION_ARCHIVE_DAYS, NOTIFICATION_CATEGORIES, NOTIFICATION_CATEGORY_LABELS, NOTIFICATION_VIEW_LABELS, NOTIFICATION_VIEWS, isOpenTask,
@@ -24,13 +24,18 @@ type Filters = Omit<NotificationFilters, "view" | "before" | "limit">;
  */
 export function NotificationsView() {
   const navigate = useNavigate();
-  // The bell's query has the counts already: the page opens where the work is.
+  // The page opens where the work is: Needs you when something waits, else All.
+  // That is decided ONCE, from the bell's counts. Deciding before they had
+  // loaded drew All first and jumped to Needs you a moment later; following
+  // the count afterwards moved the page away from what someone was reading
+  // whenever a task came in.
   const bell = useNotifications({ limit: 10 });
-  const [view, setView] = useState<NotificationView>(() => (bell.data?.counts.action ? "action" : "inbox"));
-  const chosen = useRef(false);
-  useEffect(() => {
-    if (!chosen.current && bell.data?.counts.action) setView("action");
-  }, [bell.data?.counts.action]);
+  const [chosenView, setView] = useState<NotificationView | null>(null);
+  const counted = bell.data?.counts;
+  const [opening, setOpening] = useState<NotificationView | null>(null);
+  // Set during render, once: React's way to record a value when it first arrives.
+  if (!opening && counted) setOpening(counted.action ? "action" : "inbox");
+  const view: NotificationView | null = chosenView ?? opening;
   const [selecting, setSelecting] = useState(false);
   const [draft, setDraft] = useState<Filters>({});
   const [filters, setFilters] = useState<Filters>({});
@@ -38,7 +43,7 @@ export function NotificationsView() {
   const [failure, setFailure] = useState<string | null>(null);
 
   // Every page loaded so far, refetched together (see useNotificationPages).
-  const query = useNotificationPages({ ...dayRange(filters), view, limit: PAGE });
+  const query = useNotificationPages({ ...dayRange(filters), view: view ?? "inbox", limit: PAGE }, { enabled: view !== null });
   const mark = useMarkNotifications();
 
   // A new filter or view is a new list: what was selected in the old one goes.
@@ -72,7 +77,7 @@ export function NotificationsView() {
   });
 
   const tabCount: Partial<Record<NotificationView, number>> = { action: counts?.action, unread: counts?.unread };
-  const pick = (v: NotificationView) => { chosen.current = true; setView(v); restart(); };
+  const pick = (v: NotificationView) => { setView(v); restart(); };
   // In All, what waits for this person is listed apart, above the days.
   const waiting = view === "inbox" ? rows.filter(isOpenTask) : [];
   const rest = view === "inbox" ? rows.filter((n) => !isOpenTask(n)) : rows;
@@ -154,7 +159,7 @@ export function NotificationsView() {
 
       <AsyncSection query={query} label="notifications">
         {() => rows.length === 0 ? (
-          <div className="card data-table-empty">{Object.values(filters).some(Boolean) ? "Nothing matches these filters." : EMPTY[view]}</div>
+          <div className="card data-table-empty">{Object.values(filters).some(Boolean) ? "Nothing matches these filters." : EMPTY[view ?? "inbox"]}</div>
         ) : (
           <div className="inbox-list card">
             {selecting && (

@@ -88,6 +88,17 @@ console.log(execSync("npx tsx prisma/remove-test-requests.ts", { cwd: path.join(
   check("the bell's See all opens the Notifications page", true);
 
   check("the page opens on Needs you", await page.locator('.inbox-tabs [role="tab"][aria-selected="true"]', { hasText: "Needs you" }).isVisible());
+  // Opened fresh, before anything is cached: it must not draw All first and
+  // jump to Needs you once the counts arrive (people took that for the old design).
+  await page.goto(`${BASE}/onboarding/notifications`);
+  const seen = new Set();
+  for (let i = 0; i < 60 && !(await page.locator(".notif-row").count()); i++) {
+    const t = await page.locator('.inbox-tabs [role="tab"][aria-selected="true"]').innerText().catch(() => "");
+    if (t) seen.add(t.replace(/\s*\d+\+?$/, "").trim());
+    await page.waitForTimeout(25);
+  }
+  seen.add((await page.locator('.inbox-tabs [role="tab"][aria-selected="true"]').innerText()).replace(/\s*\d+\+?$/, "").trim());
+  check("opened fresh, it shows Needs you from the first moment, never All first", [...seen].join("|") === "Needs you", [...seen].join("|"));
   check("and counts what waits, in red", Number(await page.locator(".inbox-stat.waiting .inbox-stat-value").innerText()) > 0
     && (await page.locator(".inbox-stat.waiting").getAttribute("class")).includes("has"));
   const row = page.locator(".notif-row", { hasText: `Delivery Check: ${NAME}` });
