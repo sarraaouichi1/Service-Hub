@@ -537,6 +537,11 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   on API start): that migration made every one an "update" with no event, so
   a Delivery Check still waiting never showed as a task. Titles name the step;
   one whose request is still there, for someone who holds it, becomes a task.
+- **"Waiting for you" is one rule, `holdsStep` (rbac.ts)**: a role other
+  than Admin grants the step's permission. The bell's tasks (`holdersOf`),
+  the Cancellations count and page, and the old-task upgrade all use it, so
+  they agree; an administrator may still do any step (`can`) but isn't
+  counted as the team asked to.
 - **Red means "waiting for you", nothing else** (v1.13). The bell's and the
   sidebar's red count is `counts.action` — open action-needed tasks — not
   unread; unread without tasks shows a small dot. A task row carries "Action

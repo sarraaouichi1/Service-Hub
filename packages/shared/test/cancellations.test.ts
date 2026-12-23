@@ -44,3 +44,11 @@ test("each team's task opens when it should, and closes when confirmed", () => {
   assert.deepEqual(openTasks({ ...due, switchedOffAt: "x" }), ["invoicing"]);
   assert.deepEqual(openTasks({ ...due, status: "withdrawn" as const }), []);
 });
+
+test("an administrator may do any step but isn't counted as the team asked to", async () => {
+  const { holdsStep, can, permissionsFor } = await import("../src/index.js");
+  assert.equal(holdsStep(["Sales"], "payment:confirm"), true);
+  assert.equal(holdsStep(["Admin"], "payment:confirm"), false);
+  assert.equal(can(permissionsFor(["Admin"]), "payment:confirm"), true, "still allowed to confirm");
+  assert.equal(holdsStep(["Admin", "DevOps"], "project:deploy"), true);
+});

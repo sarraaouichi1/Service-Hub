@@ -13,9 +13,9 @@ import { CancellationCard } from "./CancellationCard";
 export function CancellationsView() {
   const [state, setState] = useState<"open" | "closed">("open");
   const query = useCancellations(state);
-  const { can } = useAuth();
+  const { holds } = useAuth();
   const mine = (c: CancellationView) =>
-    (can("project:deploy") && taskDue(c, "switch-off")) || (can("payment:confirm") && taskDue(c, "invoicing"));
+    (holds("project:deploy") && taskDue(c, "switch-off")) || (holds("payment:confirm") && taskDue(c, "invoicing"));
 
   return (
     <div className="fade-in">

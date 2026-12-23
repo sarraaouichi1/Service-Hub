@@ -1,6 +1,6 @@
 import { useRouteContext } from "@tanstack/react-router";
 import type { AuthUser, Permission } from "@service-hub/shared";
-import { can, canAny } from "@service-hub/shared";
+import { can, canAny, holdsStep } from "@service-hub/shared";
 
 /**
  * The signed-in user and what they may do.
@@ -20,6 +20,8 @@ export function useAuth() {
     user,
     permissions: user?.permissions ?? [],
     can: (permission: Permission) => can(user?.permissions, permission),
+    /** One of the team asked to do this step (not just allowed to): see holdsStep. */
+    holds: (permission: Permission) => holdsStep(user?.roles, permission),
     canAny: (...permissions: Permission[]) => canAny(user?.permissions, permissions),
   };
 }

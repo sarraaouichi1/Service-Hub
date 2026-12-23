@@ -1,6 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import {
-  cancellationToday, can, formatDay, lastActiveDay, recordCancellationSchema, taskDue, withdrawCancellationSchema,
+  cancellationToday, holdsStep, formatDay, lastActiveDay, recordCancellationSchema, taskDue, withdrawCancellationSchema,
   type CancellationTask, type Permission,
 } from "@service-hub/shared";
 import { prisma } from "../db.js";
@@ -130,8 +130,9 @@ export async function cancellationRoutes(app: FastifyInstance) {
       include: CANCELLATION_INCLUDE,
     });
     const views = rows.map(toView);
-    const switchOff = can(user.permissions, "project:deploy") ? views.filter((v) => taskDue(v, "switch-off")).length : 0;
-    const invoicing = can(user.permissions, "payment:confirm") ? views.filter((v) => taskDue(v, "invoicing")).length : 0;
+    // Counted for the team asked (holdsStep), as the bell's tasks are.
+    const switchOff = holdsStep(user.roles, "project:deploy") ? views.filter((v) => taskDue(v, "switch-off")).length : 0;
+    const invoicing = holdsStep(user.roles, "payment:confirm") ? views.filter((v) => taskDue(v, "invoicing")).length : 0;
     // `open` lets everyone who sees the sidebar item see that one is under way,
     // including whoever just recorded it, before any task is due.
     return { switchOff, invoicing, upcoming: views.filter((v) => v.status === "scheduled").length, open: views.length };

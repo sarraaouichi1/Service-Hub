@@ -1,5 +1,5 @@
 import type { Project } from "@prisma/client";
-import { ROLE_PERMISSIONS, STAGE_OWNER, normalizeCountry, notificationCategory, parseProducts, type Permission, type ProjectStatus, type UserRole } from "@service-hub/shared";
+import { ROLE_PERMISSIONS, STAGE_OWNER, stepRoles, normalizeCountry, notificationCategory, parseProducts, type Permission, type ProjectStatus, type UserRole } from "@service-hub/shared";
 import { prisma } from "../db.js";
 import { PRODUCTS, PSP_LIST } from "../data/reference.js";
 import { deliveryConfig, sendEmail, sendTeams, track } from "./delivery.js";
@@ -210,9 +210,7 @@ export function renderCard(heading: string, lead: string, rows: [string, string]
 
 /** Users holding a permission through a role other than Admin, which holds every one for access, not as a mailbox. */
 export async function holdersOf(permission: Permission) {
-  const roles = (Object.keys(ROLE_PERMISSIONS) as UserRole[])
-    .filter((role) => role !== "Admin" && ROLE_PERMISSIONS[role].includes(permission));
-  return prisma.user.findMany({ where: { status: "active", roles: { hasSome: roles } }, select: { id: true, name: true, email: true } });
+  return prisma.user.findMany({ where: { status: "active", roles: { hasSome: stepRoles(permission) } }, select: { id: true, name: true, email: true } });
 }
 
 /**

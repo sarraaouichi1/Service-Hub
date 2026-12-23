@@ -106,6 +106,23 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   ],
 };
 
+/**
+ * The roles whose people are asked to do a step, Admin left out: an
+ * administrator may do any step but isn't one of the team asked to. The
+ * bell's tasks, the counts and "Waiting for you" all use this, so what one
+ * says waits for someone the others say too. A view, not a guard: whether
+ * someone may do the step is still `can`.
+ */
+export function stepRoles(permission: Permission): UserRole[] {
+  return (Object.keys(ROLE_PERMISSIONS) as UserRole[]).filter((role) => role !== "Admin" && ROLE_PERMISSIONS[role].includes(permission));
+}
+
+/** Whether these roles make someone one of the people asked to do the step. */
+export function holdsStep(roles: readonly string[] | undefined, permission: Permission): boolean {
+  const asked = stepRoles(permission);
+  return Boolean(roles?.some((role) => asked.includes(role as UserRole)));
+}
+
 /** Everything the given roles allow, flattened and de-duplicated. */
 export function permissionsFor(roles: readonly UserRole[]): Permission[] {
   const granted = new Set<Permission>();
