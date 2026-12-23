@@ -547,6 +547,11 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   drew All first and jumped a moment later; following the count afterwards
   pulled people off the tab they were reading whenever a task arrived. Its
   list query waits (`enabled`) until that choice is made.
+- **The bell's "Needs you" list is fetched in the background whenever
+  something waits**, and refetched when the count changes, so it opens on a
+  list that is already there. Fetched only on opening, it said "Nothing is
+  waiting for you" under a red count until the request came back. A tab
+  still loading says so; it never shows its empty message.
 
 ### Requests organised by country (v1.11)
 

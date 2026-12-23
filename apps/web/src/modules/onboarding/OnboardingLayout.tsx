@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, Outlet, getRouteApi, useMatches, useNavigate } from "@tanstack/react-router";
 import { badgeCount, countByStatus } from "../../data/display";
 import { useCancellationsWaiting, useDrafts, useMarkNotifications, useNotifications, useProjects } from "../../queries";
@@ -214,9 +214,19 @@ function NotificationsMenu() {
   const counts = data?.counts;
   const waiting = counts?.action ?? 0;
   const unread = counts?.unread ?? 0;
-  // The tab's own list; "All" is the bell's shared query.
-  const listed = useNotifications({ ...BELL, view: tab }, { enabled: open && tab !== "inbox" });
-  const notifs = (tab === "inbox" ? data : listed.data)?.notifications ?? [];
+  // "Needs you" is fetched in the background whenever something waits, so the
+  // bell opens on a list that is already there; fetched only on opening, it
+  // showed "Nothing is waiting for you" for a moment under a red count.
+  // "All" is the bell's shared query; "Unread" loads when picked.
+  const needsYou = useNotifications({ ...BELL, view: "action" }, { enabled: waiting > 0 || (open && tab === "action") });
+  const unreadList = useNotifications({ ...BELL, view: "unread" }, { enabled: open && tab === "unread" });
+  // The count and the list refresh on their own timers; a changed count
+  // reloads the list, so the two never disagree for long.
+  const refetchNeedsYou = needsYou.refetch;
+  useEffect(() => { if (waiting > 0) void refetchNeedsYou(); }, [waiting, refetchNeedsYou]);
+  const current = tab === "inbox" ? { data, isPending: !data } : tab === "action" ? needsYou : unreadList;
+  const notifs = current.data?.notifications ?? [];
+  const loading = !current.data && current.isPending;
   // All: what waits for this person first, then the rest by time.
   const shown = tab === "inbox" ? [...notifs.filter(isOpenTask), ...notifs.filter((n) => !isOpenTask(n))] : notifs;
 
@@ -266,9 +276,10 @@ function NotificationsMenu() {
             ))}
           </div>
           <div className="notif-list">
-            {shown.length === 0 && (
-              <div className="data-table-empty">{tab === "action" ? "Nothing is waiting for you." : tab === "unread" ? "You're all caught up." : "No notifications yet."}</div>
-            )}
+            {loading ? <div className="data-table-empty" role="status">Loading notifications…</div>
+              : shown.length === 0 && (
+                <div className="data-table-empty">{tab === "action" ? "Nothing is waiting for you." : tab === "unread" ? "You're all caught up." : "No notifications yet."}</div>
+              )}
             {shown.map((n) => <NotificationItem key={n.id} n={n} compact onOpen={openOne} />)}
           </div>
           <Link to="/onboarding/notifications" className="menu-footer-link" onClick={close}>

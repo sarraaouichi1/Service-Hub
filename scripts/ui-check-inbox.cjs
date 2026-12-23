@@ -73,6 +73,10 @@ console.log(execSync("npx tsx prisma/remove-test-requests.ts", { cwd: path.join(
 
   await page.click('button[aria-label^="Notifications"]');
   await page.waitForSelector(".notif-list");
+  // Under a red count the list is already loaded: it never flashes "Nothing is waiting for you".
+  const shownFirst = (await page.locator(".menu .notif-item").count()) ? "rows"
+    : (await page.locator('.menu .data-table-empty:has-text("Nothing is waiting")').count()) ? "empty" : "loading";
+  check("opened under a red count, the bell shows the waiting list at once", shownFirst === "rows", shownFirst);
   check("the bell opens on Needs you", (await page.locator('.notif-menu [role="tab"][aria-selected="true"]').innerText()).startsWith("Needs you"));
   const bellTask = page.locator(".menu .notif-item", { hasText: `Delivery Check: ${NAME}` });
   await bellTask.waitFor();
