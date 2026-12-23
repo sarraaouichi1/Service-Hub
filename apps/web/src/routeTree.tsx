@@ -10,6 +10,7 @@ import {
 import type { ProjectStatus, RouteStaticData } from "./types";
 import { WIZARD_STEPS } from "./data/wizardSteps";
 import { getSession } from "./api";
+import { prepareFor } from "./queryClient";
 import { RootLayout } from "./components/RootLayout";
 import { LoginView } from "./modules/auth/LoginView";
 import { LandingHub } from "./modules/landing/LandingHub";
@@ -68,6 +69,9 @@ const rootRoute = createRootRoute({ component: RootLayout });
 async function requireSession() {
   const session = await getSession();
   if (!session) throw redirect({ to: "/login" });
+  // The first screen after sign-in or a reload waits for its figures, so no
+  // count starts at zero, or at the previous account's, and jumps later.
+  await prepareFor(session.user);
   return { session };
 }
 

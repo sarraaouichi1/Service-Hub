@@ -381,6 +381,8 @@ const passDuplicateCheck = async (page) => {
   check("dark mode applies", (await page.getAttribute("html", "data-theme")) === "dark");
   await page.goto(`${BASE}/onboarding/dashboard`);
   check("dark mode survives a reload", (await page.getAttribute("html", "data-theme")) === "dark");
+  // The shell is drawn once its first figures are in (queryClient.ts prepareFor).
+  await page.waitForSelector(".content");
   const bg = await page.evaluate(() => getComputedStyle(document.querySelector(".content")).backgroundColor + "|" + getComputedStyle(document.querySelector(".sidebar")).backgroundColor);
   check("surfaces are dark", !bg.includes("255, 255, 255"), bg);
   await page.waitForTimeout(1500);

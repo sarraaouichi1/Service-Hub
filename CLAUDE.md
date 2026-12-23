@@ -542,6 +542,22 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   the Cancellations count and page, and the old-task upgrade all use it, so
   they agree; an administrator may still do any step (`can`) but isn't
   counted as the team asked to.
+- **The bell is in every header** (hub start page, Onboarding, Patch:
+  `inbox/NotificationsMenu.tsx`). Signing in lands on the start page; without
+  a bell there, the red count seemed to vanish whenever someone went back to it.
+- **The bell's number is everything new** (v1.15, `counts.bell`: unread, or
+  read but still an open task — each once), red when a task waits, blue
+  otherwise. The sidebar's Notifications badge stays tasks only.
+- **No list says it is empty until it knows**: while a list is loading or
+  refreshing, or its count says something is there, it shows "Refreshing…"
+  with a spinner. The bell and the Notifications page have a Refresh button.
+- **The first screen waits for its figures** (`prepareFor` in
+  `src/queryClient.ts`, called by `requireSession`): bell, Needs you,
+  cancellations count and requests are prefetched (4 s cap) before the shell
+  is drawn. The cache is per query, not per account, so it is cleared when the
+  signed-in person changes and on sign-out (`forgetPreparedData`) — before
+  that, the next account saw the previous one's counts for up to 30 s.
+  Browser checks after `page.goto` must wait for the shell (`.content`).
 - **Red means "waiting for you", nothing else** (v1.13). The bell's and the
   sidebar's red count is `counts.action` — open action-needed tasks — not
   unread; unread without tasks shows a small dot. A task row carries "Action

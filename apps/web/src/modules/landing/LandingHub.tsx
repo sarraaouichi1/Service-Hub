@@ -5,6 +5,7 @@ import {
   AccountMenu, AppFooter, ThemeMenu, AppHeader, CheckList, Icon, Tile, TileArt, buttonClass,
 } from "../../design-system";
 import "../../styles/landing.css";
+import { NotificationsMenu } from "../onboarding/inbox/NotificationsMenu";
 
 export function LandingHub() {
   const { user, can } = useAuth();
@@ -13,7 +14,7 @@ export function LandingHub() {
 
   return (
     <div className="page-shell">
-      <AppHeader contained actions={<><ThemeMenu /><AccountMenu /></>} />
+      <AppHeader contained actions={<><ThemeMenu /><NotificationsMenu /><AccountMenu /></>} />
 
       <main className="hub">
         <section className="hub-hero fade-in">

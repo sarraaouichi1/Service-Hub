@@ -67,9 +67,14 @@ console.log(execSync("npx tsx prisma/remove-test-requests.ts", { cwd: path.join(
   check("the Notifications item counts what waits for you, in red", countOf(await navBadge.innerText().catch(() => "0")) > 0
     && (await navBadge.getAttribute("class")).includes("alert"));
   const bellBadge = page.locator('header button[aria-label^="Notifications"] .icon-button-badge');
-  check("the bell's count is red and the same number", (await bellBadge.getAttribute("class")).includes("alert")
-    && (await bellBadge.innerText()) === (await navBadge.innerText()));
+  // The bell counts everything new (unread, and tasks still open); red because one waits.
+  check("the bell's count is red and covers at least what waits", (await bellBadge.getAttribute("class")).includes("alert")
+    && (Number(await bellBadge.getAttribute("data-count")) >= countOf(await navBadge.innerText())));
   check("the bell says what the count means", /waiting for you/.test(await page.getAttribute('header button[aria-label^="Notifications"]', "aria-label")));
+  await page.goto(BASE + "/");
+  await page.waitForSelector('header button[aria-label^="Notifications"]');
+  check("the bell is on the hub's start page too, still red", (await page.locator('header button[aria-label^="Notifications"] .icon-button-badge.alert').count()) === 1);
+  await page.goto(BASE + "/onboarding/dashboard");
 
   await page.click('button[aria-label^="Notifications"]');
   await page.waitForSelector(".notif-list");

@@ -97,6 +97,8 @@ export interface NotificationCounts {
   action: number;
   /** Sent in the last 7 days. */
   week: number;
+  /** Unread, or read but still waiting for this person: the number on the bell. */
+  bell: number;
 }
 
 /** Whether a notification is old enough to be archived. */

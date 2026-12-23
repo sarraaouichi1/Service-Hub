@@ -4,6 +4,7 @@ import { AsyncSection } from "../../../components/AsyncSection";
 import { useCancellations } from "../../../queries";
 import { useAuth } from "../../auth/useAuth";
 import { CancellationCard } from "./CancellationCard";
+import { Icon } from "../../../components/Icon";
 
 /**
  * Every cancellation this person may see: what waits for them first (DevOps'
@@ -37,6 +38,9 @@ export function CancellationsView() {
       </div>
       <AsyncSection query={query} label="the cancellations">
         {({ cancellations }) => {
+          if (!cancellations.length && query.isFetching) {
+            return <div className="async-state list-refreshing" role="status"><span className="spin-box spin"><Icon name="refresh" size={14} /></span> Refreshing cancellations…</div>;
+          }
           if (!cancellations.length) {
             return <div className="async-state">{state === "open" ? "No open cancellation." : "Nothing done or withdrawn yet."}</div>;
           }

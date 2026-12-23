@@ -1,6 +1,7 @@
 import { Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { AccountMenu, AppFooter, AppHeader, Icon, SubNav, ThemeMenu, buttonClass, type SubNavItem } from "../../design-system";
 import "../../styles/patch.css";
+import { NotificationsMenu } from "../onboarding/inbox/NotificationsMenu";
 
 // Every entry is a route of its own, so each page has an address that can be
 // bookmarked and shared — the overview links into them rather than replacing them.
@@ -21,7 +22,7 @@ export function PatchLayout() {
 
   return (
     <div className="page-shell">
-      <AppHeader contained actions={<><ThemeMenu /><AccountMenu /></>} />
+      <AppHeader contained actions={<><ThemeMenu /><NotificationsMenu /><AccountMenu /></>} />
       <SubNav
         title="Patch Management"
         items={PATCH_NAV}

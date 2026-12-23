@@ -2,6 +2,7 @@ import { roleLabel } from "../../data/display";
 import { useCallback, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { signOut } from "../../api";
+import { forgetPreparedData } from "../../queryClient";
 import { useAuth } from "../../modules/auth/useAuth";
 import { Icon } from "../../components/Icon";
 import { useDismiss } from "../useDismiss";
@@ -19,6 +20,7 @@ export function AccountMenu() {
 
   const handleSignOut = async () => {
     await signOut();
+    forgetPreparedData();
     await navigate({ to: "/login" });
   };
 

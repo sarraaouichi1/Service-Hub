@@ -1,14 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Link, Outlet, getRouteApi, useMatches, useNavigate } from "@tanstack/react-router";
+import { Link, Outlet, getRouteApi, useMatches } from "@tanstack/react-router";
 import { badgeCount, countByStatus } from "../../data/display";
-import { useCancellationsWaiting, useDrafts, useMarkNotifications, useNotifications, useProjects } from "../../queries";
-import { AccountMenu, AppHeader, Button, Icon, ThemeMenu, useDismiss, useSidebarCollapsed } from "../../design-system";
+import { useCancellationsWaiting, useDrafts, useNotifications, useProjects } from "../../queries";
+import { AccountMenu, AppHeader, Button, Icon, ThemeMenu, useSidebarCollapsed } from "../../design-system";
 import { OnboardingProvider } from "./context/OnboardingProvider";
 import { useOnboarding } from "./context/onboardingContext";
-import { NotificationItem } from "./inbox/NotificationItem";
+import { NotificationsMenu } from "./inbox/NotificationsMenu";
+import { BELL } from "../../queryClient";
 import { useAuth } from "../auth/useAuth";
 import { projectFocusFor } from "../../data/roleFocus";
-import { isOpenTask, type AppNotification, type Permission } from "@service-hub/shared";
+import type { Permission } from "@service-hub/shared";
 import type { IconName, RouteStaticData } from "../../types";
 import "../../styles/onboarding.css";
 
@@ -199,94 +199,3 @@ function OnboardingShell() {
 }
 
 /** The bell shows the newest few; the Notifications page has the rest. Its counts are the sidebar's too. */
-const BELL = { limit: 10 } as const;
-type BellTab = "action" | "inbox" | "unread";
-
-function NotificationsMenu() {
-  const { data } = useNotifications(BELL);
-  const mark = useMarkNotifications();
-  const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<BellTab>("action");
-  const ref = useRef<HTMLDivElement>(null);
-  const close = useCallback(() => setOpen(false), []);
-  useDismiss(ref, open, close);
-  const counts = data?.counts;
-  const waiting = counts?.action ?? 0;
-  const unread = counts?.unread ?? 0;
-  // "Needs you" is fetched in the background whenever something waits, so the
-  // bell opens on a list that is already there; fetched only on opening, it
-  // showed "Nothing is waiting for you" for a moment under a red count.
-  // "All" is the bell's shared query; "Unread" loads when picked.
-  const needsYou = useNotifications({ ...BELL, view: "action" }, { enabled: waiting > 0 || (open && tab === "action") });
-  const unreadList = useNotifications({ ...BELL, view: "unread" }, { enabled: open && tab === "unread" });
-  // The count and the list refresh on their own timers; a changed count
-  // reloads the list, so the two never disagree for long.
-  const refetchNeedsYou = needsYou.refetch;
-  useEffect(() => { if (waiting > 0) void refetchNeedsYou(); }, [waiting, refetchNeedsYou]);
-  const current = tab === "inbox" ? { data, isPending: !data } : tab === "action" ? needsYou : unreadList;
-  const notifs = current.data?.notifications ?? [];
-  const loading = !current.data && current.isPending;
-  // All: what waits for this person first, then the rest by time.
-  const shown = tab === "inbox" ? [...notifs.filter(isOpenTask), ...notifs.filter((n) => !isOpenTask(n))] : notifs;
-
-  const toggle = () => setOpen((o) => {
-    // Opens on what waits for this person, when something does.
-    if (!o) setTab(waiting > 0 ? "action" : "inbox");
-    return !o;
-  });
-  const openOne = (n: AppNotification) => {
-    if (!n.read) mark.mutate({ ids: [n.id], read: true });
-    // Workflow notifications open the page where the next step is taken.
-    if (n.link) { close(); void navigate({ to: n.link }); }
-  };
-  const tabs: { id: BellTab; label: string; count?: number }[] = [
-    { id: "action", label: "Needs you", count: waiting },
-    { id: "inbox", label: "All" },
-    { id: "unread", label: "Unread", count: unread },
-  ];
-
-  return (
-    <div ref={ref} style={{ position: "relative" }}>
-      <button
-        type="button"
-        className="icon-button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-label={waiting ? `Notifications, ${waiting} waiting for you` : unread ? `Notifications, ${unread} unread` : "Notifications"}
-        onClick={toggle}
-      >
-        <Icon name="bell" size={18} />
-        {/* Red: only what waits for this person. Something merely new is a quiet dot. */}
-        {waiting > 0 ? <span className="icon-button-badge alert">{badgeCount(waiting)}</span>
-          : unread > 0 && <span className="icon-button-dot" aria-hidden="true" />}
-      </button>
-      {open && (
-        <div className="menu menu-wide notif-menu fade-in" role="menu">
-          <div className="menu-header">
-            <div className="menu-title">Notifications</div>
-            <button type="button" className="link-arrow" onClick={() => mark.mutate({ all: true, read: true })} disabled={!unread}>Mark all read</button>
-          </div>
-          <div className="notif-tabs" role="tablist" aria-label="Which notifications">
-            {tabs.map((t) => (
-              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id}
-                className={`inbox-tab${tab === t.id ? " active" : ""}`} onClick={() => setTab(t.id)}>
-                {t.label}{t.count ? <span className={`count-badge${t.id === "action" ? " alert" : ""}`}>{badgeCount(t.count)}</span> : null}
-              </button>
-            ))}
-          </div>
-          <div className="notif-list">
-            {loading ? <div className="data-table-empty" role="status">Loading notifications…</div>
-              : shown.length === 0 && (
-                <div className="data-table-empty">{tab === "action" ? "Nothing is waiting for you." : tab === "unread" ? "You're all caught up." : "No notifications yet."}</div>
-              )}
-            {shown.map((n) => <NotificationItem key={n.id} n={n} compact onOpen={openOne} />)}
-          </div>
-          <Link to="/onboarding/notifications" className="menu-footer-link" onClick={close}>
-            See all notifications <Icon name="arrowRight" size={14} />
-          </Link>
-        </div>
-      )}
-    </div>
-  );
-}

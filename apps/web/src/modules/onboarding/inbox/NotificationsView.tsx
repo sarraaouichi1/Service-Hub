@@ -94,16 +94,25 @@ export function NotificationsView() {
     return next;
   });
 
+  // An empty list is stated only once it is known to be empty: not while it is
+  // refreshing, nor while the count above says something is there.
+  const expected = view ? tabCount[view] : undefined;
+  const stillLoading = query.isFetching || (!Object.values(filters).some(Boolean) && (expected ?? 0) > 0);
+  const refreshingAny = query.isFetching || bell.isFetching;
+
   return (
     <div className="fade-in inbox">
       <PageHeader title="Notifications"
         description={`What the hub has told you about your requests and your work. After ${NOTIFICATION_ARCHIVE_DAYS} days a notification moves to Archived.`}
-        actions={
+        actions={<>
+          <button type="button" className="btn btn-secondary btn-sm" disabled={refreshingAny} onClick={() => { void bell.refetch(); void query.refetch(); }}>
+            <span className={`spin-box${refreshingAny ? " spin" : ""}`}><Icon name="refresh" size={14} /></span> {refreshingAny ? "Refreshing…" : "Refresh"}
+          </button>
           <button type="button" className="btn btn-secondary btn-sm" disabled={!counts?.unread || mark.isPending}
             onClick={() => markAs({ all: true, read: true })}>
             <Icon name="check" size={14} /> Mark all read
           </button>
-        } />
+        </>} />
 
       <div className="inbox-summary">
         <button type="button" className={`inbox-stat waiting${counts?.action ? " has" : ""}`} onClick={() => pick("action")}>
@@ -158,7 +167,11 @@ export function NotificationsView() {
       {failure && <div className="notif-bar warning" role="alert">{failure}</div>}
 
       <AsyncSection query={query} label="notifications">
-        {() => rows.length === 0 ? (
+        {() => rows.length === 0 && stillLoading ? (
+          <div className="card data-table-empty list-refreshing" role="status">
+            <span className="spin-box spin"><Icon name="refresh" size={14} /></span> Refreshing notifications…
+          </div>
+        ) : rows.length === 0 ? (
           <div className="card data-table-empty">{Object.values(filters).some(Boolean) ? "Nothing matches these filters." : EMPTY[view ?? "inbox"]}</div>
         ) : (
           <div className="inbox-list card">
