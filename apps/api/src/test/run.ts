@@ -1637,6 +1637,11 @@ async function main() {
       await settle();
       const asked = await prisma.notification.groupBy({ by: ["userId"], where: { cancellationId: soonId, task: "invoicing" }, _count: true });
       check("inside the notice period, each ISA member is asked once, even with a slow mail server", asked.length > 0 && asked.every((a) => a._count === 1), true);
+      check("the ISA team may stop invoicing before the date", (await post(`/api/cancellations/${soonId}/invoicing-stopped`, salesC, {})).status, 200);
+      const told = await prisma.notification.findMany({ where: { cancellationId: soonId, event: "cancellation-invoicing-stopped" }, include: { user: true } });
+      check("…and DevOps is told, with the day its own step opens", told.some((n) => n.user.roles.includes("DevOps") && n.category === "update" && n.title.startsWith("Invoicing stopped — switch off on")), true);
+      check("…not the ISA team that did it", told.some((n) => n.user.email === SALES), false);
+      check("a malformed cancellation id is not found, not a server error", (await post("/api/cancellations/undefined/invoicing-stopped", salesC, {})).status, 404);
       check("…and it can still be withdrawn", (await post(`/api/cancellations/${soonId}/withdraw`, salesC, { reason: "Test of the notice period" })).status, 200);
       await settle();
       deliveryConfig.smtp = null;

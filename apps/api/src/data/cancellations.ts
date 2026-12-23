@@ -294,6 +294,21 @@ export async function confirmTask(c: WithInstallation, task: CancellationTask, b
   await settle(c.id, task, by.name);
 }
 
+/**
+ * The ISA team has stopped invoicing before the date: DevOps hears it, with the
+ * day its own step opens. Without this the card showed DevOps no button and
+ * nothing said when one would come (asked for after the first UK test).
+ * From the date on, DevOps already holds the switch-off task, so nothing is sent.
+ */
+export async function announceInvoicingStopped(c: WithInstallation, by: { id: string; name: string }, send: Send = awaitIt) {
+  if (c.status !== "scheduled") return;
+  await tell(c, {
+    team: "devops", event: "cancellation-invoicing-stopped", except: by.id,
+    title: `Invoicing stopped — switch off on ${formatDay(c.endsOn)}: ${what(c)} — ${c.installation.name}`,
+    lead: `${by.name} confirmed the ISA team has stopped invoicing. The products stay active until ${formatDay(lastActiveDay(c.endsOn))}; on ${formatDay(c.endsOn)} the hub switches them off and asks you to confirm "Deactivation done" once they are off on the customer's system.`,
+  }, send);
+}
+
 export async function withdraw(c: WithInstallation, reason: string, by: { id: string; name: string; roles: readonly string[] }, ip?: string) {
   await prisma.$transaction(async (tx) => {
     await tx.cancellation.update({ where: { id: c.id }, data: { status: "withdrawn", withdrawnAt: new Date(), withdrawnBy: by.name, withdrawReason: reason } });

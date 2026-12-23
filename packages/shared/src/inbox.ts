@@ -65,7 +65,8 @@ export function notificationCta(event: string | null | undefined): string {
     case "sent-back": return "Make the changes";
     case "resubmitted": return "Review the changes";
     case "reopened": return "Open the request";
-    case "cancellation-recorded": case "cancellation-due": case "cancellation-notice": case "cancellation-reminder": return "Open the cancellation";
+    case "cancellation-recorded": case "cancellation-due": case "cancellation-notice": case "cancellation-reminder":
+    case "cancellation-invoicing-stopped": return "Open the cancellation";
     default: return "Open";
   }
 }

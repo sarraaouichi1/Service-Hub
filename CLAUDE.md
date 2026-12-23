@@ -655,6 +655,12 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   `/cancellations/waiting`, shared with the dashboard banner: red for what
   waits for this person, otherwise grey for the open ones in their scope, so
   a cancellation counts from the moment it is recorded, not 14 days before).
+- **DevOps sees its step before it opens** (asked after the first UK test):
+  when the ISA team stops invoicing before the date, DevOps is told
+  (`announceInvoicingStopped`, event `cancellation-invoicing-stopped`, an
+  update, not a task) with the day it may confirm; the card shows a greyed
+  *Deactivation done* with "Available from …". The date rule stands: the
+  customer keeps the service until `lastActiveDay`.
 - **Tests**: API (`run.ts`, driving the check through the dates with
   `runCancellationCheck({ now, force: true })`), unit
   (`test/cancellations.test.ts`), browser (`ui-check-cancellations.cjs`, on

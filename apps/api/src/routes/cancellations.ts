@@ -9,7 +9,7 @@ import { installationScope } from "../data/installations.js";
 import { auditRequest } from "../data/audit.js";
 import { productName } from "../data/reference.js";
 import {
-  CANCELLATION_INCLUDE, announceRecorded, confirmTask, loadCancellation, processCancellation, toView, withdraw,
+  CANCELLATION_INCLUDE, announceInvoicingStopped, announceRecorded, confirmTask, loadCancellation, processCancellation, toView, withdraw,
 } from "../data/cancellations.js";
 import { track } from "../notify/delivery.js";
 
@@ -21,6 +21,8 @@ function fieldErrorsFrom(issues: { path: PropertyKey[]; message: string }[]) {
 
 /** A cancellation, if its installation is one this person may see (shared/scope.ts). */
 async function visible(request: FastifyRequest, id: number) {
+  // A malformed id is simply not found (it used to reach Prisma and come back a 500).
+  if (!Number.isInteger(id) || id <= 0) return null;
   const c = await loadCancellation(id);
   if (!c) return null;
   const ok = await prisma.installation.count({ where: { id: c.installationId, ...installationScope(request.authUser!) } });
@@ -118,6 +120,7 @@ export async function cancellationRoutes(app: FastifyInstance) {
       const allowed = task === "invoicing" ? (c.status === "scheduled" || c.status === "due") : taskDue(view, "switch-off");
       if (!allowed) return reply.code(409).send({ message: t.early });
       await confirmTask(c, task, request.authUser!, request.ip);
+      if (task === "invoicing") await announceInvoicingStopped(c, request.authUser!, track);
       return { cancellation: toView((await loadCancellation(c.id))!) };
     });
   }

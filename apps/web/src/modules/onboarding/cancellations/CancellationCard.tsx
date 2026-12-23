@@ -75,10 +75,18 @@ export function CancellationCard({ c, showInstallation }: { c: CancellationView;
       </ol>
 
       <div className="cancellation-actions">
-        {mayConfirm("switch-off") && (
+        {mayConfirm("switch-off") ? (
           <button type="button" className="btn btn-primary btn-sm" disabled={confirm.isPending} onClick={() => confirm.mutate({ id: c.id, task: "switch-off" })}>
             <Icon name="check" size={14} /> Deactivation done
           </button>
+        ) : can("project:deploy") && c.status === "scheduled" && (
+          // DevOps sees its step before it opens, and when: the products stay on until their date.
+          <span className="cancellation-later">
+            <button type="button" className="btn btn-secondary btn-sm" disabled aria-describedby={`switch-off-from-${c.id}`}>
+              <Icon name="check" size={14} /> Deactivation done
+            </button>
+            <span id={`switch-off-from-${c.id}`} className="text-muted small">Available from {formatDay(c.endsOn)}, when the hub switches the products off</span>
+          </span>
         )}
         {mayConfirm("invoicing") && (
           <button type="button" className={`btn btn-sm ${taskDue(c, "invoicing") ? "btn-primary" : "btn-secondary"}`} disabled={confirm.isPending}
