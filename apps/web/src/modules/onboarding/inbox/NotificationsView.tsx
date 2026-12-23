@@ -76,7 +76,7 @@ export function NotificationsView() {
     if (r.isFetchNextPageError) setFailure(`Couldn't load older notifications: ${r.error?.message}. Try again.`);
   });
 
-  const tabCount: Partial<Record<NotificationView, number>> = { action: counts?.action, unread: counts?.unread };
+  const tabCount: Partial<Record<NotificationView, number>> = { action: counts?.action, inbox: counts?.all, unread: counts?.unread };
   const pick = (v: NotificationView) => { setView(v); restart(); };
   // In All, what waits for this person is listed apart, above the days.
   const waiting = view === "inbox" ? rows.filter(isOpenTask) : [];

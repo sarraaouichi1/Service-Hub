@@ -27,8 +27,8 @@ export function NotificationsMenu() {
   const counts = data?.counts;
   const waiting = counts?.action ?? 0;
   const unread = counts?.unread ?? 0;
-  // Everything that wants attention: unread, plus tasks still open once read.
-  const total = counts?.bell ?? Math.max(unread, waiting);
+  // Needs you + Unread, the two numbers the tabs show, added up.
+  const total = counts?.bell ?? unread + waiting;
   // "Needs you" is fetched in the background whenever something waits, so the
   // bell opens on a list that is already there; fetched only on opening, it
   // showed "Nothing is waiting for you" for a moment under a red count.
@@ -64,7 +64,7 @@ export function NotificationsMenu() {
   };
   const tabs: { id: BellTab; label: string; count?: number }[] = [
     { id: "action", label: "Needs you", count: waiting },
-    { id: "inbox", label: "All" },
+    { id: "inbox", label: "All", count: counts?.all },
     { id: "unread", label: "Unread", count: unread },
   ];
 

@@ -545,9 +545,10 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
 - **The bell is in every header** (hub start page, Onboarding, Patch:
   `inbox/NotificationsMenu.tsx`). Signing in lands on the start page; without
   a bell there, the red count seemed to vanish whenever someone went back to it.
-- **The bell's number is everything new** (v1.15, `counts.bell`: unread, or
-  read but still an open task — each once), red when a task waits, blue
-  otherwise. The sidebar's Notifications badge stays tasks only.
+- **The bell's number is Needs you + Unread** (v1.15, `counts.bell`), added
+  up as the business asked, so a task still unread counts twice; red when a
+  task waits, blue otherwise. The All tab shows `counts.all` (the whole inbox).
+  The sidebar's Notifications badge stays tasks only.
 - **No list says it is empty until it knows**: while a list is loading or
   refreshing, or its count says something is there, it shows "Refreshing…"
   with a spinner. The bell and the Notifications page have a Refresh button.

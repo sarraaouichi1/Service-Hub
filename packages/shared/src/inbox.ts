@@ -97,8 +97,10 @@ export interface NotificationCounts {
   action: number;
   /** Sent in the last 7 days. */
   week: number;
-  /** Unread, or read but still waiting for this person: the number on the bell. */
+  /** The number on the bell: unread plus open tasks, as the user asked (a task still unread counts in both). */
   bell: number;
+  /** Everything in the inbox, read or not (archived ones aren't counted): the All tab. */
+  all: number;
 }
 
 /** Whether a notification is old enough to be archived. */

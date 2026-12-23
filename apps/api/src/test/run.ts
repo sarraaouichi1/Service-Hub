@@ -667,7 +667,7 @@ async function main() {
   // ── v1.9: the notification inbox and My activity ────────────────────────
   {
     type Note = { id: number; title: string; category: string; read: boolean; handledAt: string | null; handledBy: string | null; archived: boolean };
-    type Page = { notifications: Note[]; more: boolean; counts: { unread: number; action: number; week: number; bell: number } };
+    type Page = { notifications: Note[]; more: boolean; counts: { unread: number; action: number; week: number; bell: number; all: number } };
     const salesCookie = (await login(SALES)).cookie;
     const devopsCookie = (await login("devops@scheidt-bachmann.de")).cookie;
     const amCookie = (await login(SARRA)).cookie;
@@ -685,7 +685,8 @@ async function main() {
     check("the counts include this week's", typeof (await page(salesCookie, "")).counts.week, "number");
     {
       const c = (await page(salesCookie, "")).counts;
-      check("the bell counts unread and open tasks, each once", c.bell >= Math.max(c.unread, c.action) && c.bell <= c.unread + c.action, true);
+      check("the bell adds Needs you and Unread", c.bell, c.unread + c.action);
+      check("All counts the whole inbox", c.all >= Math.max(c.unread, c.action), true);
     }
     check("the submitter's onboarded notice is a status update", find(await page(pmCookie), "Onboarded: Notify Test Garage")?.category, "update");
     check("a filter by kind returns only that kind", (await page(salesCookie, "?category=action")).notifications.every(n => n.category === "action"), true);
