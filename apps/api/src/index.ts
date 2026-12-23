@@ -29,7 +29,9 @@ sweep.unref();
  */
 const checkCancellations = () =>
   runCancellationCheck().catch((error) => app.log.error({ err: error }, "cancellation check failed"));
-void checkCancellations();
+// Before the first request is answered: a page opened just after start would
+// otherwise see the state before today's check (its messages go out after).
+await checkCancellations();
 const cancellationTimer = setInterval(() => void checkCancellations(), 60 * 60 * 1000);
 cancellationTimer.unref();
 

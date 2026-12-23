@@ -266,7 +266,10 @@ export async function runCancellationCheck(options: { now?: Date; force?: boolea
     if (!claimed.count) return { ran: false, today };
   }
   const open = await prisma.cancellation.findMany({ where: { status: { in: ["scheduled", "due"] } }, select: { id: true }, orderBy: { id: "asc" } });
-  for (const { id } of open) await processCancellation(id, today);
+  // Statuses and in-app tasks first, e-mail and Teams after (`track`): waiting
+  // on a slow relay or proxy per cancellation left the hub showing yesterday's
+  // state, a grey count turning red seconds after the page opened.
+  for (const { id } of open) await processCancellation(id, today, track);
   return { ran: true, today, checked: open.length };
 }
 

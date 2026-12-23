@@ -606,6 +606,9 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   `updateMany` (notice, switch-off, today's reminder, escalation), so a
   repeated run sends nothing twice. Recording runs it for that cancellation
   at once: a date already reached is switched off straight away.
+  On start it is awaited before the server listens, and it sends e-mail and
+  Teams after updating statuses (`track`): waiting on a slow relay per
+  cancellation showed yesterday's state for seconds after the page opened.
 - **Who is told**: `tell()` writes in-app notifications (with
   `cancellationId` and `task`, settled when that task is confirmed), e-mails
   each team member (`holdersOf`, footer says why) and posts to Teams. Late
