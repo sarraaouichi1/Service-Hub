@@ -24,17 +24,22 @@ export function NotificationsMenu() {
   const ref = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(false), []);
   useDismiss(ref, open, close);
-  const counts = data?.counts;
-  const waiting = counts?.action ?? 0;
-  const unread = counts?.unread ?? 0;
-  // Needs you + Unread, the two numbers the tabs show, added up.
-  const total = counts?.bell ?? unread + waiting;
+  const needsYouEnabled = (data?.counts.action ?? 0) > 0 || (open && tab === "action");
   // "Needs you" is fetched in the background whenever something waits, so the
   // bell opens on a list that is already there; fetched only on opening, it
   // showed "Nothing is waiting for you" for a moment under a red count.
   // "All" is the bell's shared query; "Unread" loads when picked.
-  const needsYou = useNotifications({ ...BELL, view: "action" }, { enabled: waiting > 0 || (open && tab === "action") });
+  const needsYou = useNotifications({ ...BELL, view: "action" }, { enabled: needsYouEnabled });
   const unreadList = useNotifications({ ...BELL, view: "unread" }, { enabled: open && tab === "unread" });
+  // Every list answer carries the counts; the newest one wins, so a list that
+  // has just come back empty isn't contradicted by an older count above it.
+  const counts = [bell, needsYou, unreadList]
+    .filter((q) => q.data)
+    .sort((a, b) => b.dataUpdatedAt - a.dataUpdatedAt)[0]?.data?.counts;
+  const waiting = counts?.action ?? 0;
+  const unread = counts?.unread ?? 0;
+  // Needs you + Unread, the two numbers the tabs show, added up.
+  const total = counts?.bell ?? unread + waiting;
   // The count and the list refresh on their own timers; a changed count
   // reloads the list, so the two never disagree for long.
   const refetchNeedsYou = needsYou.refetch;
@@ -45,8 +50,10 @@ export function NotificationsMenu() {
   // loading or refreshing — or still disagrees with the count above it — the
   // bell says it is refreshing, never "Nothing is waiting for you".
   const listCount = tab === "action" ? waiting : tab === "unread" ? unread : undefined;
-  const refreshing = (!current.data && current.isPending) || (current.isFetching && notifs.length === 0)
-    || (listCount !== undefined && listCount > 0 && notifs.length === 0);
+  // A failed load says so (with a retry) rather than spinning for ever.
+  const failed = current.isError && !current.isFetching && notifs.length === 0;
+  const refreshing = !failed && ((!current.data && current.isPending) || (current.isFetching && notifs.length === 0)
+    || (listCount !== undefined && listCount > 0 && notifs.length === 0));
   const refreshAll = () => { void bell.refetch(); void needsYou.refetch(); if (tab === "unread") void unreadList.refetch(); };
   const busy = bell.isFetching || needsYou.isFetching || unreadList.isFetching;
   // All: what waits for this person first, then the rest by time.
@@ -103,7 +110,12 @@ export function NotificationsMenu() {
             ))}
           </div>
           <div className="notif-list">
-            {refreshing && shown.length === 0 ? (
+            {failed ? (
+              <div className="data-table-empty async-error" role="alert">
+                Couldn't load notifications. {current.error?.message}{" "}
+                <button type="button" className="link-arrow" onClick={() => void current.refetch()}>Try again</button>
+              </div>
+            ) : refreshing && shown.length === 0 ? (
               <div className="data-table-empty list-refreshing" role="status">
                 <span className="spin-box spin"><Icon name="refresh" size={14} /></span> Refreshing notifications…
               </div>

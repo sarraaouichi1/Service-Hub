@@ -559,6 +559,12 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   signed-in person changes and on sign-out (`forgetPreparedData`) — before
   that, the next account saw the previous one's counts for up to 30 s.
   Browser checks after `page.goto` must wait for the shell (`.content`).
+  After 400 ms the router shows "Loading the Service Hub…"
+  (`defaultPendingComponent`) instead of a blank page. Sign-out navigates
+  first, then cancels and clears, so no badge polls without a session.
+- **The bell takes its counts from whichever list answered last** (every
+  answer carries them), and a failed load says so with *Try again* instead
+  of "Refreshing…" for ever.
 - **Red means "waiting for you", nothing else** (v1.13). The bell's and the
   sidebar's red count is `counts.action` — open action-needed tasks — not
   unread; unread without tasks shows a small dot. A task row carries "Action

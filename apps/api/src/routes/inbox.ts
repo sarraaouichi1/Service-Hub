@@ -29,6 +29,9 @@ export function toAppNotification(n: Notification, cutoff = archiveCutoff()): Ap
   };
 }
 
+// Keep these in step with the list filters below (view "unread" / "action",
+// the archive cutoff): the screens show "Refreshing…" while a tab's count says
+// something is there and its list is empty, so a mismatch would spin for good.
 /** Unread and open action-needed notifications in the inbox, the bell's total (unread + tasks) and the All tab's, for the badges. */
 async function countsFor(userId: string): Promise<NotificationCounts> {
   const inbox = { userId, createdAt: { gte: archiveCutoff() } };

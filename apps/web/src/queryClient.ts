@@ -56,11 +56,17 @@ export async function prepareFor(user: AuthUser): Promise<void> {
   if (can(user.permissions, "project:read")) {
     loads.push(queryClient.prefetchQuery({ queryKey: keys.projects, queryFn: api.listProjects }));
   }
-  await Promise.race([Promise.allSettled(loads), new Promise((resolve) => setTimeout(resolve, READY_WITHIN_MS))]);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([Promise.allSettled(loads), new Promise((resolve) => { timer = setTimeout(resolve, READY_WITHIN_MS); })]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** Signing out: nothing of this account stays in memory for the next one. */
-export function forgetPreparedData(): void {
+export async function forgetPreparedData(): Promise<void> {
   preparedFor = null;
+  await queryClient.cancelQueries();
   queryClient.clear();
 }

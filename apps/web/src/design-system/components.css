@@ -810,3 +810,4 @@
 .menu-item.selected { font-weight: var(--weight-semibold); }
 .menu-item-check { margin-left: auto; color: var(--color-accent); display: inline-flex; }
 [data-theme="dark"] .avatar { color: var(--sb-grey-50); }
+.page-loading { min-height: 60vh; display: flex; align-items: center; justify-content: center; }

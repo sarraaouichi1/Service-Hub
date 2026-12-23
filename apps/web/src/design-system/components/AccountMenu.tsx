@@ -20,8 +20,10 @@ export function AccountMenu() {
 
   const handleSignOut = async () => {
     await signOut();
-    forgetPreparedData();
+    // Leave first, then forget: cleared while still on screen, the badges'
+    // timers would ask the server again with the session already gone.
     await navigate({ to: "/login" });
+    await forgetPreparedData();
   };
 
   return (
