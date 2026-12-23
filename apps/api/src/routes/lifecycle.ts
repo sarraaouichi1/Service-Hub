@@ -92,7 +92,7 @@ export async function lifecycleRoutes(app: FastifyInstance) {
     const parsed = commentSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(422).send({ message: "Check the comment", fieldErrors: { message: parsed.error.issues[0]?.message ?? "Invalid comment" } });
     const event = await recordEvent(prisma, { projectId: project.id, kind: "comment", actor: user, message: parsed.data.message, ip: request.ip });
-    announce("comment", project, user.id, { actorName: user.name, note: parsed.data.message, bySubmitter: actsForRequest(user, project) });
+    await announce("comment", project, user.id, { actorName: user.name, note: parsed.data.message, bySubmitter: actsForRequest(user, project) });
     const { actorId: _a, projectId: _p, ...rest } = event;
     void _a; void _p;
     return reply.code(201).send({ event: { ...rest, mine: true } });
@@ -140,7 +140,7 @@ export async function lifecycleRoutes(app: FastifyInstance) {
       if (error instanceof StaleVersionError) return reply.code(409).send({ message: error.message });
       throw error;
     }
-    announce(ACTION_EVENT[action], updated, user.id, { actorName: user.name, note: message, fromStatus: project.status });
+    await announce(ACTION_EVENT[action], updated, user.id, { actorName: user.name, note: message, fromStatus: project.status });
     return { project: await publicProject(updated, user) };
   });
 
@@ -217,7 +217,7 @@ export async function lifecycleRoutes(app: FastifyInstance) {
       if (error instanceof StaleVersionError) return reply.code(409).send({ message: error.message });
       throw error;
     }
-    announce("resubmitted", updated, user.id, { actorName: user.name, note: parsed.data.message, fromStatus: project.status });
+    await announce("resubmitted", updated, user.id, { actorName: user.name, note: parsed.data.message, fromStatus: project.status });
     return { project: await publicProject(updated, user) };
   });
 }

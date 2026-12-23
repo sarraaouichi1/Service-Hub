@@ -209,7 +209,10 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   (stored zip, inline strings). Verified with openpyxl and LibreOffice; keep it
   dependency-free unless the export needs formulas or several sheets.
 - **Workflow notifications go through `apps/api/src/notify/workflow.ts`**
-  (`announce`), called where a status changes. Delivery runs after the response
+  (`announce`, awaited), called where a status changes. Its in-app side —
+  settling the tasks the step handled, writing the new notifications — is
+  done before the response, so the screen's refetch already sees it; only
+  e-mail and Teams run after the response
   (`track`/`settle` in `notify/delivery.ts`) and every email and Teams post is
   written to `OutboundMessage`, sent or not — with no channel configured the
   status is `logged`, which is how the workflow is demoed. Tests point

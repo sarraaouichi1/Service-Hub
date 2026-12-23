@@ -237,7 +237,11 @@ async function submitterSide(project: Project) {
   return ids;
 }
 
-async function deliver(event: WorkflowEvent, project: Project, actorId: string | null, ctx: EventContext) {
+/**
+ * Writes the step's in-app side — settling what it handled, then the new
+ * notifications — and returns the e-mail and Teams part to run later.
+ */
+async function deliver(event: WorkflowEvent, project: Project, actorId: string | null, ctx: EventContext): Promise<() => Promise<unknown>> {
   const copy = EVENTS[event];
   const audience = typeof copy.inApp === "function" ? copy.inApp(project, ctx) : copy.inApp;
   const am = await prisma.accountManager.findUnique({ where: { partner: project.partner } });
@@ -278,19 +282,21 @@ async function deliver(event: WorkflowEvent, project: Project, actorId: string |
   const now = await prisma.project.findUnique({ where: { id: project.id }, select: { status: true } });
   if (now?.status !== project.status) await settleActionNotifications(project.id, now?.status ?? null, "");
 
-  const sends: Promise<unknown>[] = [];
-  if (am && copy.email !== false) {
-    const lead = copy.amLead(project, am.name, ctx);
-    const { html, text } = renderEmail(heading, lead, rows, url, copy.accent);
-    sends.push(sendEmail({ event, to: `${am.name} <${am.email}>`, subject: `[Service Hub] ${heading}`, text, html, projectId: project.id }));
-  }
-  const lead = copy.lead(project, ctx);
-  if (copy.teams !== false) sends.push(sendTeams({
-    event, title: heading, projectId: project.id,
-    text: `${lead}\n${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}`,
-    card: renderCard(heading, lead, rows, url),
-  }));
-  await Promise.all(sends);
+  return async () => {
+    const sends: Promise<unknown>[] = [];
+    if (am && copy.email !== false) {
+      const lead = copy.amLead(project, am.name, ctx);
+      const { html, text } = renderEmail(heading, lead, rows, url, copy.accent);
+      sends.push(sendEmail({ event, to: `${am.name} <${am.email}>`, subject: `[Service Hub] ${heading}`, text, html, projectId: project.id }));
+    }
+    const lead = copy.lead(project, ctx);
+    if (copy.teams !== false) sends.push(sendTeams({
+      event, title: heading, projectId: project.id,
+      text: `${lead}\n${rows.map(([k, v]) => `${k}: ${v}`).join("\n")}`,
+      card: renderCard(heading, lead, rows, url),
+    }));
+    await Promise.all(sends);
+  };
 }
 
 /**
@@ -305,7 +311,19 @@ export function settleActionNotifications(projectId: number, status: string | nu
   });
 }
 
-/** Announces a workflow step. Returns at once; delivery happens in the background. */
-export function announce(event: WorkflowEvent, project: Project, actorId: string | null, ctx: EventContext = {}) {
-  track(deliver(event, project, actorId, ctx));
+/**
+ * Announces a workflow step. The in-app notifications are written, and the
+ * tasks this step handled settled, before it returns, so the reply's
+ * refetch already shows them: written after the reply, the bell went on
+ * showing a task that was done until its next poll, seconds later. E-mail and
+ * Teams go out in the background. A failure here is logged, never turned into
+ * an error for a step that has already been saved.
+ */
+export async function announce(event: WorkflowEvent, project: Project, actorId: string | null, ctx: EventContext = {}) {
+  try {
+    const send = await deliver(event, project, actorId, ctx);
+    track(send());
+  } catch (error) {
+    console.error("[notify]", error);
+  }
 }

@@ -252,7 +252,7 @@ export async function installationRoutes(app: FastifyInstance) {
       }
       return created;
     });
-    announce("ready-for-deployment", project, user.id, { actorName: user.name });
+    await announce("ready-for-deployment", project, user.id, { actorName: user.name });
     return reply.code(201).send({
       request: { id: project.id, status: project.status, changeSummary: project.changeSummary, commercial: change.commercial },
     });

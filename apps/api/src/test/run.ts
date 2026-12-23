@@ -574,6 +574,9 @@ async function main() {
   check("a project manager (S&B UK) submits a request", submitted.status, 201);
   const notifyProject = submitted.body?.project as { id: number; accountManager: string };
   check("it carries its account manager", notifyProject.accountManager, "Sarra Aouichi");
+  // In-app notifications are written before the reply, not after: the screen
+  // refetches as soon as the reply arrives and must already see them.
+  check("the ISA team's task is there as soon as the submit answers", await prisma.notification.count({ where: { projectId: notifyProject.id, event: "delivery-check", category: "action" } }) > 0, true);
   await settle();
   check("the account manager is emailed at the Delivery Check", smtp.messages.map(m => m.to).flat(), [SARRA]);
   const dcMail = decodeMime(smtp.messages[0]?.data ?? "");
@@ -596,6 +599,8 @@ async function main() {
 
   smtp.messages.length = 0; teams.posts.length = 0;
   check("Sales releases it with a sales order number", (await call(`/api/projects/${notifyProject.id}`, { method: "PATCH", cookie: (await login(SALES)).cookie, body: JSON.stringify({ salesOrderNumber: "4500999001", status: "approved" }) })).status, 200);
+  check("as soon as the release answers, the ISA team's task is handled", await prisma.notification.count({ where: { projectId: notifyProject.id, event: "delivery-check", category: "action", handledAt: null } }), 0);
+  check("…and DevOps' task is there", await prisma.notification.count({ where: { projectId: notifyProject.id, event: "ready-for-deployment", category: "action", handledAt: null } }) > 0, true);
   await settle();
   check("the account manager hears it is ready for deployment", decodeMime(smtp.messages[0]?.data ?? "").subject, "[Service Hub] Ready for deployment: Notify Test Garage");
   check("with the sales order number", decodeMime(smtp.messages[0]?.data ?? "").text.includes("4500999001"), true);
@@ -742,7 +747,7 @@ async function main() {
     check("the summary comes with the first page only", [firstPage.summary !== null, olderPage.summary], [true, null]);
     // A delivery that lands after the request has moved on (it runs after the response).
     const live = await prisma.project.findUniqueOrThrow({ where: { id: notifyProject.id } });
-    announce("delivery-check", { ...live, status: "sales-approval" }, null, {});
+    await announce("delivery-check", { ...live, status: "sales-approval" }, null, {});
     await settle();
     const late = await prisma.notification.findFirst({ where: { projectId: live.id, category: "action", projectStatus: "sales-approval" }, orderBy: { id: "desc" } });
     check("a notice delivered after the request moved on is already handled", Boolean(late?.handledAt), true);
