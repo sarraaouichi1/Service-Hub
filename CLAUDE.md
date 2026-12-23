@@ -393,6 +393,14 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   coordinates and checks sheet → import → schema, and what each product asks.
 - **Phone fields (`phone`, `contactPhone`, `adminPhone`) share `PHONE_RULE`**:
   an optional +, digits and separators, 6–15 digits.
+- **Signed-out pages share `AuthFrame`** (v1.16, `modules/auth/AuthFrame.tsx`):
+  the company header and a footer whose year is `new Date().getFullYear()` and
+  whose Privacy / Legal notice open the official site's pages. The sign-in page
+  was reviewed as a design first (canvas "Service Hub sign-in"): the photo
+  panel lists Customer onboarding only (Patch is off in production), a help
+  line stands in for the password reset we don't have, demo accounts carry
+  "Test server only", and it fits 1280 × 720 without scrolling; below 1200 px
+  the photo goes. The photo is `public/login/sign-in.webp` (~50 KB).
 - **The Customer / Operator demo account is hidden on the sign-in page**
   (`hidden` in `demoAccounts.ts`); the account and role still exist.
 - **`scripts/load-examples.mjs` loads one example per step** (onboarded,

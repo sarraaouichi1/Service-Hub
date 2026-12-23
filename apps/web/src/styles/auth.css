@@ -1,88 +1,240 @@
-/* Sign-in: a slate brand panel beside the form. Every colour comes from a token so both themes work. */
+/*
+ * Signed-out pages (sign-in, activation): the company's header and footer around
+ * one card. The design was reviewed on the canvas "Service Hub sign-in" before
+ * it was built. Colours come from tokens so dark mode works, except the photo
+ * panel, which is always dark because the photo is.
+ */
 
 .auth-root {
+  --auth-signal: #F2B705;   /* the S&B yellow of the header line and the arrow */
+  --auth-pad-x: 72px;
   min-height: 100vh;
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(420px, 1fr);
-  background: var(--color-surface);
-}
-
-.auth-panel {
-  position: relative;
-  overflow: hidden;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: var(--space-10);
-  padding: var(--space-12) var(--space-16);
-  background:
-    repeating-radial-gradient(circle at 110% 115%, transparent 0 58px, rgba(138, 221, 255, 0.08) 58px 59px),
-    var(--color-surface-inverse);
+  background: var(--color-canvas);
 }
-.auth-panel .brand-wordmark { width: 190px; }
-.auth-panel .display { font-size: 44px; margin: var(--space-4) 0 var(--space-5); }
-.auth-panel-modules { display: flex; gap: var(--space-8); }
-.auth-panel-module { display: flex; gap: var(--space-3); align-items: flex-start; max-width: 260px; }
-.auth-panel-module .icon-tile { background: rgba(138, 221, 255, 0.12); color: var(--sb-sky-300); }
-.auth-panel-module-title { font-size: var(--text-small); font-weight: var(--weight-semibold); color: var(--color-text-on-inverse); }
-.auth-panel-module-desc { font-size: var(--text-caption); color: var(--color-text-on-inverse-muted); margin-top: 2px; line-height: 1.5; }
+
+/* ── Header and footer ───────────────────────────────────────────────── */
+.auth-header {
+  flex: 0 0 auto;
+  height: 72px;
+  box-sizing: border-box;
+  border-top: 4px solid var(--auth-signal);
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-6);
+  padding: 0 var(--auth-pad-x);
+}
+.auth-header-logo { width: auto; height: 22px; }
+.auth-header-link,
+.auth-footer-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 0;                 /* a 44 px target on a 14 px link */
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+  text-decoration: none;
+}
+.auth-header-link:hover,
+.auth-footer-links a:hover { color: var(--color-text); text-decoration: underline; }
+
+.auth-footer {
+  flex: 0 0 auto;
+  min-height: 56px;
+  box-sizing: border-box;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 var(--space-6);
+  padding: 0 var(--auth-pad-x);
+  font-size: var(--text-small);
+  color: var(--color-text-muted);
+}
+.auth-footer-links { display: flex; gap: 28px; }
+
+/* ── The card ────────────────────────────────────────────────────────── */
+.auth-body {
+  flex: 1 0 auto;
+  display: flex;
+  padding: var(--space-6) var(--auth-pad-x);
+}
+.auth-split {
+  flex: 1 1 auto;
+  display: flex;
+  min-height: 560px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+
+.auth-photo {
+  position: relative;
+  flex: 0 0 50%;
+  background: #2B2E32;
+  overflow: hidden;
+  color: #FFFFFF;
+}
+.auth-photo-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 34% 50%;   /* keeps the S&B column and the camera unit in view */
+}
+/* Darkens the lower half so the words stay readable on the bright concrete. */
+.auth-photo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(17, 20, 24, 0.05) 25%, rgba(17, 20, 24, 0.55) 52%, rgba(17, 20, 24, 0.94) 100%);
+}
+.auth-photo-text {
+  position: absolute;
+  z-index: 1;
+  left: 56px;
+  right: 56px;
+  bottom: 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.auth-photo-eyebrow { font-size: 13px; font-weight: var(--weight-semibold); letter-spacing: 0.18em; text-transform: uppercase; }
+.auth-photo-title { margin: 0; font-size: 64px; font-weight: 300; line-height: 1.05; letter-spacing: -0.01em; }
+.auth-photo-lead { margin: 0; max-width: 440px; font-size: 16px; line-height: 1.55; color: rgba(255, 255, 255, 0.86); }
+.auth-photo-module {
+  margin-top: var(--space-2);
+  padding-top: 18px;
+  border-top: 1px solid rgba(255, 255, 255, 0.28);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: var(--weight-semibold);
+}
 
 .auth-form-side {
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--space-12) var(--space-10);
-  background: var(--color-surface);
+  padding: var(--space-6) 56px;
 }
-.auth-card { width: 100%; max-width: 400px; }
-.auth-card .page-title { margin: var(--space-3) 0 var(--space-2); }
-.auth-desc { font-size: var(--text-small); color: var(--color-text-muted); line-height: var(--leading-body); margin-bottom: var(--space-8); }
-.auth-card form { display: flex; flex-direction: column; gap: var(--space-5); }
-.auth-submit { margin-top: var(--space-2); }
+.auth-card { width: 100%; max-width: 440px; }
 
-.auth-divider {
+.auth-eyebrow {
   display: flex;
   align-items: center;
-  margin: var(--space-6) 0 var(--space-4);
-  text-align: center;
-  color: var(--color-text-muted);
-  font-size: var(--text-caption);
+  gap: 12px;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
-  letter-spacing: 0.05em;
+  color: var(--color-text-heading);
 }
-.auth-divider::before,
-.auth-divider::after {
-  content: "";
-  flex: 1;
-  border-bottom: 1px solid var(--color-border);
-}
-.auth-divider span {
-  padding: 0 var(--space-3);
-}
+.auth-eyebrow::before { content: ""; width: 20px; height: 2px; background: var(--auth-signal); }
+.auth-title { margin: 14px 0 8px; font-size: 40px; line-height: 1.1; font-weight: var(--weight-semibold); color: var(--color-text); letter-spacing: -0.01em; }
+.auth-desc { margin: 0 0 var(--space-6); font-size: 16px; color: var(--color-text-muted); line-height: 1.5; }
 
-.auth-demo-accounts {
-  background: var(--color-surface-sunken);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-md);
-  padding: var(--space-3) var(--space-4);
-}
-.auth-demo-caption {
-  font-size: var(--text-caption);
+.auth-card form { display: flex; flex-direction: column; gap: 18px; }
+.auth-card .form-input { height: 48px; font-size: 15px; }
+
+.auth-password { position: relative; }
+.auth-password .form-input { width: 100%; padding-right: 52px; }
+.auth-password-toggle {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
   color: var(--color-text-muted);
-  margin-bottom: var(--space-2);
-}
-.auth-demo-chips {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.auth-password-toggle:hover { color: var(--color-text); }
+.auth-password-toggle:focus-visible { outline: 2px solid var(--color-focus); outline-offset: -2px; }
+
+.auth-card .auth-submit { margin-top: 4px; height: 52px; font-size: 16px; text-transform: none; letter-spacing: 0; }
+.auth-submit-arrow { display: inline-flex; color: var(--auth-signal); }
+.auth-help { margin: 0; text-align: center; font-size: var(--text-small); color: var(--color-text-muted); line-height: 1.5; }
+
+/* Demo accounts: only when the server offers them (never in production). */
+.auth-demo-accounts {
+  margin-top: var(--space-6);
+  padding: 18px 20px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.auth-demo-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.auth-demo-title { margin: 0; font-size: var(--text-small); font-weight: 700; color: var(--color-text); }
+.auth-demo-tag { font-size: 12px; font-weight: var(--weight-semibold); color: var(--color-warning-text); background: var(--color-warning-soft); border-radius: 999px; padding: 3px 10px; }
+.auth-demo-chips { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.auth-demo-chips .btn { height: 40px; }
+
+/* Activation: the card alone, boxed, in the middle. */
+.auth-body-single { align-items: center; justify-content: center; }
+.auth-card-boxed {
+  max-width: 520px;
+  box-sizing: border-box;
+  padding: 40px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 16px;
 }
 
-@media (max-width: 900px) {
-  .auth-root { grid-template-columns: 1fr; }
-  .auth-panel { padding: var(--space-8); }
-  .auth-panel-modules { display: none; }
+/* ── Smaller screens ─────────────────────────────────────────────────── */
+/* Laptops (1366 × 768, 1280 × 720): everything fits without scrolling. */
+@media (max-width: 1400px), (max-height: 820px) {
+  .auth-root { --auth-pad-x: 48px; }
+  .auth-header { height: 64px; }
+  .auth-body { padding-top: var(--space-4); padding-bottom: var(--space-4); }
+  .auth-photo { flex-basis: 44%; }
+  .auth-photo-text { left: 44px; right: 44px; bottom: 40px; }
+  .auth-photo-title { font-size: 52px; }
+}
+/* Short screens: tighter rhythm, so a test server's demo box fits too. */
+@media (max-height: 820px) {
+  .auth-title { font-size: 34px; margin-top: 10px; }
+  .auth-desc { margin-bottom: var(--space-4); }
+  .auth-card form { gap: 12px; }
+  .auth-card .form-input { height: 44px; }
+  .auth-password-toggle { width: 40px; height: 40px; }
+  .auth-card .auth-submit { height: 48px; }
+  .auth-demo-accounts { margin-top: var(--space-4); padding: 14px 18px; gap: 10px; }
+  .auth-demo-chips .btn { height: 36px; }
+}
+/* Below 1200 px the photo goes: the form is what the page is for. */
+@media (max-width: 1199px) {
+  .auth-root { --auth-pad-x: 32px; }
+  .auth-body { align-items: center; justify-content: center; }
+  .auth-split { flex: 0 1 520px; min-height: 0; }
+  .auth-photo { display: none; }
+  .auth-form-side { padding: 40px; }
+}
+@media (max-width: 560px) {
+  .auth-root { --auth-pad-x: 16px; }
+  .auth-form-side { padding: 28px 20px; }
+  .auth-title { font-size: 32px; }
+  .auth-header-link { font-size: 13px; }
 }
 
-/* The activation page has no brand panel — just the card, centred. */
-.auth-root.single { grid-template-columns: 1fr; }
-.auth-card-logo { width: 140px; margin-bottom: var(--space-6); }
+/* "entervo smart" is on the photo; without the photo the eyebrow says it. */
+.auth-eyebrow-brand { display: none; white-space: pre; }
+@media (max-width: 1199px) { .auth-eyebrow-brand { display: inline; } }

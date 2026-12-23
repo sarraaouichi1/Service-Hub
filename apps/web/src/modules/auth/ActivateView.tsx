@@ -7,6 +7,7 @@ import { passwordSchema } from "@service-hub/shared";
 import { ApiError, activateAccount, getActivation } from "../../api";
 import { Field } from "../../components/Field";
 import { Icon } from "../../components/Icon";
+import { AuthFrame } from "./AuthFrame";
 import "../../styles/auth.css";
 
 const route = getRouteApi("/activate");
@@ -56,12 +57,11 @@ export function ActivateView() {
   });
 
   return (
-    <div className="auth-root single">
-      <main className="auth-form-side">
-        <div className="auth-card">
-          <img src="/sb-logo.svg" alt="Scheidt &amp; Bachmann" className="brand-wordmark auth-card-logo" />
-          <div className="eyebrow accent">entervo Service Hub</div>
-          <h2 className="page-title">Activate your account</h2>
+    <AuthFrame>
+      <main className="auth-body auth-body-single">
+        <div className="auth-card auth-card-boxed">
+          <div className="auth-eyebrow">entervo smart · Service Hub</div>
+          <h1 className="auth-title">Activate your account</h1>
 
           {linkError && (
             <div className="callout callout-danger" role="alert">
@@ -98,6 +98,6 @@ export function ActivateView() {
           )}
         </div>
       </main>
-    </div>
+    </AuthFrame>
   );
 }

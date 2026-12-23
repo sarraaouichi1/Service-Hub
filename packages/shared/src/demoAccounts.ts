@@ -14,7 +14,7 @@ export const DEMO_PASSWORD = "ChangeMe123!dev";
 
 export const DEMO_ACCOUNTS = [
   { label: "Requester", email: "requester@scheidt-bachmann.de" },
-  { label: "Sales Team", email: "sales@scheidt-bachmann.de" },
+  { label: "ISA team", email: "sales@scheidt-bachmann.de" },
   { label: "DevOps", email: "devops@scheidt-bachmann.de" },
   { label: "Admin", email: "admin@scheidt-bachmann.de" },
   // Kept as an account (its password is still reset with the others) but not
