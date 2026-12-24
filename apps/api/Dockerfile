@@ -1,6 +1,6 @@
 # The API is a workspace package, so the build context is the repo root: it
 # needs the lockfile and the shared package, not just apps/api.
-FROM node:22-alpine AS base
+FROM node:26-alpine AS base
 ENV PNPM_HOME=/pnpm PATH=$PNPM_HOME:$PATH
 RUN corepack enable
 WORKDIR /app
@@ -35,7 +35,7 @@ RUN pnpm install --frozen-lockfile --prod --filter "@service-hub/api..." \
 
 # Plain Node: no pnpm, npm or corepack in the image, so nothing in it fetches
 # from the internet, and fewer packages to patch.
-FROM node:22-alpine AS runtime
+FROM node:26-alpine AS runtime
 ENV NODE_ENV=production
 # Security updates of the base image's Alpine packages; Prisma's query engine
 # needs OpenSSL.
