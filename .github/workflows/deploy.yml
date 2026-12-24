@@ -75,7 +75,7 @@ jobs:
             echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         if: steps.setup.outputs.ready == 'true'
         with:
           # The chart from the same commit as the images.
@@ -92,25 +92,25 @@ jobs:
       # --- Images -------------------------------------------------------------
       - name: Sign in to dev (image source)
         if: steps.setup.outputs.ready == 'true' && env.TARGET != 'dev'
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:
           role-to-assume: ${{ vars.SOURCE_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
       - name: Log in to dev's registry
         if: steps.setup.outputs.ready == 'true' && env.TARGET != 'dev'
-        uses: aws-actions/amazon-ecr-login@v2
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
 
       - name: Sign in to ${{ env.TARGET }}
         if: steps.setup.outputs.ready == 'true'
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ env.AWS_REGION }}
       - name: Log in to ${{ env.TARGET }}'s registry
         if: steps.setup.outputs.ready == 'true'
-        uses: aws-actions/amazon-ecr-login@v2
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
         if: steps.setup.outputs.ready == 'true'
 
       - name: Put the images in ${{ env.TARGET }}'s registry
@@ -137,7 +137,7 @@ jobs:
           done
 
       # --- Release ------------------------------------------------------------
-      - uses: azure/setup-helm@v4
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
         if: steps.setup.outputs.ready == 'true'
 
       - name: Connect to the cluster

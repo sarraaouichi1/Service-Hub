@@ -230,7 +230,9 @@ snapshot.
 
 CI also scans both images for known vulnerabilities (Trivy: HIGH and CRITICAL
 listed, a fixable CRITICAL fails the build), and Dependabot opens weekly pull
-requests for outdated packages, base images and actions.
+requests for outdated packages, base images and actions. Every action is
+pinned by commit SHA, not by tag: tags can be moved, as trivy-action's were in
+March 2026 (GHSA-69fq-xp46-6x23).
 
 ## Before go-live
 

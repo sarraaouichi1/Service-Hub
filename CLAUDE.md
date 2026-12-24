@@ -742,6 +742,11 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   `/var/cache/nginx`. CI's image job starts both images exactly so, against
   Postgres. A new path a container writes to needs a volume, or it fails only
   in the cluster.
+- **Every action in the workflows is pinned by commit SHA** (tag in a comment;
+  Dependabot updates both). In March 2026 trivy-action's tags were force-pushed
+  to credential-stealing code and its old tags deleted (GHSA-69fq-xp46-6x23):
+  a tag can move, a commit can't. Trivy itself is pinned to v0.69.3, listed safe
+  there. Resolve a new pin with `git ls-remote --tags https://github.com/<owner>/<action>`.
 - **`deploy.yml` deploys** (v1.17): dev on every green CI run on main (build
   once, push to dev's ECR, `helm upgrade --atomic`, smoke check on
   `/api/health`'s version, `helm rollback` if it fails); preprod/prod by hand,

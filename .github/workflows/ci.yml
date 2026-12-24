@@ -25,9 +25,9 @@ jobs:
     name: Typecheck, lint, build, unit tests
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
@@ -50,9 +50,9 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U servicehub" --health-interval 5s --health-timeout 3s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
@@ -82,9 +82,9 @@ jobs:
       BASE: http://localhost:5173
       SHOTS: /tmp/ui-shots
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
@@ -104,7 +104,7 @@ jobs:
       - run: pnpm test:ui
       - name: Keep screenshots and the app log
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ui-check-output
           path: |
@@ -132,7 +132,7 @@ jobs:
       # What the chart's securityContext and emptyDir volumes give the pods.
       HARDENED: --read-only --cap-drop ALL --security-opt no-new-privileges
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # Tagged with the commit; /api/health reports it as `version`.
       - run: docker build -f apps/api/Dockerfile --build-arg APP_VERSION=${{ github.sha }} -t $API .
       - run: docker build -f apps/web/Dockerfile -t $WEB .
@@ -180,38 +180,45 @@ jobs:
         if: failure()
         run: docker logs api || true; docker logs web || true
       # Known vulnerabilities in the images: HIGH and CRITICAL are listed; a
-      # CRITICAL one that already has a fix fails the build.
+      # CRITICAL one that already has a fix fails the build. Every action here
+      # is pinned by commit SHA: in March 2026 trivy-action's version tags were
+      # force-pushed to credential-stealing code (GHSA-69fq-xp46-6x23), and a
+      # tag can be moved, a commit can't. Dependabot keeps the pins current.
       - name: Scan the images (report)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           image-ref: ${{ env.API }}
           severity: HIGH,CRITICAL
           exit-code: "0"
-      - uses: aquasecurity/trivy-action@0.28.0
+          version: v0.69.3
+      - uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           image-ref: ${{ env.WEB }}
           severity: HIGH,CRITICAL
           exit-code: "0"
+          version: v0.69.3
       - name: Scan the images (gate)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           image-ref: ${{ env.API }}
           severity: CRITICAL
           ignore-unfixed: true
           exit-code: "1"
-      - uses: aquasecurity/trivy-action@0.28.0
+          version: v0.69.3
+      - uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
         with:
           image-ref: ${{ env.WEB }}
           severity: CRITICAL
           ignore-unfixed: true
           exit-code: "1"
+          version: v0.69.3
 
   helm:
     name: Helm chart
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: azure/setup-helm@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
       - run: helm lint deploy/helm/service-hub -f deploy/helm/service-hub/values-dev.yaml --set image.tag=ci
       - run: helm template service-hub deploy/helm/service-hub -n service -f deploy/helm/service-hub/values-dev.yaml --set image.tag=ci > /tmp/rendered.yaml
       # The migration Job with two api replicas and the NetworkPolicy must render too.
