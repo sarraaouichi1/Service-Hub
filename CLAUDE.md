@@ -745,8 +745,14 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
 - **Every action in the workflows is pinned by commit SHA** (tag in a comment;
   Dependabot updates both). In March 2026 trivy-action's tags were force-pushed
   to credential-stealing code and its old tags deleted (GHSA-69fq-xp46-6x23):
-  a tag can move, a commit can't. Trivy itself is pinned to v0.69.3, listed safe
-  there. Resolve a new pin with `git ls-remote --tags https://github.com/<owner>/<action>`.
+  a tag can move, a commit can't. Resolve a new pin with
+  `git ls-remote --tags https://github.com/<owner>/<action>`.
+- **Trivy is installed from its release tarball, checksum checked in ci.yml**,
+  not through trivy-action: the action fetches its installer from github.com
+  with the workflow's token, and on the company GHE (`*.ghe.com`) that token is
+  refused there ("Bad credentials"), so the scan failed only on GHE. Any action
+  that calls github.com with `github.token` breaks the same way on GHE. A new
+  Trivy version = new version and SHA256 from its `trivy_<v>_checksums.txt`.
 - **`deploy.yml` deploys** (v1.17): dev on every green CI run on main (build
   once, push to dev's ECR, `helm upgrade --atomic`, smoke check on
   `/api/health`'s version, `helm rollback` if it fails); preprod/prod by hand,

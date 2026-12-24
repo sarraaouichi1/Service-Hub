@@ -182,38 +182,35 @@ jobs:
         if: failure()
         run: docker logs api || true; docker logs web || true
       # Known vulnerabilities in the images: HIGH and CRITICAL are listed; a
-      # CRITICAL one that already has a fix fails the build. Every action here
-      # is pinned by commit SHA: in March 2026 trivy-action's version tags were
-      # force-pushed to credential-stealing code (GHSA-69fq-xp46-6x23), and a
-      # tag can be moved, a commit can't. Dependabot keeps the pins current.
+      # CRITICAL one that already has a fix fails the build.
+      # Trivy is installed from its release with the checksum checked here, not
+      # through trivy-action: that action fetches its installer from github.com
+      # with the workflow's token, which a GitHub Enterprise token is refused
+      # for ("Bad credentials"); and in March 2026 its tags were force-pushed to
+      # credential-stealing code (GHSA-69fq-xp46-6x23). v0.69.3 is a release
+      # that advisory lists as safe. Every action here is pinned by commit SHA
+      # for the same reason: a tag can be moved, a commit can't.
+      - name: Install Trivy
+        env:
+          TRIVY_VERSION: 0.69.3
+          TRIVY_SHA256: 1816b632dfe529869c740c0913e36bd1629cb7688bd5634f4a858c1d57c88b75
+        run: |
+          set -eu
+          curl -sSfL -o /tmp/trivy.tgz \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "${TRIVY_SHA256}  /tmp/trivy.tgz" | sha256sum -c -
+          mkdir -p "$RUNNER_TEMP/trivy" && tar -xzf /tmp/trivy.tgz -C "$RUNNER_TEMP/trivy" trivy
+          echo "$RUNNER_TEMP/trivy" >> "$GITHUB_PATH"
       - name: Scan the images (report)
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
-        with:
-          image-ref: ${{ env.API }}
-          severity: HIGH,CRITICAL
-          exit-code: "0"
-          version: v0.69.3
-      - uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
-        with:
-          image-ref: ${{ env.WEB }}
-          severity: HIGH,CRITICAL
-          exit-code: "0"
-          version: v0.69.3
+        run: |
+          for image in $API $WEB; do
+            trivy image --quiet --no-progress --severity HIGH,CRITICAL --exit-code 0 "$image"
+          done
       - name: Scan the images (gate)
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
-        with:
-          image-ref: ${{ env.API }}
-          severity: CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-          version: v0.69.3
-      - uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # 0.35.0
-        with:
-          image-ref: ${{ env.WEB }}
-          severity: CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-          version: v0.69.3
+        run: |
+          for image in $API $WEB; do
+            trivy image --quiet --no-progress --skip-db-update --severity CRITICAL --ignore-unfixed --exit-code 1 "$image"
+          done
 
   helm:
     name: Helm chart
