@@ -15,7 +15,7 @@ RUN pnpm --filter @service-hub/shared build \
 
 # The unprivileged build runs nginx as user 101 (master process included), so
 # the pod can run with runAsNonRoot; it already listens on 8080.
-FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:1.31-alpine AS runtime
 # Security updates of the base image's Alpine packages, then back to nginx's user.
 USER root
 RUN apk upgrade --no-cache
