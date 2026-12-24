@@ -23,7 +23,7 @@ cannot drift.
 ```bash
 cp .env.example .env          # then set SESSION_SECRET
 docker compose up -d --build
-docker compose exec api pnpm --filter @service-hub/api db:seed
+docker compose exec api node dist/prisma/seed.js
 ```
 
 The app is on <http://localhost:8080>. nginx serves the built app and proxies

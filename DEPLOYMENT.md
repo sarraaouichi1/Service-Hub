@@ -160,7 +160,7 @@ Check: `curl -s https://<host>/api/health` reports the new `version`.
 
 ```bash
 kubectl -n service exec deploy/service-hub-api -- sh -c \
-  'ADMIN_EMAIL=first.last@scheidt-bachmann.de ADMIN_NAME="First Last" node_modules/.bin/tsx prisma/create-admin.ts'
+  'ADMIN_EMAIL=first.last@scheidt-bachmann.de ADMIN_NAME="First Last" node dist/prisma/create-admin.js'
 ```
 
 It prints a one-time link (valid 7 days) where that person chooses a password.

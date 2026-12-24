@@ -5,7 +5,7 @@
 # can't collide with another app's container on the shared one.
 #
 #   docker compose -p service-hub-sb-demo --env-file .env -f docker-compose.demo.yml up -d --build
-#   docker compose -p service-hub-sb-demo --env-file .env -f docker-compose.demo.yml exec api pnpm --filter @service-hub/api db:seed
+#   docker compose -p service-hub-sb-demo --env-file .env -f docker-compose.demo.yml exec api node dist/prisma/seed.js
 
 services:
   db:

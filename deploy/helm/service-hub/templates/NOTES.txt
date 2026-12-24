@@ -7,4 +7,4 @@ Check it:
 
 First install only, create the first administrator (prints a one-time link, valid 7 days):
   kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "sh.fullname" . }}-api -- \
-    sh -c 'ADMIN_EMAIL=first.last@scheidt-bachmann.de ADMIN_NAME="First Last" node_modules/.bin/tsx prisma/create-admin.ts'
+    sh -c 'ADMIN_EMAIL=first.last@scheidt-bachmann.de ADMIN_NAME="First Last" node dist/prisma/create-admin.js'

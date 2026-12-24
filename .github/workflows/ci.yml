@@ -153,7 +153,7 @@ jobs:
       # The api starts without pnpm (corepack would fetch it from the internet):
       # what its command and the first-admin step call must be in the image.
       - name: Check the api image runs offline
-        run: docker run --rm --network none --entrypoint sh $API -c 'test -x node_modules/.bin/prisma && test -x node_modules/.bin/tsx && test -f prisma/create-admin.ts && test -f dist/src/index.js'
+        run: docker run --rm --network none --entrypoint sh $API -c 'test -x node_modules/.bin/prisma && test -f dist/prisma/create-admin.js && test -f dist/src/index.js && ! command -v npm && ! command -v pnpm && ! test -e node_modules/eslint'
       - name: Run the images hardened, against PostgreSQL
         run: |
           set -eu
@@ -174,8 +174,10 @@ jobs:
           curl -sf http://localhost:8080/ | grep -q '<div id="root"'
           curl -sf http://localhost:8080/api/health | grep -q '"ok":true'
           # The first-administrator step, with a read-only file system.
-          docker exec -e ADMIN_EMAIL=ci.admin@example.com -e ADMIN_NAME="CI Admin" api node_modules/.bin/tsx prisma/create-admin.ts | tee /tmp/admin.txt
+          docker exec -e ADMIN_EMAIL=ci.admin@example.com -e ADMIN_NAME="CI Admin" api node dist/prisma/create-admin.js | tee /tmp/admin.txt
           grep -q "http" /tmp/admin.txt
+          # The demo seed, as docker-compose's instructions run it.
+          docker exec -e DEMO_ACCOUNTS=true api node dist/prisma/seed.js
       - name: Container logs
         if: failure()
         run: docker logs api || true; docker logs web || true

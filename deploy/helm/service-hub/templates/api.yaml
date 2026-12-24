@@ -51,7 +51,7 @@ spec:
               app.kubernetes.io/component: api
       {{- end }}
       volumes:
-        # The only writable place (tsx and Prisma keep their scratch files here).
+        # The only writable place (Prisma keeps its scratch files here).
         - name: tmp
           emptyDir: { sizeLimit: 64Mi }
       containers:

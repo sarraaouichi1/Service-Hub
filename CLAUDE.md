@@ -36,7 +36,7 @@ must agree on, it goes here — not into one side with a copy in the other.
 # Everything, in containers
 cp .env.example .env                 # then set SESSION_SECRET
 docker compose up -d --build
-docker compose exec api pnpm --filter @service-hub/api db:seed
+docker compose exec api node dist/prisma/seed.js
 
 # Locally, against containerised Postgres
 pnpm install
@@ -737,7 +737,7 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   read-only root file system, all capabilities dropped. The images therefore run
   as numeric users (api `USER 10001`, web `nginxinc/nginx-unprivileged`, uid
   101 — the stock nginx image's master runs as root), and the chart mounts
-  emptyDirs where they write: api `/tmp` (tsx, Prisma, with `HOME=/tmp`); web
+  emptyDirs where they write: api `/tmp` (Prisma, with `HOME=/tmp`); web
   `/etc/nginx/conf.d` (the template is rendered there at start), `/tmp`,
   `/var/cache/nginx`. CI's image job starts both images exactly so, against
   Postgres. A new path a container writes to needs a volume, or it fails only
@@ -756,7 +756,12 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
 - **The api image calls Prisma directly** (`node_modules/.bin/prisma migrate
   deploy`, WORKDIR `apps/api`), not `pnpm`: corepack downloads pnpm on first use,
   so a pod without internet access could never start. The first administrator:
-  `node_modules/.bin/tsx prisma/create-admin.ts` in the api pod.
+  `node dist/prisma/create-admin.js` in the api pod (tsc already compiles
+  `prisma/`). The runtime stage holds production dependencies only (`prod-deps`:
+  `pnpm install --prod --filter "@service-hub/api..."`, then `prisma generate`)
+  plus the two `dist` folders — no eslint, TypeScript, npm or corepack, which
+  Trivy flagged. Prisma is therefore a dependency, not a devDependency. A file
+  the api reads at runtime outside `dist` must be copied into that stage.
 - **CI is `.github/workflows/ci.yml`**: checks + unit, API tests on a
   Postgres service, the browser suites via `pnpm test:ui`
   (`scripts/ui-check-all.mjs`, which resets with `prisma/reset-ui-checks.ts`
