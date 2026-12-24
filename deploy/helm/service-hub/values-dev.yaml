@@ -1,0 +1,28 @@
+# Dev account ps.eu-w1.parking-core.dev (443370716679), eu-west-1.
+# Values read from the account on 24 Dec 2026.
+
+image:
+  registry: 443370716679.dkr.ecr.eu-west-1.amazonaws.com
+
+host: servicehub.dev.parking-core.scheidt-bachmann.net
+
+config:
+  # Dev only: offers the demo accounts on the sign-in page. Never in preprod or prod.
+  demoAccounts: "false"
+
+ingress:
+  # *.dev.parking-core.scheidt-bachmann.net, valid to 28 May 2027
+  certificateArn: arn:aws:acm:eu-west-1:443370716679:certificate/438cd18a-6a15-4bdd-8d9d-bcda2661259e
+  # WebACLWAF, the web ACL the other apps use
+  wafAclArn: arn:aws:wafv2:eu-west-1:443370716679:regional/webacl/WebACLWAF/a2038c7e-ba3c-4691-8cd7-a5b1e867a516
+
+secrets:
+  # The dev cluster runs the External Secrets Operator but has no SecretStore yet
+  # (checked 24 Dec 2026). Until DevOps adds one, the Secret is created by hand
+  # from the Secrets Manager values (DEPLOYMENT.md, "The Secret"):
+  externalSecret:
+    enabled: false
+    # Once a store exists: enabled: true, its name here, and remoteKey: service-hub/dev
+    storeName: ""
+    remoteKey: service-hub/dev
+  existingSecret: service-hub-secrets

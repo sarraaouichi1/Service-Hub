@@ -126,5 +126,20 @@ jobs:
         run: |
           docker run --rm --add-host api:127.0.0.1 service-hub-web:${{ github.sha }} nginx -t
           docker run --rm -e API_UPSTREAM=localhost:3001 service-hub-web:${{ github.sha }} sh -c '/docker-entrypoint.sh nginx -t && grep -q "proxy_pass http://localhost:3001;" /etc/nginx/conf.d/default.conf'
+      # The api starts without pnpm (corepack would fetch it from the internet):
+      # what its command and the first-admin step call must be in the image.
+      - name: Check the api image runs offline
+        run: docker run --rm --network none --entrypoint sh service-hub-api:${{ github.sha }} -c 'test -x node_modules/.bin/prisma && test -x node_modules/.bin/tsx && test -f prisma/create-admin.ts && test -f dist/src/index.js'
       # Pushing to the registry (e.g. Amazon ECR) is added once DevOps provide
       # it: log in with their role, tag with the registry address, push.
+
+  helm:
+    name: Helm chart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: azure/setup-helm@v4
+      - run: helm lint deploy/helm/service-hub -f deploy/helm/service-hub/values-dev.yaml --set image.tag=ci
+      - run: helm template service-hub deploy/helm/service-hub -n service -f deploy/helm/service-hub/values-dev.yaml --set image.tag=ci > /tmp/rendered.yaml
+      # With the External Secrets path on, the chart must also render.
+      - run: helm template service-hub deploy/helm/service-hub -f deploy/helm/service-hub/values-dev.yaml --set image.tag=ci --set secrets.existingSecret= --set secrets.externalSecret.enabled=true --set secrets.externalSecret.storeName=example > /dev/null

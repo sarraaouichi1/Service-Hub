@@ -721,6 +721,19 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   own `add_header` drops the server-level ones. `index.html` is `no-cache`.
 - **The API image applies migrations at start unless `RUN_MIGRATIONS=false`**,
   and execs Node directly so `SIGTERM` reaches the graceful shutdown.
+- **The target is the parking-core EKS cluster, deployed with the Helm chart
+  `deploy/helm/service-hub`** (v1.16). It follows what the dev account's other
+  apps do (checked 24 Dec 2026): IngressClass `alb`, internet-facing, the wildcard
+  certificate and the WAF; external-dns; images for linux/amd64 (Spot x86 nodes).
+  The api uses `Recreate` (one pod migrates on start) and the chart `fail`s on
+  several api replicas that would each migrate. The dev cluster has the External
+  Secrets Operator but no SecretStore, so `values-dev.yaml` reads a Secret created
+  by hand. No `helm` binary here: the chart was rendered with a small Go
+  text/template stand-in; run `helm lint` / `helm template` where helm exists.
+- **The api image calls Prisma directly** (`node_modules/.bin/prisma migrate
+  deploy`, WORKDIR `apps/api`), not `pnpm`: corepack downloads pnpm on first use,
+  so a pod without internet access could never start. The first administrator:
+  `node_modules/.bin/tsx prisma/create-admin.ts` in the api pod.
 - **CI is `.github/workflows/ci.yml`**: checks + unit, API tests on a
   Postgres service, the browser suites via `pnpm test:ui`
   (`scripts/ui-check-all.mjs`, which resets with `prisma/reset-ui-checks.ts`

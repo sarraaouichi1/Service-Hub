@@ -1,0 +1,83 @@
+{{- if and (gt (int .Values.api.replicas) 1) (eq .Values.config.runMigrations "true") }}
+{{- fail "With more than one api replica set config.runMigrations=false and run the migrations once per release (DEPLOYMENT.md)." }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "sh.fullname" . }}-api
+  labels:
+    {{- include "sh.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  replicas: {{ .Values.api.replicas }}
+  # One replica migrates on start: never run an old and a new pod side by side
+  # against a schema only one of them knows.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "sh.selector" . | nindent 6 }}
+      app.kubernetes.io/component: api
+  template:
+    metadata:
+      labels:
+        {{- include "sh.selector" . | nindent 8 }}
+        app.kubernetes.io/component: api
+      annotations:
+        # A changed setting restarts the pod.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+    spec:
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: api
+          image: {{ include "sh.image" (list . .Values.api.repository) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: http
+              containerPort: 3001
+          envFrom:
+            - configMapRef:
+                name: {{ include "sh.fullname" . }}-config
+            - secretRef:
+                name: {{ include "sh.secretName" . }}
+          # Migrations and the daily cancellation check run before the server listens.
+          startupProbe:
+            httpGet: { path: /api/health, port: http }
+            periodSeconds: 5
+            failureThreshold: 60
+          # Ready only while the database answers.
+          readinessProbe:
+            httpGet: { path: /api/health, port: http }
+            periodSeconds: 10
+            failureThreshold: 3
+          # Alive = the process answers; a database outage must not restart it.
+          livenessProbe:
+            tcpSocket: { port: http }
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: {{ .Values.api.resources.requests.cpu }}
+              memory: {{ .Values.api.resources.requests.memory }}
+            limits:
+              memory: {{ .Values.api.resources.limits.memory }}
+          securityContext:
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "sh.fullname" . }}-api
+  labels:
+    {{- include "sh.labels" . | nindent 4 }}
+    app.kubernetes.io/component: api
+spec:
+  # Inside the cluster only: the browser reaches the API through nginx.
+  type: ClusterIP
+  selector:
+    {{- include "sh.selector" . | nindent 4 }}
+    app.kubernetes.io/component: api
+  ports:
+    - name: http
+      port: 3001
+      targetPort: http

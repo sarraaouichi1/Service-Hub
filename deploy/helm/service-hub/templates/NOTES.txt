@@ -1,0 +1,10 @@
+The Service Hub is being deployed to https://{{ .Values.host }} (image {{ .Values.image.tag }}).
+
+Check it:
+  kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "sh.fullname" . }}-api
+  kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "sh.fullname" . }}-web
+  curl -s https://{{ .Values.host }}/api/health      # {"ok":true,"version":"{{ .Values.image.tag }}"}
+
+First install only, create the first administrator (prints a one-time link, valid 7 days):
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ include "sh.fullname" . }}-api -- \
+    sh -c 'ADMIN_EMAIL=first.last@scheidt-bachmann.de ADMIN_NAME="First Last" node_modules/.bin/tsx prisma/create-admin.ts'

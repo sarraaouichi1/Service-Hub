@@ -34,9 +34,11 @@ ENV APP_VERSION=$APP_VERSION
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
   CMD wget -qO- http://127.0.0.1:3001/api/health >/dev/null || exit 1
 # Schema changes are applied on boot so a fresh database comes up usable.
-# With several API tasks, set RUN_MIGRATIONS=false and run
-# `pnpm --filter @service-hub/api db:deploy` once per release instead.
-# Node is started with exec so SIGTERM reaches its graceful shutdown; pnpm
-# would not pass it on.
+# With several API pods, set RUN_MIGRATIONS=false and run
+# `node_modules/.bin/prisma migrate deploy` (from apps/api) once per release instead.
+# Prisma is called directly, not through pnpm: corepack would download pnpm
+# on first use, so a pod without internet access could never start.
+# Node is started with exec so SIGTERM reaches its graceful shutdown.
 ENV RUN_MIGRATIONS=true
-CMD ["sh", "-c", "if [ \"$RUN_MIGRATIONS\" = true ]; then pnpm --filter @service-hub/api db:deploy || exit 1; fi; cd apps/api && exec node dist/src/index.js"]
+WORKDIR /app/apps/api
+CMD ["sh", "-c", "if [ \"$RUN_MIGRATIONS\" = true ]; then node_modules/.bin/prisma migrate deploy || exit 1; fi; exec node dist/src/index.js"]

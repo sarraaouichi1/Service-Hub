@@ -1,0 +1,7 @@
+apiVersion: v2
+name: service-hub
+description: entervo Service Hub (Onboarding) — the web and api containers, their Services, the Ingress and the synced Secret.
+type: application
+# The chart's own version. The image tag is set per release (--set image.tag=<commit>).
+version: 0.1.0
+appVersion: "1.16"
