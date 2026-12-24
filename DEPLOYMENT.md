@@ -19,10 +19,12 @@ and what the dev account was found to contain are in the document
   forwards `/api/*` to the API (`API_UPSTREAM`; the chart sets it to the api Service).
 - `/api/health` checks the database and returns
   `{"ok":true,"version":"<commit>"}`, or 503 when the database is unreachable.
-- The API runs as a non-root user, needs no internet access, and shuts down
-  cleanly on `SIGTERM`.
+- Both images run as a numeric non-root user (api 10001, web 101) with a
+  read-only file system; the chart mounts the few folders they write to. The
+  API needs no internet access and shuts down cleanly on `SIGTERM`.
 - Uploads go up to 10 MB each; anything in front of nginx must accept request
-  bodies of at least 32 MB on `/api/` (an ALB has no such limit).
+  bodies of at least 32 MB on `/api/`. An ALB has no such limit, but a WAF
+  may: see "Before go-live".
 - Nothing else is needed: no queue, cache, cron job or object store. The daily
   cancellation check runs inside the API; uploaded files live in the database.
 
@@ -146,10 +148,11 @@ creates the DNS record for the host (`servicehub.dev.parking-core.scheidt-bachma
 in dev). Each environment gets its own `values-<env>.yaml` (host, certificate,
 WAF, registry).
 
-The api applies pending migrations on start, then runs the daily cancellation
-check, then listens; it is ready only once `/api/health` answers 200. It uses
-the `Recreate` strategy, so a release has a few seconds without the API: an
-old and a new pod never run side by side against a schema only one knows.
+By default the api applies pending migrations on start, then runs the daily
+cancellation check, then listens; it is ready only once `/api/health` answers
+200. It uses the `Recreate` strategy, so a release has a few seconds without
+the API: an old and a new pod never run side by side against a schema only one
+knows. For releases without downtime, see "Migrations: on start or as a Job".
 
 Check: `curl -s https://<host>/api/health` reports the new `version`.
 
@@ -174,27 +177,92 @@ right per environment: `WEB_ORIGIN` and `APP_URL` (the chart derives both from
 `host`), `DEMO_ACCOUNTS=false`, `PATCH_MODULE=false` (Patch Management still
 shows example data; off, its screens and endpoints are gone).
 
-## Releases
+## Migrations: on start or as a Job
 
-1. CI is green for the commit (`.github/workflows/ci.yml`: checks, unit, API
-   and browser tests, both images built).
-2. Take a database snapshot (prod).
-3. Build and push the images (step 3), then `helm upgrade` with the new tag.
-4. Check `/api/health` reports the new `version`.
+`migrations.mode` in the values decides how each release changes the schema.
 
-Rollback: `helm rollback service-hub` (or upgrade with the previous tag).
-Migrations normally only add tables or columns, so the previous image keeps
-working; a release whose migration rewrites data says so in its notes and rolls
-back by restoring the snapshot.
+| Mode | How | Releases | api replicas |
+| --- | --- | --- | --- |
+| `start` (default) | The api applies pending migrations when it starts | A few seconds without the API (`Recreate`) | 1 |
+| `job` | A Helm pre-install/pre-upgrade Job runs `prisma migrate deploy` before any pod is replaced; a failure stops the release while the old pods keep serving | No downtime (rolling, one pod at a time) | 2 or more |
+
+`job` needs the Secret to exist before the release (`secrets.existingSecret`),
+since the Job runs before the chart's own objects; the chart refuses it
+otherwise. From then on every migration must keep the previous release
+working while both run: add a column or table in one release, stop using the
+old one, and remove it in a later release. With several api replicas the
+sign-in rate limit is counted per replica.
+
+## Releases with the pipeline
+
+`.github/workflows/deploy.yml` does what sections 3 and 4 describe:
+
+- **dev**: every commit on `main` whose CI run passed. It builds both images
+  for `linux/amd64` once, pushes them to dev's ECR tagged with the full commit
+  SHA, and runs `helm upgrade --atomic` (Helm rolls back by itself when pods
+  don't become ready or the migration Job fails).
+- **preprod, prod**: by hand (Actions → Deploy → Run workflow, with the
+  commit). It copies the images dev already has into that account's ECR, same
+  digest, and deploys them; nothing is rebuilt. Give the `prod` environment
+  required reviewers so a release waits for an approval.
+- After each release a smoke check waits for `/api/health` to report the new
+  commit and the sign-in page to answer 200; if not, it runs `helm rollback`.
+
+It signs in with GitHub's OIDC token, so no AWS key is stored anywhere. Until
+an environment has its variables the job notes it and deploys nothing. DevOps
+provides, per GitHub environment (`dev`, `preprod`, `prod`):
+
+| Variable | Example (dev) |
+| --- | --- |
+| `AWS_ROLE_ARN` | A role trusting `token.actions.githubusercontent.com` for this repository and environment, allowed to push to ECR and mapped in the cluster's `aws-auth` |
+| `ECR_REGISTRY` | `443370716679.dkr.ecr.eu-west-1.amazonaws.com` |
+| `EKS_CLUSTER` | `EKSCluster-H6oMrqus1H6b` |
+| `K8S_NAMESPACE` | `service` |
+| `SOURCE_ROLE_ARN`, `SOURCE_REGISTRY` | preprod and prod only: a dev role that may pull, and dev's registry |
+
+If S&B's central pipeline deploys instead, it does the same steps: the workflow
+is the specification. Set the ECR repositories' tags to immutable.
+
+Before a prod release: take a database snapshot. Rollback: `helm rollback
+service-hub` (or run the workflow with the previous commit). A release whose
+migration rewrites data says so in its notes and rolls back by restoring the
+snapshot.
+
+CI also scans both images for known vulnerabilities (Trivy: HIGH and CRITICAL
+listed, a fixable CRITICAL fails the build), and Dependabot opens weekly pull
+requests for outdated packages, base images and actions.
+
+## Before go-live
+
+- **Upload a file through the WAF.** AWS's common rule set (a usual part of a
+  platform web ACL) blocks request bodies over 8 KB by default
+  (`SizeRestrictions_BODY`). If it is in `WebACLWAF`, every attachment and
+  Excel import fails with 403 while everything else works. On dev, attach a
+  5 MB PDF to a draft and import a filled sheet. If either is refused, DevOps
+  adds a scope-down or label rule for `/api/drafts/` (uploads and imports)
+  rather than switching the rule off.
+- **Alarms.** At least: the ALB target group has an unhealthy target, or 5xx
+  answers above a few per minute; the database's free storage under 10 GB; the
+  api pod restarting (`kube_pod_container_status_restarts_total`, or Container
+  Insights). Ask DevOps where the cluster's logs go (namespaces
+  `amazon-cloudwatch` and `logging` exist).
+- **A restore, once.** Restore a snapshot of the database into a scratch
+  instance and open it with the app's tables (`\dt`). Confirm the backup
+  retention and point-in-time recovery of the instance.
+- **NetworkPolicy.** `networkPolicy.enabled=true` with the database's subnets
+  limits who talks to whom (web ← anywhere on 8080, api ← web only; api → DNS,
+  the database, SMTP, HTTPS). It only takes effect where the cluster's network
+  plugin enforces policies. Try it in dev first: if the plugin also applies it
+  to the kubelet's probes, the api never becomes ready, which shows at once.
 
 ## Operating notes
 
-- **One API pod is the supported setup for now**: the sign-in rate limit is
-  kept in memory. With more than one, set `config.runMigrations=false` and run
-  `node_modules/.bin/prisma migrate deploy` (in `apps/api`) once per release; the
-  chart refuses several replicas that would each migrate.
+- **One api pod by default** (`migrations.mode=start`): the chart refuses
+  several that would each migrate. For more, use `migrations.mode=job`.
 - **The nodes are Spot instances**: a pod can be moved at any time. The web runs
-  twice; the api restarts on another node within a minute.
+  twice, on different nodes where possible; a single api pod restarts on
+  another node within a minute (two, with `job`, spread across nodes, keep
+  serving).
 - **Cancellations' daily check runs inside the API** (on start, then hourly;
   it acts once per German calendar day). No scheduler is needed, and a hub that
   was stopped catches up on its next start.

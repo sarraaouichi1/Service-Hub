@@ -1,0 +1,185 @@
+# Deploys the Service Hub to the parking-core EKS clusters.
+#
+#   dev      every commit on main whose CI run passed: builds both images once,
+#            pushes them to dev's ECR, deploys.
+#   preprod  by hand (Run workflow): copies the images dev already runs, same
+#   prod     digest, into that account's ECR and deploys them. Never rebuilt.
+#
+# Nothing here holds an AWS key: each job signs in with GitHub's OIDC token to
+# the role named in its GitHub environment. Until an environment is set up the
+# job says so and stops, so this workflow is safe to have before DevOps answer.
+#
+# Per GitHub environment (Settings -> Environments: dev, preprod, prod), as
+# variables, not secrets (none of them is confidential):
+#   AWS_ROLE_ARN     role this workflow assumes (trusts token.actions.githubusercontent.com
+#                    for this repository and environment; mapped in the cluster's aws-auth)
+#   ECR_REGISTRY     e.g. 443370716679.dkr.ecr.eu-west-1.amazonaws.com
+#   EKS_CLUSTER      e.g. EKSCluster-H6oMrqus1H6b
+#   K8S_NAMESPACE    e.g. service
+# preprod and prod also need, to read the images from dev:
+#   SOURCE_ROLE_ARN  a dev role allowed to pull from dev's ECR
+#   SOURCE_REGISTRY  dev's registry
+# Give prod "Required reviewers" so a release waits for an approval.
+name: Deploy
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where to deploy
+        type: choice
+        options: [dev, preprod, prod]
+        required: true
+      commit:
+        description: Full commit SHA to deploy (empty = the head of the chosen branch). preprod/prod take only images dev already has.
+        required: false
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  AWS_REGION: eu-west-1
+  RELEASE: service-hub
+  CHART: deploy/helm/service-hub
+
+jobs:
+  deploy:
+    # A failed CI run deploys nothing.
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    environment: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'dev' }}
+    # One release per environment at a time; a second waits rather than cancels.
+    concurrency:
+      group: deploy-${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'dev' }}
+      cancel-in-progress: false
+    env:
+      TARGET: ${{ github.event_name == 'workflow_dispatch' && inputs.environment || 'dev' }}
+      TAG: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || inputs.commit || github.sha }}
+    steps:
+      - name: Check this environment is set up
+        id: setup
+        env:
+          ROLE: ${{ vars.AWS_ROLE_ARN }}
+        run: |
+          if [ -z "$ROLE" ]; then
+            echo "::notice::Environment '$TARGET' has no AWS_ROLE_ARN yet: nothing deployed (see the header of deploy.yml)."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            case "$TAG" in *[!0-9a-f]*|'') echo "::error::'$TAG' is not a commit SHA"; exit 1;; esac
+            [ ${#TAG} -eq 40 ] || { echo "::error::Give the full 40-character commit SHA"; exit 1; }
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.setup.outputs.ready == 'true'
+        with:
+          # The chart from the same commit as the images.
+          ref: ${{ env.TAG }}
+
+      - name: Values file for this environment
+        if: steps.setup.outputs.ready == 'true'
+        run: |
+          f="$CHART/values-$TARGET.yaml"
+          [ -f "$f" ] || { echo "::error::$f is missing: add it (host, certificate, WAF, registry) first"; exit 1; }
+          echo "VALUES=$f" >> "$GITHUB_ENV"
+          echo "HOST=$(sed -n 's/^host: *//p' "$f" | tr -d '"')" >> "$GITHUB_ENV"
+
+      # --- Images -------------------------------------------------------------
+      - name: Sign in to dev (image source)
+        if: steps.setup.outputs.ready == 'true' && env.TARGET != 'dev'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.SOURCE_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Log in to dev's registry
+        if: steps.setup.outputs.ready == 'true' && env.TARGET != 'dev'
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Sign in to ${{ env.TARGET }}
+        if: steps.setup.outputs.ready == 'true'
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: Log in to ${{ env.TARGET }}'s registry
+        if: steps.setup.outputs.ready == 'true'
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.setup.outputs.ready == 'true'
+
+      - name: Put the images in ${{ env.TARGET }}'s registry
+        if: steps.setup.outputs.ready == 'true'
+        env:
+          REGISTRY: ${{ vars.ECR_REGISTRY }}
+          SOURCE: ${{ vars.SOURCE_REGISTRY }}
+        run: |
+          set -eu
+          for part in api web; do
+            repo="service-hub/$part"
+            # Already there (a re-run, or tags that can't be overwritten): keep it.
+            if aws ecr describe-images --repository-name "$repo" --image-ids imageTag="$TAG" > /dev/null 2>&1; then
+              echo "$repo:$TAG is already in $TARGET"; continue
+            fi
+            if [ "$TARGET" = dev ]; then
+              args=""; [ "$part" = api ] && args="--build-arg APP_VERSION=$TAG"
+              docker buildx build --platform linux/amd64 --provenance=false $args \
+                -f "apps/$part/Dockerfile" -t "$REGISTRY/$repo:$TAG" --push .
+            else
+              # Same manifest, same digest: what was tested in dev is what runs here.
+              docker buildx imagetools create -t "$REGISTRY/$repo:$TAG" "$SOURCE/$repo:$TAG"
+            fi
+          done
+
+      # --- Release ------------------------------------------------------------
+      - uses: azure/setup-helm@v4
+        if: steps.setup.outputs.ready == 'true'
+
+      - name: Connect to the cluster
+        if: steps.setup.outputs.ready == 'true'
+        run: aws eks update-kubeconfig --name "${{ vars.EKS_CLUSTER }}" --region "$AWS_REGION"
+
+      - name: helm upgrade
+        id: helm
+        if: steps.setup.outputs.ready == 'true'
+        env:
+          NAMESPACE: ${{ vars.K8S_NAMESPACE }}
+        run: |
+          # --atomic: if the pods don't become ready (or the migration Job fails),
+          # Helm rolls the release back by itself.
+          helm upgrade --install "$RELEASE" "$CHART" -n "$NAMESPACE" -f "$VALUES" \
+            --set image.tag="$TAG" --atomic --wait --timeout 10m --history-max 10
+
+      - name: Smoke check
+        id: smoke
+        if: steps.setup.outputs.ready == 'true'
+        run: |
+          set -u
+          for i in $(seq 1 30); do
+            if curl -sf "https://$HOST/api/health" -o health.json && grep -q "\"version\":\"$TAG\"" health.json; then break; fi
+            sleep 10
+          done
+          cat health.json 2>/dev/null; echo
+          grep -q "\"version\":\"$TAG\"" health.json || { echo "::error::https://$HOST/api/health does not report $TAG"; exit 1; }
+          code=$(curl -s -o /dev/null -w '%{http_code}' "https://$HOST/login")
+          [ "$code" = 200 ] || { echo "::error::the sign-in page answered $code"; exit 1; }
+
+      - name: Roll back after a failed smoke check
+        if: failure() && steps.helm.outcome == 'success' && steps.smoke.outcome == 'failure'
+        env:
+          NAMESPACE: ${{ vars.K8S_NAMESPACE }}
+        run: helm rollback "$RELEASE" -n "$NAMESPACE" --wait --timeout 10m
+
+      - name: Summary
+        if: always() && steps.setup.outputs.ready == 'true'
+        run: |
+          {
+            echo "### $TARGET: ${{ job.status }}"
+            echo "- Commit: \`$TAG\`"
+            echo "- Address: https://$HOST"
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -17,6 +17,24 @@ spec:
         {{- include "sh.selector" . | nindent 8 }}
         app.kubernetes.io/component: web
     spec:
+      {{- include "sh.podSecurity" . | nindent 6 }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "sh.selector" . | nindent 14 }}
+              app.kubernetes.io/component: web
+      volumes:
+        # nginx renders its config into conf.d at start and keeps its pid and
+        # temporary files in /tmp and its cache directory.
+        - name: conf
+          emptyDir: { sizeLimit: 1Mi }
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+        - name: cache
+          emptyDir: { sizeLimit: 64Mi }
       containers:
         - name: web
           image: {{ include "sh.image" (list . .Values.web.repository) }}
@@ -28,6 +46,10 @@ spec:
             # nginx forwards /api/ here (rendered into its config at start).
             - name: API_UPSTREAM
               value: {{ printf "%s-api:3001" (include "sh.fullname" .) | quote }}
+          volumeMounts:
+            - { name: conf, mountPath: /etc/nginx/conf.d }
+            - { name: tmp, mountPath: /tmp }
+            - { name: cache, mountPath: /var/cache/nginx }
           readinessProbe:
             httpGet: { path: /, port: http }
             periodSeconds: 10
@@ -40,8 +62,7 @@ spec:
               memory: {{ .Values.web.resources.requests.memory }}
             limits:
               memory: {{ .Values.web.resources.limits.memory }}
-          securityContext:
-            allowPrivilegeEscalation: false
+          {{- include "sh.containerSecurity" . | nindent 10 }}
 ---
 apiVersion: v1
 kind: Service

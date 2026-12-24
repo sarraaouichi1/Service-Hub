@@ -17,7 +17,9 @@ host: ""
 
 api:
   repository: service-hub/api
-  # One replica is the supported setup: the sign-in rate limit is kept in memory.
+  # With migrations.mode "start" only 1 (each replica would migrate). With "job",
+  # 2 gives rolling releases and survives a Spot node being replaced; the
+  # sign-in rate limit is then counted per replica.
   replicas: 1
   resources:
     requests: { cpu: 100m, memory: 256Mi }
@@ -31,10 +33,38 @@ web:
     requests: { cpu: 25m, memory: 32Mi }
     limits: { memory: 128Mi }
 
+# How database migrations are applied on each release.
+#   start: the api applies them when it starts (one replica, Recreate: a few
+#          seconds without the API per release).
+#   job:   a Helm pre-install/pre-upgrade Job applies them before any pod is
+#          replaced; a failed migration stops the release with the old pods
+#          still serving. The Job reads DATABASE_URL before the chart's own
+#          objects exist, so the Secret must be created outside the chart
+#          (secrets.existingSecret). Migrations must then keep the previous
+#          release working (add first, remove a release later).
+migrations:
+  mode: start
+  # The Job gives up after this long (seconds).
+  timeoutSeconds: 600
+
+# Pod hardening. Both images run as a numeric non-root user and write only to
+# the emptyDir volumes the chart mounts.
+security:
+  readOnlyRootFilesystem: true
+
+# Optional NetworkPolicy: web takes traffic on 8080 from anywhere in the VPC
+# (the ALB targets pod IPs); api only from web; api reaches only DNS, the
+# database, SMTP and HTTPS (Teams). Enforced only where the cluster's CNI
+# enforces policies (VPC CNI with network policy enabled, Calico, Cilium).
+# Switch it on in dev first: if the CNI also applies it to the kubelet's
+# probes, the api is never ready, and that shows at once.
+networkPolicy:
+  enabled: false
+  # CIDRs of the database (the RDS subnets). Required when enabled.
+  databaseCidrs: []
+
 # Plain settings (not secret). See .env.production.example for each one.
 config:
-  # Apply database migrations when the api starts. Keep true with one replica.
-  runMigrations: "true"
   demoAccounts: "false"
   patchModule: "false"
   smtpHost: ""

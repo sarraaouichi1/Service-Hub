@@ -725,11 +725,29 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   `deploy/helm/service-hub`** (v1.16). It follows what the dev account's other
   apps do (checked 24 Dec 2026): IngressClass `alb`, internet-facing, the wildcard
   certificate and the WAF; external-dns; images for linux/amd64 (Spot x86 nodes).
-  The api uses `Recreate` (one pod migrates on start) and the chart `fail`s on
-  several api replicas that would each migrate. The dev cluster has the External
-  Secrets Operator but no SecretStore, so `values-dev.yaml` reads a Secret created
-  by hand. No `helm` binary here: the chart was rendered with a small Go
-  text/template stand-in; run `helm lint` / `helm template` where helm exists.
+  `migrations.mode`: `start` (default) — the api migrates on start, `Recreate`,
+  and the chart `fail`s on several replicas; `job` — a pre-install/pre-upgrade
+  hook Job migrates first, then a rolling update. The Job runs before the
+  chart's own objects exist, so it reads DATABASE_URL from
+  `secrets.existingSecret` and the chart refuses `job` without one. The dev
+  cluster has the External Secrets Operator but no SecretStore, so
+  `values-dev.yaml` reads a Secret created by hand. No `helm` binary here: CI's
+  `helm` job lints and renders it, and checks that unsafe settings are refused.
+- **Pods run hardened** (`sh.podSecurity` / `sh.containerSecurity`): runAsNonRoot,
+  read-only root file system, all capabilities dropped. The images therefore run
+  as numeric users (api `USER 10001`, web `nginxinc/nginx-unprivileged`, uid
+  101 — the stock nginx image's master runs as root), and the chart mounts
+  emptyDirs where they write: api `/tmp` (tsx, Prisma, with `HOME=/tmp`); web
+  `/etc/nginx/conf.d` (the template is rendered there at start), `/tmp`,
+  `/var/cache/nginx`. CI's image job starts both images exactly so, against
+  Postgres. A new path a container writes to needs a volume, or it fails only
+  in the cluster.
+- **`deploy.yml` deploys** (v1.17): dev on every green CI run on main (build
+  once, push to dev's ECR, `helm upgrade --atomic`, smoke check on
+  `/api/health`'s version, `helm rollback` if it fails); preprod/prod by hand,
+  copying dev's images by digest (`imagetools create`), never rebuilding. AWS
+  access through GitHub OIDC and per-environment variables; an environment
+  without `AWS_ROLE_ARN` deploys nothing and says so.
 - **The api image calls Prisma directly** (`node_modules/.bin/prisma migrate
   deploy`, WORKDIR `apps/api`), not `pnpm`: corepack downloads pnpm on first use,
   so a pod without internet access could never start. The first administrator:

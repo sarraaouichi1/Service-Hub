@@ -1,0 +1,71 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- if not .Values.networkPolicy.databaseCidrs }}
+{{- fail "networkPolicy.databaseCidrs is required when networkPolicy.enabled" }}
+{{- end }}
+{{- $cidrs := .Values.networkPolicy.databaseCidrs }}
+{{- $name := include "sh.fullname" . }}
+# web: traffic from the load balancer (it targets pod IPs, so it isn't a pod
+# the cluster can name); out only to DNS and the api.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-web
+  labels:
+    {{- include "sh.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "sh.selector" . | nindent 6 }}
+      app.kubernetes.io/component: web
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports:
+        - { port: 8080, protocol: TCP }
+  egress:
+    - ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "sh.selector" . | nindent 14 }}
+              app.kubernetes.io/component: api
+      ports:
+        - { port: 3001, protocol: TCP }
+---
+# api (and the migration Job): in only from web; out to DNS, the database,
+# the SMTP relay and HTTPS (the Teams webhook's hosts aren't fixed addresses).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}-api
+  labels:
+    {{- include "sh.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchExpressions:
+      - { key: app.kubernetes.io/instance, operator: In, values: [{{ .Release.Name | quote }}] }
+      - { key: app.kubernetes.io/component, operator: In, values: [api, migrate] }
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "sh.selector" . | nindent 14 }}
+              app.kubernetes.io/component: web
+      ports:
+        - { port: 3001, protocol: TCP }
+  egress:
+    - ports:
+        - { port: 53, protocol: UDP }
+        - { port: 53, protocol: TCP }
+    - to:
+        {{- range $cidrs }}
+        - ipBlock: { cidr: {{ . | quote }} }
+        {{- end }}
+      ports:
+        - { port: 5432, protocol: TCP }
+    - ports:
+        - { port: {{ int .Values.config.smtpPort }}, protocol: TCP }
+        - { port: 443, protocol: TCP }
+{{- end }}

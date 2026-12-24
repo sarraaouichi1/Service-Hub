@@ -13,7 +13,9 @@ COPY apps/web apps/web
 RUN pnpm --filter @service-hub/shared build \
  && pnpm --filter @service-hub/web build
 
-FROM nginx:1.27-alpine AS runtime
+# The unprivileged build runs nginx as user 101 (master process included), so
+# the pod can run with runAsNonRoot; it already listens on 8080.
+FROM nginxinc/nginx-unprivileged:1.27-alpine AS runtime
 # Where /api/ is forwarded: the compose service name by default; on ECS with
 # both containers in one task, set API_UPSTREAM=localhost:3001.
 ENV API_UPSTREAM=api:3001

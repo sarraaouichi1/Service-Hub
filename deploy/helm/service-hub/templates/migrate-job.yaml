@@ -1,0 +1,58 @@
+{{- if eq .Values.migrations.mode "job" }}
+{{- if not .Values.secrets.existingSecret }}
+{{- fail "migrations.mode=job runs before the chart's own objects exist, so it can't read a Secret the chart creates: set secrets.existingSecret to a Secret created outside the chart, or keep migrations.mode=start." }}
+{{- end }}
+# Applies pending migrations before any pod is replaced. A failure stops the
+# release (helm --atomic rolls the rest back) and the old pods keep serving.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "sh.fullname" . }}-migrate
+  labels:
+    {{- include "sh.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+  annotations:
+    "helm.sh/hook": pre-install,pre-upgrade
+    "helm.sh/hook-weight": "0"
+    # Kept until the next release, so its log can still be read after a failure.
+    "helm.sh/hook-delete-policy": before-hook-creation
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: {{ .Values.migrations.timeoutSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "sh.selector" . | nindent 8 }}
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: Never
+      {{- include "sh.podSecurity" . | nindent 6 }}
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+      containers:
+        - name: migrate
+          image: {{ include "sh.image" (list . .Values.api.repository) }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          # The image's working directory is apps/api; Prisma is called
+          # directly (no pnpm, no internet).
+          command: ["node_modules/.bin/prisma", "migrate", "deploy"]
+          env:
+            - name: HOME
+              value: /tmp
+            - name: CHECKPOINT_DISABLE
+              value: "1"
+            # Only the connection string: the ConfigMap doesn't exist yet on a
+            # first install.
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secrets.existingSecret }}
+                  key: DATABASE_URL
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+          resources:
+            requests: { cpu: 100m, memory: 256Mi }
+            limits: { memory: 512Mi }
+          {{- include "sh.containerSecurity" . | nindent 10 }}
+{{- end }}

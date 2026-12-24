@@ -24,9 +24,10 @@ FROM base AS runtime
 ENV NODE_ENV=production
 # Prisma's query engine needs OpenSSL present on Alpine.
 RUN apk add --no-cache openssl \
- && addgroup -S app && adduser -S app -G app
+ && addgroup -S -g 10001 app && adduser -S -u 10001 -G app app
 COPY --from=build --chown=app:app /app /app
-USER app
+# Numeric, so Kubernetes can check runAsNonRoot (it can't for a user name).
+USER 10001:10001
 EXPOSE 3001
 # The commit this image was built from, shown by /api/health.
 ARG APP_VERSION=dev

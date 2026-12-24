@@ -27,3 +27,20 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- $root := index . 0 -}}{{- $repo := index . 1 -}}
 {{- required "image.registry is required" $root.Values.image.registry }}/{{ $repo }}:{{ required "image.tag is required (the commit)" $root.Values.image.tag }}
 {{- end -}}
+
+
+{{/* Pod-level hardening shared by every pod of the chart. */}}
+{{- define "sh.podSecurity" -}}
+securityContext:
+  runAsNonRoot: true
+  seccompProfile:
+    type: RuntimeDefault
+{{- end -}}
+
+{{- define "sh.containerSecurity" -}}
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: {{ .Values.security.readOnlyRootFilesystem }}
+  capabilities:
+    drop: ["ALL"]
+{{- end -}}

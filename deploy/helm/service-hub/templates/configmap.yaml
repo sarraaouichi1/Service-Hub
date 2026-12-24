@@ -10,7 +10,9 @@ data:
   # The address people open; the API also accepts requests whose Origin matches the Host they reach.
   APP_URL: {{ printf "https://%s" $host | quote }}
   WEB_ORIGIN: {{ if .Values.config.extraOrigins }}{{ printf "https://%s,%s" $host .Values.config.extraOrigins | quote }}{{ else }}{{ printf "https://%s" $host | quote }}{{ end }}
-  RUN_MIGRATIONS: {{ .Values.config.runMigrations | quote }}
+  RUN_MIGRATIONS: {{ eq .Values.migrations.mode "start" | ternary "true" "false" | quote }}
+  # No update check from the Prisma CLI: the pods have no internet access.
+  CHECKPOINT_DISABLE: "1"
   DEMO_ACCOUNTS: {{ .Values.config.demoAccounts | quote }}
   PATCH_MODULE: {{ .Values.config.patchModule | quote }}
   SMTP_PORT: {{ .Values.config.smtpPort | quote }}
