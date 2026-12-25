@@ -63,6 +63,17 @@ networkPolicy:
   # CIDRs of the database (the RDS subnets). Required when enabled.
   databaseCidrs: []
 
+# A PostgreSQL inside the namespace, for a test environment only: no backups,
+# no failover. Until an environment's RDS database exists it lets everything
+# else be deployed and tested. Needs POSTGRES_PASSWORD in the Secret, and
+# DATABASE_URL pointing at service-hub-db (templates/dev-database.yaml).
+devDatabase:
+  enabled: false
+  image: postgres:16-alpine
+  size: 5Gi
+  # Empty = the cluster's default storage class.
+  storageClass: ""
+
 # Plain settings (not secret). See .env.production.example for each one.
 config:
   demoAccounts: "false"

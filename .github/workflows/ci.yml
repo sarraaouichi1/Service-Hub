@@ -212,6 +212,25 @@ jobs:
             trivy image --quiet --no-progress --skip-db-update --severity CRITICAL --ignore-unfixed --exit-code 1 "$image"
           done
 
+      # The images as files, for pushing to ECR without Docker (crane push):
+      # built and tested here, so what is deployed is exactly what passed.
+      # Only for main, where a release comes from; kept for two weeks.
+      - name: Save the images as files
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          mkdir -p images
+          docker save "$API" -o images/service-hub-api.tar
+          docker save "$WEB" -o images/service-hub-web.tar
+          echo "${{ github.sha }}" > images/COMMIT
+      - name: Keep the images for release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: images-${{ github.sha }}
+          path: images/
+          retention-days: 14
+          compression-level: 6
+
   helm:
     name: Helm chart
     runs-on: ubuntu-latest
@@ -222,6 +241,8 @@ jobs:
       - run: helm template service-hub deploy/helm/service-hub -n service -f deploy/helm/service-hub/values-dev.yaml --set image.tag=ci > /tmp/rendered.yaml
       # The migration Job with two api replicas and the NetworkPolicy must render too.
       - run: helm template service-hub deploy/helm/service-hub -n service -f deploy/helm/service-hub/values-dev.yaml --set image.tag=ci --set migrations.mode=job --set api.replicas=2 --set networkPolicy.enabled=true --set 'networkPolicy.databaseCidrs={10.23.118.0/24}' > /dev/null
+      # The test-only database must render too.
+      - run: helm template service-hub deploy/helm/service-hub -n service -f deploy/helm/service-hub/values-dev.yaml --set image.tag=ci --set devDatabase.enabled=true > /dev/null
       # Settings that would make a broken release must be refused.
       - name: The chart refuses unsafe settings
         run: |
@@ -230,5 +251,6 @@ jobs:
           refuse --set migrations.mode=job --set secrets.existingSecret=
           refuse --set networkPolicy.enabled=true
           refuse --set image.tag=
+          refuse --set devDatabase.enabled=true --set secrets.existingSecret=
       # With the External Secrets path on, the chart must also render.
       - run: helm template service-hub deploy/helm/service-hub -f deploy/helm/service-hub/values-dev.yaml --set image.tag=ci --set secrets.existingSecret= --set secrets.externalSecret.enabled=true --set secrets.externalSecret.storeName=example > /dev/null

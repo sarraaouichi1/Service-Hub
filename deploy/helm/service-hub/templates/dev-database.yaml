@@ -1,0 +1,90 @@
+{{- if .Values.devDatabase.enabled }}
+{{- if not .Values.secrets.existingSecret }}
+{{- fail "devDatabase reads POSTGRES_PASSWORD from the Secret named in secrets.existingSecret" }}
+{{- end }}
+{{- $name := printf "%s-db" (include "sh.fullname" .) }}
+# A PostgreSQL for a test environment only, until the environment's RDS
+# database exists. One pod, data on a persistent volume; no backups, no
+# failover. DATABASE_URL in the Secret points at this Service:
+#   postgresql://servicehub:<POSTGRES_PASSWORD>@service-hub-db:5432/servicehub
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "sh.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "sh.selector" . | nindent 4 }}
+    app.kubernetes.io/component: database
+  ports:
+    - { name: postgres, port: 5432, targetPort: postgres }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "sh.labels" . | nindent 4 }}
+    app.kubernetes.io/component: database
+spec:
+  serviceName: {{ $name }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "sh.selector" . | nindent 6 }}
+      app.kubernetes.io/component: database
+  template:
+    metadata:
+      labels:
+        {{- include "sh.selector" . | nindent 8 }}
+        app.kubernetes.io/component: database
+    spec:
+      # The image's own postgres user (uid 999) owns the data directory.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: postgres
+          image: {{ .Values.devDatabase.image }}
+          env:
+            - { name: POSTGRES_USER, value: servicehub }
+            - { name: POSTGRES_DB, value: servicehub }
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: {{ .Values.secrets.existingSecret }}, key: POSTGRES_PASSWORD }
+            # A subdirectory: the volume's root holds lost+found, which initdb refuses.
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+          ports:
+            - { name: postgres, containerPort: 5432 }
+          readinessProbe:
+            exec: { command: ["pg_isready", "-U", "servicehub", "-d", "servicehub"] }
+            periodSeconds: 5
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+            - { name: run, mountPath: /var/run/postgresql }
+            - { name: tmp, mountPath: /tmp }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+      volumes:
+        - { name: run, emptyDir: {} }
+        - { name: tmp, emptyDir: {} }
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- with .Values.devDatabase.storageClass }}
+        storageClassName: {{ . }}
+        {{- end }}
+        resources:
+          requests: { storage: {{ .Values.devDatabase.size }} }
+{{- end }}
