@@ -26,3 +26,9 @@ secrets:
     storeName: ""
     remoteKey: service-hub/dev
   existingSecret: service-hub-secrets
+
+# Off until it is needed: the test-only PostgreSQL. The cluster has no default
+# storage class (gp2 and efs-sc, neither marked default), so it names gp2.
+devDatabase:
+  enabled: false
+  storageClass: gp2
