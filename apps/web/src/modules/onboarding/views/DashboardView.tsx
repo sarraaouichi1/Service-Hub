@@ -82,7 +82,7 @@ export function DashboardView() {
             <div>
               {[
                 waiting.data?.switchOff ? `${waiting.data.switchOff} to switch off on the customer's system` : "",
-                waiting.data?.invoicing ? `${waiting.data.invoicing} to stop invoicing for` : "",
+                waiting.data?.invoicing ? `${waiting.data.invoicing} to stop invoicing` : "",
               ].filter(Boolean).join(" · ")}
             </div>
           </div>
@@ -141,8 +141,9 @@ export function DashboardView() {
               <div className="stat-grid">
                 {focus.cards.map(c => (
                   <div key={c.key} {...clickable(() => goTo(c.target, c.tone))} style={{ cursor: "pointer", display: "contents" }}>
+                    {/* No count-up: it showed 0, 1, 6… before the real figure, and a
+                        dashboard must never show a number that isn't true. */}
                     <StatCard
-                      animated
                       label={c.label}
                       value={focused.filter(c.match).length}
                       note={c.note}

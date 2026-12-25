@@ -5,6 +5,7 @@ import { AccountMenu, AppHeader, Button, Icon, ThemeMenu, useSidebarCollapsed } 
 import { OnboardingProvider } from "./context/OnboardingProvider";
 import { useOnboarding } from "./context/onboardingContext";
 import { NotificationsMenu } from "./inbox/NotificationsMenu";
+import { PAGE_SCROLLER } from "./components/scrollPage";
 import { BELL } from "../../queryClient";
 import { useAuth } from "../auth/useAuth";
 import { projectFocusFor } from "../../data/roleFocus";
@@ -99,7 +100,9 @@ function OnboardingShell() {
     { to: "/onboarding/admin/templates", icon: "globe", label: "Countries", permission: ["template:read", "project:read-any"] },
     { to: "/onboarding/admin/rules", icon: "shield", label: "Validation rules", permission: "rule:read" },
     { to: "/onboarding/admin/users", icon: "users", label: "User management", permission: "user:read" },
-    { to: "/onboarding/admin/notifications", icon: "bell", label: "Notifications", permission: "account-manager:read" },
+    // Not "Notifications": that is the person's own inbox, just above. This is who
+    // the workflow e-mails and posts to — the audit log's "Email and Teams" area.
+    { to: "/onboarding/admin/notifications", icon: "mail", label: "Email and Teams", permission: "account-manager:read" },
     { to: "/onboarding/admin/settings", icon: "settings", label: "Settings", permission: "settings:read" },
     { to: "/onboarding/admin/audit", icon: "activity", label: "Audit log", permission: "audit:read" },
   ];
@@ -189,7 +192,8 @@ function OnboardingShell() {
               <h1 className="topbar-title">{title}</h1>
             </div>
           </div>
-          <div className="content">
+          {/* The panel that scrolls: the router resets and restores it (router.tsx). */}
+          <div className={PAGE_SCROLLER}>
             <Outlet />
           </div>
         </main>

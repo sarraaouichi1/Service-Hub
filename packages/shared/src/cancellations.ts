@@ -55,8 +55,15 @@ export function daysBetween(from: string, to: string): number {
 export const lastActiveDay = (endsOn: string) => addDays(endsOn, -1);
 
 /** "14.04.2027", as S&B writes dates. */
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+/**
+ * "29 Dec 2026": the hub's one date format on screen and in e-mails. It reads
+ * the same to the UK, German and US teams; 29.12.2026 or 12/29/2026 doesn't.
+ * Built from the string, not a Date, so no time zone can shift the day.
+ */
 export function formatDay(day: string): string {
-  return isDay(day) ? `${day.slice(8, 10)}.${day.slice(5, 7)}.${day.slice(0, 4)}` : day;
+  return isDay(day) ? `${Number(day.slice(8, 10))} ${MONTHS[Number(day.slice(5, 7)) - 1]} ${day.slice(0, 4)}` : day;
 }
 
 export const recordCancellationSchema = z.object({

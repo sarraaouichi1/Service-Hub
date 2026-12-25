@@ -164,8 +164,10 @@ export function OperatorStep() {
         </Field>
         )}
         {asks("decimals") && (
-          <Field label="Decimal Places in Currency" required={needs("decimals")} hint="Default 2" error={message("decimals")}>
-          <input {...input("decimals", "mono")} placeholder="2" />
+          <Field label="Decimal Places in Currency" required={needs("decimals")} hint="Usually 2" error={message("decimals")}>
+          {/* "e.g." like the other examples: a bare grey "2" next to "Default 2"
+              read as already filled in, yet the field is required. */}
+          <input {...input("decimals", "mono")} placeholder="e.g. 2" />
         </Field>
         )}
         {asks("vat") && (

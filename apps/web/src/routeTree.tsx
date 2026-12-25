@@ -333,7 +333,7 @@ const adminNotificationsRoute = createRoute({
   getParentRoute: () => onboardingRoute,
   path: "admin/notifications",
   component: AdminNotifications,
-  staticData: { title: "Admin — Notifications" } satisfies RouteStaticData,
+  staticData: { title: "Admin — Email and Teams" } satisfies RouteStaticData,
 });
 
 const accountSettingsRoute = createRoute({

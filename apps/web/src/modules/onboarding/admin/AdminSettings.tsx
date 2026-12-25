@@ -132,7 +132,7 @@ function SettingsForm({ settings }: { settings: PlatformConfig }) {
             </div>
             {(auditLog.data?.entries ?? []).map((e) => (
               <div key={e.id} className="audit-recent-row">
-                <span className="mono small">{new Date(e.createdAt).toLocaleString()}</span>
+                <span className="mono small">{new Date(e.createdAt).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}</span>
                 <strong>{e.actorName}</strong>
                 <span>{auditActionLabel(e.action)}</span>
                 <span className="text-muted">{e.targetName}</span>

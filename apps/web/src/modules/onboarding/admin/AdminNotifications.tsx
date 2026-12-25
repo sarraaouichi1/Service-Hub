@@ -36,7 +36,7 @@ export function AdminNotifications() {
     <div className="fade-in">
       <div className="page-header">
         <div>
-          <div className="page-title">Notifications</div>
+          <div className="page-title">Email and Teams</div>
           <div className="page-desc">
             Account managers are emailed when a partner's project reaches the Delivery Check, is ready for deployment and is onboarded.
             Each step is also posted to Teams and shown in the hub to whoever acts next.

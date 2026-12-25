@@ -90,11 +90,14 @@
 }
 
 /* Account menu header — the one ink panel in the chrome */
-.account-card { padding: var(--space-5); background: var(--sb-ink); color: var(--sb-grey-0); display: flex; gap: var(--space-3); align-items: center; }
-.account-card .avatar { background: var(--sb-slate-500); cursor: default; }
+/* The ink band stays dark in both themes: --sb-ink flips to near-white in dark
+   mode, which left the role and e-mail (light colours) unreadable on it. */
+.account-card { padding: var(--space-5); background: var(--color-surface-ink); color: var(--color-text-on-inverse); display: flex; gap: var(--space-3); align-items: center; }
+.account-card .avatar,
+[data-theme="dark"] .account-card .avatar { background: var(--sb-slate-500); color: var(--color-text-on-inverse); cursor: default; }
 .account-name { font-size: var(--text-body); font-weight: var(--weight-semibold); }
 .account-role { font-size: var(--text-caption); color: var(--sb-sky-300); margin-top: 2px; }
-.account-email { font-size: var(--text-overline); color: rgba(255, 255, 255, 0.6); margin-top: 2px; }
+.account-email { font-size: var(--text-overline); color: rgba(255, 255, 255, 0.72); margin-top: 2px; }
 
 /* ── Section sub-navigation (a module's own pages) ─────────────────────── */
 

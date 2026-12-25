@@ -19,8 +19,8 @@ function formatLastLogin(iso: string | null | undefined): string {
   const when = new Date(iso);
   const today = new Date();
   const sameDay = when.toDateString() === today.toDateString();
-  const time = when.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
-  return sameDay ? `Today, ${time}` : when.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  const time = when.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  return sameDay ? `Today, ${time}` : when.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
 }
 
 export function AdminUsers() {

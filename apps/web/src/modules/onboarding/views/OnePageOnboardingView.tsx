@@ -21,6 +21,7 @@ import { CellComputerStep } from "../steps/CellComputerStep";
 import { FacilitiesStep } from "../steps/FacilitiesStep";
 import { AppPaymentStep } from "../steps/AppPaymentStep";
 import { SalesApprovalStep } from "../steps/SalesApprovalStep";
+import { scrollPageToTop } from "../components/scrollPage";
 
 /**
  * The whole onboarding request on one page: the wizard's steps, one under
@@ -48,7 +49,7 @@ export function OnePageOnboardingView() {
     onError: (error) => setFailure(error.message),
   });
   const submitDraft = useSubmitDraft({
-    onSuccess: () => { setFailure(null); setSubmitted(true); window.scrollTo({ top: 0 }); },
+    onSuccess: () => { setFailure(null); setSubmitted(true); scrollPageToTop(); },
     onError: (error) => {
       if (error instanceof ApiError && error.fieldErrors) {
         for (const [field, message] of Object.entries(error.fieldErrors)) {

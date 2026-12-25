@@ -51,7 +51,7 @@ test("sorting by text, by number-like text, and by progress; blanks go last", ()
   assert.deepEqual(bySon.map((p) => p.id), [2, 1, 3], "Charlie has none, so it comes last even descending");
   const byProgress = applyProjectsView(list, view({ sort: { column: "progress", dir: "asc" } }), labels)[0]!.projects;
   assert.equal(byProgress.at(-1)!.name, "Alpha", "progress follows the process: the live one is furthest along");
-  assert.equal(processStage("sales-approval").text, "Step 1 of 3 · with Sales");
+  assert.equal(processStage("sales-approval").text, "Step 1 of 3 · with the ISA team");
 });
 
 test("grouping by partner and by status gives labelled groups", () => {

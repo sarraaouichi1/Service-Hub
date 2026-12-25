@@ -65,8 +65,18 @@ export async function prepareFor(user: AuthUser): Promise<void> {
 }
 
 /** Signing out: nothing of this account stays in memory for the next one. */
+/**
+ * The server's sign-in settings (demo accounts or not) are the same for
+ * everyone, and the sign-in page is already reading them when this runs —
+ * sign-out navigates first. Clearing them too cancelled that read and left the
+ * page without its demo accounts until a reload.
+ */
+const keptAcrossAccounts = (queryKey: readonly unknown[]) =>
+  JSON.stringify(queryKey) === JSON.stringify(keys.authConfig);
+
 export async function forgetPreparedData(): Promise<void> {
   preparedFor = null;
-  await queryClient.cancelQueries();
-  queryClient.clear();
+  const perAccount = { predicate: (query: { queryKey: readonly unknown[] }) => !keptAcrossAccounts(query.queryKey) };
+  await queryClient.cancelQueries(perAccount);
+  queryClient.removeQueries(perAccount);
 }

@@ -10,7 +10,8 @@ import { addDays, cancellationToday, daysBetween, formatDay, isDay, lastActiveDa
 test("off from the 14th: the 13th is the last day it works", () => {
   assert.equal(lastActiveDay("2027-04-14"), "2027-04-13");
   assert.equal(lastActiveDay("2027-03-01"), "2027-02-28");
-  assert.equal(formatDay("2027-04-14"), "14.04.2027");
+  assert.equal(formatDay("2027-04-14"), "14 Apr 2027");
+  assert.equal(formatDay("2027-01-05"), "5 Jan 2027");
 });
 
 test("days are counted across months and years", () => {

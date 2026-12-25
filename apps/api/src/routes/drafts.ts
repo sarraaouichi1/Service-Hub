@@ -41,7 +41,7 @@ async function summarise(user: AuthUser, rows: { id: number; data: unknown; orig
       opId: form.opId ?? "",
       cellComputers: form.cellComputers?.length ?? 0,
       facilities: form.facilities?.length ?? 0,
-      sectionsDone: REQUEST_SECTIONS.map((s) => Object.keys(schemas.validateStep(s.step, form)).length === 0),
+      sectionsDone: REQUEST_SECTIONS.map((s) => schemas.isStepComplete(s.step, form)),
       ready: schemas.isDraftComplete(form),
       origin: row.origin,
       createdAt: row.createdAt.toISOString(),

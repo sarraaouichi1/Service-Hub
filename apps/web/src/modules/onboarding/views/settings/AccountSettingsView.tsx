@@ -104,7 +104,7 @@ export function AccountSettingsView() {
             <dl className="settings-facts">
               <dt>E-mail</dt><dd>{currentUser.email}</dd>
               <dt>Organisation</dt><dd>{currentUser.partner || "Scheidt & Bachmann"}</dd>
-              <dt>Last sign-in</dt><dd>{currentUser.lastLoginAt ? new Date(currentUser.lastLoginAt).toLocaleString("en-GB") : "—"}</dd>
+              <dt>Last sign-in</dt><dd>{currentUser.lastLoginAt ? new Date(currentUser.lastLoginAt).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—"}</dd>
             </dl>
             <p className="settings-desc">Your e-mail, roles and organisation are managed by an administrator.</p>
           </div>

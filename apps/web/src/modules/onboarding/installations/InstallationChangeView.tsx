@@ -19,6 +19,7 @@ import { OperatorStep } from "../steps/OperatorStep";
 import { CellComputerStep } from "../steps/CellComputerStep";
 import { FacilitiesStep } from "../steps/FacilitiesStep";
 import { AppPaymentStep } from "../steps/AppPaymentStep";
+import { scrollPageToTop } from "../components/scrollPage";
 
 const route = getRouteApi("/onboarding/installations/$id/change");
 
@@ -91,7 +92,7 @@ function ChangeForm({ installationId, name, initial, carried }: { installationId
       setDone(result);
       // The server moved the draft's files to the request and removed the draft.
       if (carried) forgetDraft(carried.draftId);
-      window.scrollTo({ top: 0 });
+      scrollPageToTop();
     },
     onError: (error) => {
       if (error instanceof ApiError && error.fieldErrors) {

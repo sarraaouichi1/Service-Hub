@@ -201,3 +201,14 @@ test("phone numbers are checked: digits with an optional +, never letters", () =
   assert.deepEqual(["phone", "contactPhone", "adminPhone"].map((k) => VALIDATION_RULES.some((r) => r.key === k)), [true, true, true]);
   assert.ok(errorsOf(complete({ phone: "call me" } as Partial<OnboardingForm>)).phone, "the operator's phone is checked too");
 });
+
+test("a step is complete only when no check across steps points at it", () => {
+  const { isStepComplete } = createOnboardingSchemas();
+  // Products chosen, nothing else: Facilities and Product settings have no
+  // required field of their own, but "Add at least one facility" and the PSP
+  // are checked across steps, so they are not complete.
+  const untouched: OnboardingForm = { product: "smart-web-pay" };
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map((step) => isStepComplete(step, untouched)), [true, false, false, false, false, false]);
+  const done = complete();
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map((step) => isStepComplete(step, done)), [true, true, true, true, true, true]);
+});

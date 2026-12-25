@@ -103,7 +103,7 @@ export function projectCellText(project: Project, column: ProjectColumnId, label
  */
 export function processStage(status: ProjectStatus): { step: number; of: 3; text: string } {
   switch (status) {
-    case "sales-approval": case "review": return { step: 1, of: 3, text: "Step 1 of 3 · with Sales" };
+    case "sales-approval": case "review": return { step: 1, of: 3, text: "Step 1 of 3 · with the ISA team" };
     case "changes-requested": return { step: 1, of: 3, text: "Step 1 of 3 · back with the requester" };
     case "approved": return { step: 2, of: 3, text: "Step 2 of 3 · with DevOps" };
     case "onboarded": return { step: 3, of: 3, text: "Step 3 of 3 · live" };

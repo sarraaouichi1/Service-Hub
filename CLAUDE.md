@@ -401,6 +401,26 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   line stands in for the password reset we don't have, demo accounts carry
   "Test server only", and it fits 1280 × 720 without scrolling; below 1200 px
   the photo goes. The photo is `public/login/sign-in.webp` (~50 KB).
+- **Onboarding scrolls its `.content` panel, not the window** (`PAGE_SCROLLER`,
+  `components/scrollPage.ts`). The router's scroll restoration resets and
+  restores it (`scrollToTopSelectors` in `router.tsx`); a reset from the layout
+  was undone by the restoration, and each wizard step opened at its end. Use
+  `scrollPageToTop()`, never `window.scrollTo`, which moves nothing there.
+- **Dates read "29 Dec 2026"** everywhere (`formatDay` in shared for days,
+  `toLocale…String("en-GB", { day: "numeric", month: "short", … })` for
+  instants), never the browser's locale: the US teams' PCs showed 12/29/2026
+  next to the German 29.12.2026.
+- **Dashboard figures don't count up**: the StatCard animation showed 0, 1, 6…
+  before the real number. Keep `animated` for fixed facts only (Patch pages).
+- **A draft's part is complete only when no check across steps points at it**
+  (`isStepComplete`): "Add at least one facility" and the PSP live across steps,
+  so an untouched draft showed 3 of 6.
+- **Sign-out keeps the auth config** (`forgetPreparedData` removes every query
+  but `keys.authConfig`): the sign-in page is already reading it, and clearing
+  it left the demo accounts off until a reload.
+- **Dark mode flips `--sb-ink` to near-white.** Text on an ink background needs
+  a dark-mode rule (components.css) or a token that doesn't flip
+  (`--color-surface-ink`, `--color-text-on-inverse`, as the account card uses).
 - **The Customer / Operator demo account is hidden on the sign-in page**
   (`hidden` in `demoAccounts.ts`); the account and role still exist.
 - **`scripts/load-examples.mjs` loads one example per step** (onboarded,

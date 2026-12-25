@@ -8,7 +8,7 @@ import { useAuth } from "../../auth/useAuth";
 import { CANCELLATION_STATUS } from "../../../data/display";
 
 const when = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
+  iso ? new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "";
 
 /**
  * One cancellation: its dates, where it stands, and the confirmation that waits

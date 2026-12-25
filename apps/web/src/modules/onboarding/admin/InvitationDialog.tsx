@@ -30,7 +30,7 @@ export function InvitationDialog({ name, email, invitation, onClose }: {
         <div className="icon-tile sm success"><Icon name="check" size={18} /></div>
         <div>
           <h2 id="invite-title" className="modal-title">User created</h2>
-          <p className="modal-desc">Copy this activation link and send it to {name} ({email}). It works once and expires on {new Date(invitation.expiresAt).toLocaleDateString()}.</p>
+          <p className="modal-desc">Copy this activation link and send it to {name} ({email}). It works once and expires on {new Date(invitation.expiresAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}.</p>
         </div>
       </div>
       <div className="copy-field">

@@ -781,7 +781,11 @@
 /* ── Dark-theme fixes for components that paint ink on sky ───────────────── */
 [data-theme="dark"] .app-brand img,
 [data-theme="dark"] .brand-wordmark:not(.inverse) { filter: brightness(0) invert(1); }
-[data-theme="dark"] .icon-tile.ink { color: var(--sb-grey-50); }
+/* Ink turns near-white in dark mode: whatever sits on it with sky text needs
+   dark text instead, or it reads pale blue on white. */
+[data-theme="dark"] .icon-tile.ink,
+[data-theme="dark"] .check-list .check-mark,
+[data-theme="dark"] .step.active .step-index { color: var(--sb-grey-50); }
 
 /* ── Modal dialog (native <dialog>) ──────────────────────────────────────── */
 .modal {

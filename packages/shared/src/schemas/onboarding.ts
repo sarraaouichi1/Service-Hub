@@ -577,6 +577,18 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
     return result.success ? {} : toFormErrors(result.error);
   }
 
+  /**
+   * Whether a step is finished: its own fields pass, and no check across steps
+   * points at one of them. Several "something is missing" checks live across
+   * steps ("Add at least one facility", the PSP for web pay), so the step's
+   * own schema alone called an untouched Facilities step complete.
+   */
+  function isStepComplete(step: number, data: OnboardingForm): boolean {
+    if (Object.keys(validateStep(step, data)).length > 0) return false;
+    const whole = draftFieldErrors(data);
+    return !fieldsForStep(step).some((key) => key in whole);
+  }
+
   /** True when every step's rules pass. The React path uses `formState.isValid`. */
   function isDraftComplete(data: OnboardingForm): boolean {
     return onboardingDraftSchema.safeParse(data).success;
@@ -642,6 +654,7 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
     onboardingDraftSchema,
     fieldsForStep,
     validateStep,
+    isStepComplete,
     draftFieldErrors,
     draftIssues,
     isDraftComplete,
