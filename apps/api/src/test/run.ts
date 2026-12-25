@@ -252,6 +252,10 @@ async function main() {
   const badSubmit = await call("/api/projects/submit", { method: "POST", cookie: admin.cookie, body: JSON.stringify({ opName: "Incomplete" }) });
   check("an incomplete submission is 422", badSubmit.status, 422);
   check("the 422 names the missing fields", Object.keys((badSubmit.body?.fieldErrors ?? {}) as object).length > 3, true);
+  for (const [label, body] of [["a list", "[1,2]"], ["a string", JSON.stringify("hello")]] as const) {
+    check(`a draft saved as ${label} is a clear 400`, (await call("/api/drafts", { method: "POST", cookie: admin.cookie, body })).status, 400);
+    check(`a submission sent as ${label} is a clear 400`, (await call("/api/projects/submit", { method: "POST", cookie: admin.cookie, body })).status, 400);
+  }
   check("sales may not submit at all", (await call("/api/projects/submit", { method: "POST", cookie: sales.cookie, body: JSON.stringify({}) })).status, 403);
 
   // ── Rules an administrator turned off stop being enforced ───────────────
@@ -386,7 +390,15 @@ async function main() {
   check("project manager cannot complete deployment", pmDeployTry.status, 403);
 
   const devops = await login("devops@scheidt-bachmann.de");
-  const devopsDeploy = await call(`/api/projects/${newProj.id}`, { method: "PATCH", cookie: devops.cookie, body: JSON.stringify({ status: "onboarded" }) });
+  // Two at once, neither naming a version: the second is held to the version
+  // the route read, so only one applies the request to its installation.
+  const [deployA, deployB] = await Promise.all([1, 2].map(() =>
+    call(`/api/projects/${newProj.id}`, { method: "PATCH", cookie: devops.cookie, body: JSON.stringify({ status: "onboarded" }) })));
+  // Overlapping, the second is told to reload (409); one after the other, it
+  // finds the request onboarded already and changes nothing (200).
+  check("two simultaneous deployments: one goes through", [deployA.status, deployB.status].includes(200) && [deployA.status, deployB.status].every((c) => c === 200 || c === 409), true);
+  check("and the installation got one revision", await prisma.installationRevision.count({ where: { projectId: newProj.id } }), 1);
+  const devopsDeploy = deployA.status === 200 ? deployA : deployB;
   check("devops team completes deployment to onboarded", devopsDeploy.status, 200);
   check("and the onboarding date is recorded", Boolean((devopsDeploy.body?.project as { onboardedAt: string | null }).onboardedAt), true);
   check("project status is now onboarded", (devopsDeploy.body?.project as { status: string }).status, "onboarded");
@@ -493,8 +505,16 @@ async function main() {
   await call("/api/draft", { method: "PUT", cookie: admin.cookie, body: JSON.stringify(pspRead.draft) });
   const pspStored = (await prisma.draft.findFirstOrThrow({ where: { userId: adminId }, orderBy: { updatedAt: "desc" } })).data as { pspConfig: { fields: Record<string, string> } };
   check("a save without the PSP secrets keeps them", pspStored.pspConfig.fields.sharedSecret, "shh");
-  const fromStored = await call("/api/projects/submit", { method: "POST", cookie: admin.cookie, body: JSON.stringify(pspRead.draft) });
-  check("a submission completes its secrets from the saved draft", fromStored.status, 201);
+  const pspDraftId = (await prisma.draft.findFirstOrThrow({ where: { userId: adminId }, orderBy: { updatedAt: "desc" } })).id;
+  // A submission that names no draft takes nothing from one: not its secrets,
+  // not its files, and it doesn't delete it (it used to take the latest).
+  const unnamed = await call("/api/projects/submit", { method: "POST", cookie: admin.cookie, body: JSON.stringify(pspRead.draft) });
+  check("a submission naming no draft gets no secrets from the person's drafts", unnamed.status, 422);
+  check("and leaves that draft in place", await prisma.draft.count({ where: { id: pspDraftId } }), 1);
+  await removeProject((unnamed.body?.project as { id: number } | undefined)?.id);
+  const fromStored = await call(`/api/projects/submit?draft=${pspDraftId}`, { method: "POST", cookie: admin.cookie, body: JSON.stringify(pspRead.draft) });
+  check("a submission completes its secrets from the draft it names", fromStored.status, 201);
+  check("and that draft is gone", await prisma.draft.count({ where: { id: pspDraftId } }), 0);
   const storedConfig = (await call(`/api/projects/${(fromStored.body?.project as { id: number }).id}/configuration`, { cookie: admin.cookie })).body as { configuration: unknown; secretsOnFile: string[] };
   check("the stored configuration hides PSP secrets too", JSON.stringify(storedConfig.configuration).includes("shh"), false);
   await removeProject((fromStored.body?.project as { id: number } | undefined)?.id);
@@ -938,6 +958,7 @@ async function main() {
 
   // Refusals.
   const cfg5 = (await call(`/api/installations/${instId}/configuration`, { cookie: pm3 })).body as typeof cfg;
+  check("a change without a configuration object is a clear 400", (await call(`/api/installations/${instId}/changes`, { method: "POST", cookie: pm3, body: JSON.stringify({ configuration: ["x"] }) })).status, 400);
   check("a change that changes nothing is refused", (await call(`/api/installations/${instId}/changes`, { method: "POST", cookie: pm3, body: JSON.stringify({ configuration: cfg5.configuration }) })).status, 422);
   const badChange = structuredClone(cfg5.configuration);
   badChange.cellComputers[0]!.ip = "999.1.1.1";
@@ -1207,6 +1228,12 @@ async function main() {
     check("the owner downloads a draft's file as an attachment, never rendered inline",
       [own.status, /^attachment;/.test(own.headers.get("content-disposition") ?? ""), own.headers.get("x-content-type-options"), (await own.arrayBuffer()).byteLength],
       [200, true, "nosniff", PNG.length]);
+    const quoted = (await up(dPath, cust, "logo", 'x"; filename=evil.html.png', PNG)).body?.attachment as Att;
+    const disposition = (await raw(quoted.id, cust)).headers.get("content-disposition") ?? "";
+    // The upload drops the quote; the download header escapes one anyway.
+    check("a quote in a file's name can't add a parameter to the download header",
+      [quoted.name, disposition.startsWith('attachment; filename="x; filename=evil.html.png"; filename*=')], ["x; filename=evil.html.png", true]);
+    await call(`/api/attachments/${quoted.id}`, { method: "DELETE", cookie: cust }); // the file limit is tested below
 
     // The limit on files.
     const filler: number[] = [];
@@ -1621,8 +1648,11 @@ async function main() {
     check("a requester records the customer's cancellation", first.status, 201);
     check("the same product can't be cancelled twice", (await record(salesC, { products: [product], endsOn, reference: "y" })).status, 409);
     check("withdrawing needs a reason", (await post(`/api/cancellations/${firstId}/withdraw`, pmC, {})).status, 422);
+    // Two withdrawals at once: the write is claimed, so one wins and one is told to reload.
+    const withdrawals = await Promise.all([1, 2].map(() => post(`/api/cancellations/${firstId}/withdraw`, salesC, { reason: "Customer extended the contract" })));
     check("the ISA team withdraws it when the customer changes their mind",
-      ((await post(`/api/cancellations/${firstId}/withdraw`, salesC, { reason: "Customer extended the contract" })).body?.cancellation as { status: string })?.status, "withdrawn");
+      (withdrawals.find((r) => r.status === 200)?.body?.cancellation as { status: string })?.status, "withdrawn");
+    check("a second withdrawal at the same moment records nothing", await prisma.auditEntry.count({ where: { action: "cancellation.withdrawn", targetId: String(firstId) } }), 1);
     await settle();
 
     let soonId = 0;
@@ -1637,7 +1667,10 @@ async function main() {
       await settle();
       const asked = await prisma.notification.groupBy({ by: ["userId"], where: { cancellationId: soonId, task: "invoicing" }, _count: true });
       check("inside the notice period, each ISA member is asked once, even with a slow mail server", asked.length > 0 && asked.every((a) => a._count === 1), true);
-      check("the ISA team may stop invoicing before the date", (await post(`/api/cancellations/${soonId}/invoicing-stopped`, salesC, {})).status, 200);
+      // A double click: only one confirmation is recorded.
+      const stops = await Promise.all([1, 2].map(() => post(`/api/cancellations/${soonId}/invoicing-stopped`, salesC, {})));
+      check("the ISA team may stop invoicing before the date", stops.some((r) => r.status === 200) && stops.every((r) => r.status === 200 || r.status === 409), true);
+      check("a double click confirms it once", await prisma.auditEntry.count({ where: { action: "cancellation.invoicing-stopped", targetId: String(soonId) } }), 1);
       const told = await prisma.notification.findMany({ where: { cancellationId: soonId, event: "cancellation-invoicing-stopped" }, include: { user: true } });
       check("…and DevOps is told, with the day its own step opens", told.some((n) => n.user.roles.includes("DevOps") && n.category === "update" && n.title.startsWith("Invoicing stopped — switch off on")), true);
       check("…not the ISA team that did it", told.some((n) => n.user.email === SALES), false);

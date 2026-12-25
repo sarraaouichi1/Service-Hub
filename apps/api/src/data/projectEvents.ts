@@ -63,12 +63,13 @@ export class StaleVersionError extends Error {
 
 /**
  * Writes to a project only if it is still at the version the caller saw, and
- * bumps the version. Without a version (older clients, scripts) the write
- * goes through, as it always did.
+ * bumps the version. A caller that sends no version (a script) is held to the
+ * version the route read: the route checked its transitions against that row,
+ * and without the check two "onboarded" at once both applied the request.
  */
-export async function writeProject(db: Db, id: number, version: number | undefined, data: Prisma.ProjectUpdateManyMutationInput) {
+export async function writeProject(db: Db, id: number, version: number, data: Prisma.ProjectUpdateManyMutationInput) {
   const result = await db.project.updateMany({
-    where: { id, ...(version !== undefined ? { version } : {}) },
+    where: { id, version },
     data: { ...data, version: { increment: 1 } },
   });
   if (result.count === 0) throw new StaleVersionError();

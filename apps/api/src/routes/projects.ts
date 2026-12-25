@@ -11,7 +11,7 @@ import { prisma } from "../db.js";
 import { requireAnyPermission, requirePermission } from "../rbac/guard.js";
 import { announce } from "../notify/workflow.js";
 import { dropUnusedPsp, mergeSecrets, withoutSecrets } from "../data/secrets.js";
-import { draftForSubmission } from "./drafts.js";
+import { NOT_A_FORM, draftForSubmission, formBody } from "./drafts.js";
 import { moveDraftAttachments } from "./attachments.js";
 import { loadRuleOverrides } from "../data/ruleOverrides.js";
 import { applyProject, findOrCreateCustomer } from "../data/installations.js";
@@ -228,7 +228,7 @@ export async function projectRoutes(app: FastifyInstance) {
       let updated;
       try {
         updated = await prisma.$transaction(async (tx) => {
-          await writeProject(tx, id, version, data);
+          await writeProject(tx, id, version ?? existing.version, data);
           const row = await tx.project.findUniqueOrThrow({ where: { id } });
           if (row.status === "onboarded" && existing.status !== "onboarded") await applyProject(tx, row, user.id);
           const changes = [
@@ -305,9 +305,14 @@ export async function projectRoutes(app: FastifyInstance) {
     });
     // Credentials typed in an earlier session live only in the saved draft, so
     // fold them back in before checking — the form never had them to resend.
-    const savedDraft = await draftForSubmission(request.authUser!.id, draftId);
+    // Only the draft the submission names: a form never saved has none, and
+    // taking the person's latest draft instead filled blank credentials from
+    // another customer's draft, moved its files here and deleted it.
+    const submitted = formBody(request.body, null);
+    if (!submitted) return reply.code(400).send(NOT_A_FORM);
+    const savedDraft = draftId !== null ? await draftForSubmission(request.authUser!.id, draftId) : null;
     const draft = mergeSecrets(
-      normalizeDraft(request.body as OnboardingForm),
+      normalizeDraft(submitted),
       normalizeDraft((savedDraft?.data as OnboardingForm | undefined) ?? {}),
     );
     const result = schemas.onboardingDraftSchema.safeParse(draft);

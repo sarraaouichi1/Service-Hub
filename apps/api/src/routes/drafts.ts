@@ -67,6 +67,17 @@ function withPurchaseNumber(form: OnboardingForm): OnboardingForm {
   return { ...rest, purchaseNumber: salesOrderNumber };
 }
 
+/**
+ * A form as a client sends it: a plain object. Stored drafts are checked only
+ * when submitted, but a list or a string here reached normalizeDraft and came
+ * back as a 500 instead of saying what was wrong.
+ */
+export function formBody(body: unknown, fallback: OnboardingForm | null = {}): OnboardingForm | null {
+  if (body === undefined || body === null) return fallback;
+  return typeof body === "object" && !Array.isArray(body) ? (body as OnboardingForm) : null;
+}
+export const NOT_A_FORM = { message: "Send the form as a JSON object of its fields." };
+
 const tooMany = { message: `You have ${MAX_DRAFTS} drafts already. Submit or delete one before starting another.` };
 
 /** The caller's draft with this id, or null — someone else's is answered as missing. */
@@ -82,12 +93,9 @@ export async function createDraft(userId: string, data: OnboardingForm, origin =
   return db.draft.create({ data: { userId, data: asJson(normalizeDraft(data)), origin } });
 }
 
-/** The credentials kept with a draft, to fold back into a submission of it. */
-export async function draftForSubmission(userId: string, draftId: number | null) {
-  const row = draftId !== null
-    ? await prisma.draft.findFirst({ where: { id: draftId, userId } })
-    : await prisma.draft.findFirst({ where: { userId }, orderBy: { updatedAt: "desc" } });
-  return row;
+/** The person's draft a submission names, to fold its credentials back in. Never another one. */
+export async function draftForSubmission(userId: string, draftId: number) {
+  return prisma.draft.findFirst({ where: { id: draftId, userId } });
 }
 
 /** One sheet per product, a few megabytes each: what the S&B sheets are. */
@@ -174,7 +182,9 @@ export async function draftRoutes(app: FastifyInstance) {
   });
 
   app.post("/drafts", { preHandler: requirePermission("project:update") }, async (request, reply) => {
-    const row = await createDraft(request.authUser!.id, (request.body ?? {}) as OnboardingForm);
+    const body = formBody(request.body);
+    if (!body) return reply.code(400).send(NOT_A_FORM);
+    const row = await createDraft(request.authUser!.id, body);
     if (!row) return reply.code(409).send(tooMany);
     return reply.code(201).send(opened(row));
   });
@@ -188,7 +198,9 @@ export async function draftRoutes(app: FastifyInstance) {
   app.put<{ Params: { id: string } }>("/drafts/:id", { preHandler: requirePermission("project:update") }, async (request, reply) => {
     const row = await ownDraft(Number(request.params.id), request.authUser!);
     if (!row) return reply.code(404).send({ message: "That draft doesn't exist any more — it may have been submitted or deleted." });
-    const merged = mergeSecrets(normalizeDraft((request.body ?? {}) as OnboardingForm), normalizeDraft(row.data as OnboardingForm));
+    const body = formBody(request.body);
+    if (!body) return reply.code(400).send(NOT_A_FORM);
+    const merged = mergeSecrets(normalizeDraft(body), normalizeDraft(row.data as OnboardingForm));
     return opened(await prisma.draft.update({ where: { id: row.id }, data: { data: asJson(merged) } }));
   });
 
@@ -211,7 +223,9 @@ export async function draftRoutes(app: FastifyInstance) {
 
   app.put("/draft", { preHandler: requirePermission("project:update") }, async (request, reply) => {
     const userId = request.authUser!.id;
-    const incoming = normalizeDraft((request.body ?? {}) as OnboardingForm);
+    const body = formBody(request.body);
+    if (!body) return reply.code(400).send(NOT_A_FORM);
+    const incoming = normalizeDraft(body);
     const latest = await prisma.draft.findFirst({ where: { userId }, orderBy: { updatedAt: "desc" } });
     const row = latest
       ? await prisma.draft.update({ where: { id: latest.id }, data: { data: asJson(mergeSecrets(incoming, normalizeDraft(latest.data as OnboardingForm))) } })

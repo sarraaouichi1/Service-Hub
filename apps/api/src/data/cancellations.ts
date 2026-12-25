@@ -273,14 +273,26 @@ export async function runCancellationCheck(options: { now?: Date; force?: boolea
   return { ran: true, today, checked: open.length };
 }
 
+/**
+ * The cancellation moved on between the page's read and the write (the hourly
+ * check switched it off, or someone else confirmed or withdrew it). The
+ * routes answer 409 with the message, as for a stale request.
+ */
+export class CancellationMoved extends Error {
+  constructor(message = "This cancellation changed a moment ago. Reload to see where it stands.") { super(message); }
+}
+
 /** A confirmation: settles its notifications, and finishes the cancellation once both are in. */
 export async function confirmTask(c: WithInstallation, task: CancellationTask, by: { id: string; name: string; roles: readonly string[] }, ip?: string) {
   const now = new Date();
   await prisma.$transaction(async (tx) => {
-    await tx.cancellation.update({
-      where: { id: c.id },
+    // Claimed like the daily check's steps: written only if still unconfirmed
+    // and open, so a double click or a withdrawal in between can't record it twice.
+    const claimed = await tx.cancellation.updateMany({
+      where: { id: c.id, status: { in: ["scheduled", "due"] }, ...(task === "switch-off" ? { switchedOffAt: null } : { invoicingStoppedAt: null }) },
       data: task === "switch-off" ? { switchedOffAt: now, switchedOffBy: by.name } : { invoicingStoppedAt: now, invoicingStoppedBy: by.name },
     });
+    if (claimed.count === 0) throw new CancellationMoved();
     const after = await tx.cancellation.findUniqueOrThrow({ where: { id: c.id } });
     if (after.status === "due" && after.switchedOffAt && after.invoicingStoppedAt) {
       await tx.cancellation.update({ where: { id: c.id }, data: { status: "done" } });
@@ -311,7 +323,13 @@ export async function announceInvoicingStopped(c: WithInstallation, by: { id: st
 
 export async function withdraw(c: WithInstallation, reason: string, by: { id: string; name: string; roles: readonly string[] }, ip?: string) {
   await prisma.$transaction(async (tx) => {
-    await tx.cancellation.update({ where: { id: c.id }, data: { status: "withdrawn", withdrawnAt: new Date(), withdrawnBy: by.name, withdrawReason: reason } });
+    // Only while still scheduled: once the hub has switched the products off
+    // (the hourly check, perhaps in this very second) it can't be withdrawn.
+    const claimed = await tx.cancellation.updateMany({
+      where: { id: c.id, status: "scheduled" },
+      data: { status: "withdrawn", withdrawnAt: new Date(), withdrawnBy: by.name, withdrawReason: reason },
+    });
+    if (claimed.count === 0) throw new CancellationMoved("The products were switched off a moment ago, so it can't be withdrawn any more. Reload to see it.");
     await audit(tx, {
       actor: { id: by.id, name: by.name, roles: [...by.roles] }, ip, action: "cancellation.withdrawn", targetType: "cancellation", targetId: c.id,
       targetName: `${what(c)} — ${c.installation.name}`, summary: reason,

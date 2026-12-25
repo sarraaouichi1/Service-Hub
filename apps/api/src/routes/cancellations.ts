@@ -9,7 +9,7 @@ import { installationScope } from "../data/installations.js";
 import { auditRequest } from "../data/audit.js";
 import { productName } from "../data/reference.js";
 import {
-  CANCELLATION_INCLUDE, announceInvoicingStopped, announceRecorded, confirmTask, loadCancellation, processCancellation, toView, withdraw,
+  CANCELLATION_INCLUDE, CancellationMoved, announceInvoicingStopped, announceRecorded, confirmTask, loadCancellation, processCancellation, toView, withdraw,
 } from "../data/cancellations.js";
 import { track } from "../notify/delivery.js";
 
@@ -105,7 +105,12 @@ export async function cancellationRoutes(app: FastifyInstance) {
     }
     const parsed = withdrawCancellationSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(422).send({ message: "Say why", fieldErrors: fieldErrorsFrom(parsed.error.issues) });
-    await withdraw(c, parsed.data.reason, request.authUser!, request.ip);
+    try {
+      await withdraw(c, parsed.data.reason, request.authUser!, request.ip);
+    } catch (error) {
+      if (error instanceof CancellationMoved) return reply.code(409).send({ message: error.message });
+      throw error;
+    }
     return { cancellation: toView((await loadCancellation(c.id))!) };
   });
 
@@ -119,7 +124,12 @@ export async function cancellationRoutes(app: FastifyInstance) {
       // Invoicing can be stopped as soon as it is recorded; the switch-off only once the hub has done its part.
       const allowed = task === "invoicing" ? (c.status === "scheduled" || c.status === "due") : taskDue(view, "switch-off");
       if (!allowed) return reply.code(409).send({ message: t.early });
-      await confirmTask(c, task, request.authUser!, request.ip);
+      try {
+        await confirmTask(c, task, request.authUser!, request.ip);
+      } catch (error) {
+        if (error instanceof CancellationMoved) return reply.code(409).send({ message: error.message });
+        throw error;
+      }
       if (task === "invoicing") await announceInvoicingStopped(c, request.authUser!, track);
       return { cancellation: toView((await loadCancellation(c.id))!) };
     });

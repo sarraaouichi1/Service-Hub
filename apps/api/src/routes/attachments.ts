@@ -168,7 +168,9 @@ export async function attachmentRoutes(app: FastifyInstance) {
     if (a.restricted && a.projectId) {
       await recordEvent(prisma, { projectId: a.projectId, kind: "updated", action: "request.file-downloaded", actor: user, message: `Downloaded the key file ${a.name}`, ip: request.ip });
     }
-    const ascii = a.name.replace(/[^\x20-\x7e]/g, "_");
+    // The quoted fallback name: printable ASCII without quote or backslash, so
+    // an uploader's name can't close the quotes and add a parameter of its own.
+    const ascii = a.name.replace(/[^\x20-\x7e]|["\\]/g, "_");
     return reply
       .header("content-type", a.contentType)
       .header("content-disposition", `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(a.name)}`)

@@ -3,7 +3,7 @@ import { auditRequest } from "../data/audit.js";
 import type { Prisma } from "@prisma/client";
 import {
   OPEN_STATUSES, createOnboardingSchemas, describeChanges, describeWarnings, normalizeDraft, splitConfiguration,
-  canSeeRequest, type AuthUser, type OnboardingForm, configurationChanges } from "@service-hub/shared";
+  canSeeRequest, type AuthUser, configurationChanges } from "@service-hub/shared";
 import { prisma } from "../db.js";
 import { requirePermission } from "../rbac/guard.js";
 import { productName } from "../data/reference.js";
@@ -13,6 +13,7 @@ import { loadRuleOverrides } from "../data/ruleOverrides.js";
 import { announce } from "../notify/workflow.js";
 import { recordEvent } from "../data/projectEvents.js";
 import { moveDraftAttachments } from "./attachments.js";
+import { formBody } from "./drafts.js";
 
 /** Statuses a change request is still open in: a second one would race it. */
 const OPEN = [...OPEN_STATUSES];
@@ -195,7 +196,8 @@ export async function installationRoutes(app: FastifyInstance) {
     }
 
     const current = installationForm(inst, { withSecrets: true }).form;
-    const body = (request.body as { configuration?: OnboardingForm } | undefined)?.configuration;
+    const body = formBody((request.body as { configuration?: unknown } | undefined)?.configuration, null);
+    if (!body) return reply.code(400).send({ message: "Send the changed configuration as a JSON object of its fields." });
     // A change made from one of the person's drafts (the duplicate check):
     // its files come along, and the draft is done with.
     const rawDraft = (request.body as { draftId?: unknown } | undefined)?.draftId;

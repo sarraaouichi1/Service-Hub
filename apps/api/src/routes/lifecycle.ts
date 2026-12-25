@@ -128,7 +128,7 @@ export async function lifecycleRoutes(app: FastifyInstance) {
     let updated: Project;
     try {
       updated = await prisma.$transaction(async (tx) => {
-        await writeProject(tx, project.id, version, data);
+        await writeProject(tx, project.id, version ?? project.version, data);
         await recordEvent(tx, {
           projectId: project.id, kind: ACTION_KIND[action], actor: user,
           fromStatus: project.status, toStatus: target, message, sections: action === "send-back" ? sections : [],
@@ -202,7 +202,7 @@ export async function lifecycleRoutes(app: FastifyInstance) {
     let updated: Project;
     try {
       updated = await prisma.$transaction(async (tx) => {
-        await writeProject(tx, project.id, parsed.data.version, data);
+        await writeProject(tx, project.id, parsed.data.version ?? project.version, data);
         await recordEvent(tx, {
           projectId: project.id, kind: "resubmitted", actor: user,
           fromStatus: project.status, toStatus: target,

@@ -264,8 +264,17 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   so an autosave plus a click never make two drafts. Use `useSaveDraft` from
   `context/useSaveDraft.ts`.
 - **Submit names the draft** (`/projects/submit?draft=ID`): its stored
-  credentials are folded back in and only that draft is removed. The old
-  `/draft` endpoints remain as an alias for the latest draft, for scripts.
+  credentials are folded back in and only that draft is removed. **No draft
+  named, no draft used**: taking the latest one instead filled a never-saved
+  form's blank credentials from another customer's draft, moved its files and
+  deleted it. The old `/draft` endpoints remain as an alias for the latest
+  draft, for scripts — but a submission must name its draft.
+- **Every write to a project is held to a version** (`writeProject`): the
+  caller's, or else the one the route read and checked its transitions
+  against. Cancellations' withdraw and confirmations claim their write with a
+  conditional `updateMany` like the daily check (`CancellationMoved` → 409).
+- **Bodies that should be a form are checked to be an object** (`formBody`,
+  routes/drafts.ts): drafts, submit, change requests answer 400, not 500.
 - **Before a new onboarding is submitted, its operator ID is looked up**
   (`/onboarding/duplicates`, `useDuplicateGate`). Matches are described only to
   someone who may see them; for anyone else, just that they exist. A match can
