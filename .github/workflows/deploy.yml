@@ -11,8 +11,10 @@
 #
 # Per GitHub environment (Settings -> Environments: dev, preprod, prod), as
 # variables, not secrets (none of them is confidential):
-#   AWS_ROLE_ARN     role this workflow assumes (trusts token.actions.githubusercontent.com
-#                    for this repository and environment; mapped in the cluster's aws-auth)
+#   AWS_ROLE_ARN     role this workflow assumes; trusts the OIDC issuer for this
+#                    repository and environment (token.actions.<subdomain>.ghe.com
+#                    on GHE.com, token.actions.githubusercontent.com on github.com)
+#                    and is mapped in the cluster's aws-auth
 #   ECR_REGISTRY     e.g. 443370716679.dkr.ecr.eu-west-1.amazonaws.com
 #   EKS_CLUSTER      e.g. EKSCluster-H6oMrqus1H6b
 #   K8S_NAMESPACE    e.g. service

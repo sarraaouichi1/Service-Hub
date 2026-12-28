@@ -38,19 +38,26 @@ Preprod and prod: the same steps on their instance; a dedicated instance is not
 required.
 
 Connect as the instance's master user from inside the VPC, for example from a
-throwaway pod in the cluster:
+throwaway pod in the cluster. The master user's name is on the instance's
+Configuration tab in the RDS console; its password is not in Secrets Manager
+(`MasterUserSecret` is empty on the dev instance), so it comes from whoever
+created the instance. `postgres` is a database every RDS instance has:
 
 ```bash
 kubectl -n service run psql --rm -it --restart=Never --image=postgres:16-alpine -- \
-  psql "host=<endpoint> port=5432 dbname=shared user=masterAdmin sslmode=require"
+  psql "host=<endpoint> port=5432 dbname=postgres user=<master user> sslmode=require"
 ```
 
 Generate the password first (`openssl rand -base64 32 | tr -d '/+='`: letters
-and digits only, so it needs no escaping in the connection string), then run:
+and digits only, so it needs no escaping in the connection string), then run the
+SQL below. The password is set with psql's `\password`, which sends only its
+hash: a password written into `CREATE ROLE` would land in the instance's logs
+(CloudWatch) whenever `log_statement` records DDL.
 
 ```sql
 -- The app's login. 20 connections is far above what it uses (5, see below).
-CREATE ROLE servicehub LOGIN PASSWORD '<generated password>' CONNECTION LIMIT 20;
+CREATE ROLE servicehub LOGIN CONNECTION LIMIT 20;
+\password servicehub
 
 -- On RDS the master user is not a superuser: it must be a member of a role to
 -- create a database owned by it.
@@ -67,7 +74,7 @@ REVOKE ALL ON SCHEMA public FROM PUBLIC;
 ```
 
 That is all: no extensions, no other grants. The app creates and changes its
-own tables (24 migrations so far, applied by the api when it starts) and keeps
+own tables (23 migrations so far, applied by the api when it starts) and keeps
 its own bookkeeping table `_prisma_migrations`. Never create, alter or drop
 tables by hand.
 
@@ -120,7 +127,7 @@ Both images build from the repository root, for the cluster's x86_64 nodes:
 
 ```bash
 REG=443370716679.dkr.ecr.eu-west-1.amazonaws.com
-TAG=$(git rev-parse --short HEAD)
+TAG=$(git rev-parse HEAD)   # the full commit, as CI and the pipeline tag
 aws ecr get-login-password --region eu-west-1 | docker login --username AWS --password-stdin $REG
 docker build --platform linux/amd64 -f apps/api/Dockerfile --build-arg APP_VERSION=$TAG -t $REG/service-hub/api:$TAG .
 docker build --platform linux/amd64 -f apps/web/Dockerfile -t $REG/service-hub/web:$TAG .
@@ -233,7 +240,7 @@ provides, per GitHub environment (`dev`, `preprod`, `prod`):
 
 | Variable | Example (dev) |
 | --- | --- |
-| `AWS_ROLE_ARN` | A role trusting `token.actions.githubusercontent.com` for this repository and environment, allowed to push to ECR and mapped in the cluster's `aws-auth` |
+| `AWS_ROLE_ARN` | A role trusting the GitHub OIDC issuer (`token.actions.<subdomain>.ghe.com` on the company GHE, `token.actions.githubusercontent.com` on github.com) for this repository and environment, allowed to push to ECR and mapped in the cluster's `aws-auth` |
 | `ECR_REGISTRY` | `443370716679.dkr.ecr.eu-west-1.amazonaws.com` |
 | `EKS_CLUSTER` | `EKSCluster-H6oMrqus1H6b` |
 | `K8S_NAMESPACE` | `service` |
@@ -258,10 +265,12 @@ March 2026 (GHSA-69fq-xp46-6x23).
 - **Upload a file through the WAF.** AWS's common rule set (a usual part of a
   platform web ACL) blocks request bodies over 8 KB by default
   (`SizeRestrictions_BODY`). If it is in `WebACLWAF`, every attachment and
-  Excel import fails with 403 while everything else works. On dev, attach a
-  5 MB PDF to a draft and import a filled sheet. If either is refused, DevOps
-  adds a scope-down or label rule for `/api/drafts/` (uploads and imports)
-  rather than switching the rule off.
+  Excel import fails with 403 while everything else works, and so does any
+  form over 8 KB (a request with several car parks). On dev, attach a 5 MB PDF
+  to a draft, import a filled sheet and submit a request with three car parks.
+  If any is refused, DevOps adds a scope-down or label rule exempting `/api/`
+  from that one rule rather than switching it off: the API caps every body
+  itself (1 MB for a form, 20 MB for a file).
 - **Alarms.** At least: the ALB target group has an unhealthy target, or 5xx
   answers above a few per minute; the database's free storage under 10 GB; the
   api pod restarting (`kube_pod_container_status_restarts_total`, or Container
