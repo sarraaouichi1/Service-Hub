@@ -5,7 +5,7 @@ import { z } from "zod";
 import { passwordSchema } from "@service-hub/shared";
 import { prisma } from "../db.js";
 import { hashPassword } from "../auth/password.js";
-import { revokeAllSessions, toAuthUser } from "../auth/session.js";
+import { awaitsActivation, revokeAllSessions, toAuthUser } from "../auth/session.js";
 import { requirePermission } from "../rbac/guard.js";
 import { issueActivationLink } from "../auth/activation.js";
 
@@ -55,10 +55,12 @@ function invalid(issues: z.ZodError["issues"]) {
 
 /** Refuse a change that would leave nobody able to administer the platform. */
 async function wouldOrphanAdmins(userId: string): Promise<boolean> {
-  const admins = await prisma.user.findMany({
+  // An administrator who never chose a password can't sign in, so isn't one
+  // who could administer anything.
+  const admins = (await prisma.user.findMany({
     where: { roles: { has: "Admin" }, status: "active" },
-    select: { id: true },
-  });
+    select: { id: true, issuer: true, passwordHash: true },
+  })).filter((admin) => !awaitsActivation(admin));
   return admins.length <= 1 && admins.some((admin) => admin.id === userId);
 }
 
@@ -128,10 +130,13 @@ export async function userRoutes(app: FastifyInstance) {
     async (request, reply) => {
       const target = await prisma.user.findUnique({ where: { id: request.params.id } });
       if (!target) return reply.code(404).send({ message: "No such user" });
-      if (target.status !== "pending") {
+      if (!awaitsActivation(target)) {
         return reply.code(409).send({ message: "This account is already active — it doesn't need an invitation link" });
       }
       const invitation = await prisma.$transaction(async (tx) => {
+        // Back to pending, which is what lets the link work: an account set
+        // active without a password (before v1.18) gets its way in again.
+        if (target.status !== "pending") await tx.user.update({ where: { id: target.id }, data: { status: "pending" } });
         const link = await issueActivationLink(target.id, tx);
         await auditRequest(request, { action: "user.invite-resent", targetType: "user", targetId: target.id, targetName: target.name }, tx);
         return link;
@@ -151,6 +156,12 @@ export async function userRoutes(app: FastifyInstance) {
 
       const target = await prisma.user.findUnique({ where: { id: request.params.id } });
       if (!target) return reply.code(404).send({ message: "No such user" });
+      // Only the person activates their account, by choosing a password through
+      // the link. Marked active by someone else, it can't sign in and its link
+      // stops working.
+      if (parsed.data.status === "active" && awaitsActivation(target)) {
+        return reply.code(409).send({ message: `${target.name} hasn't accepted the invitation yet. The account becomes active when they choose a password; send them a new invitation link instead.` });
+      }
 
       const roles = parsed.data.roles ?? target.roles;
       const countries = parsed.data.countries ?? target.countries;
@@ -206,10 +217,12 @@ export async function userRoutes(app: FastifyInstance) {
       if (await wouldOrphanAdmins(target.id)) {
         return reply.code(409).send({ message: "This is the last active administrator" });
       }
-      // Only an invitation nobody has accepted: an account that was used is
-      // named on requests, steps and comments, and stays as their history.
-      // Deactivating it ends its access just as well and can be undone.
-      if (target.status !== "pending" || target.lastLoginAt) {
+      // Only an account nobody has used: never signed in, nothing submitted.
+      // One that was used is named on requests, steps and comments, and stays
+      // as their history; deactivating it ends its access just as well and can
+      // be undone. Its stored status doesn't decide: before v1.18 an invitation
+      // could be marked active without ever being accepted.
+      if (target.lastLoginAt || (await prisma.project.count({ where: { createdById: target.id } })) > 0) {
         return reply.code(409).send({ message: "This account has been used, so it can't be deleted. Deactivate it instead: that ends its access and keeps its history." });
       }
 

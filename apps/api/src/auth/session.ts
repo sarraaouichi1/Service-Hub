@@ -36,6 +36,7 @@ export async function createSession(userId: string, userAgent?: string) {
 type UserRow = {
   id: string; email: string; name: string; initials: string; partner: string;
   color: string; status: string; roles: string[]; issuer: string;
+  passwordHash?: string | null;
   lastLoginAt?: Date | null;
   username?: string | null;
   phone?: string | null;
@@ -63,6 +64,15 @@ export function modulePermissions(roles: UserRole[], modules: { patch: boolean }
 }
 
 /** Shape a database row the way the client expects, deriving permissions from roles. */
+/**
+ * A local account nobody has activated: no password chosen yet. Its stored
+ * status may still say "active" — before v1.18 User management offered
+ * Activate on an invitation, which set that without a password and left the
+ * person locked out with a link that no longer worked.
+ */
+export const awaitsActivation = (user: { issuer: string; passwordHash?: string | null }) =>
+  user.issuer === "local" && !user.passwordHash;
+
 export function toAuthUser(user: UserRow): AuthUser {
   const roles = user.roles as UserRole[];
   return {
@@ -80,6 +90,7 @@ export function toAuthUser(user: UserRow): AuthUser {
     issuer: user.issuer,
     customerId: user.customerId ?? null,
     lastLoginAt: user.lastLoginAt ? user.lastLoginAt.toISOString() : null,
+    awaitingActivation: awaitsActivation(user),
     username: user.username ?? user.email.split("@")[0] ?? "user",
     phone: user.phone ?? undefined,
     jobTitle: user.jobTitle ?? undefined,

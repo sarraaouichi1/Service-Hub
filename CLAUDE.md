@@ -178,11 +178,19 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   from the same permission).
 - **The last active administrator cannot be demoted, deactivated or deleted**, and
   nobody can delete their own account.
-- **Only an invitation nobody accepted can be deleted** (pending, never signed
-  in: a typo, a duplicate). An account that was used is named on requests,
-  steps and comments, so it is deactivated instead, which ends its access and
-  can be undone. The server refuses the rest (409); User management draws the
-  bin only on pending rows, with the confirmation on a line of its own.
+- **Only an account nobody used can be deleted**: never signed in and no
+  request submitted (a typo, a duplicate, an invitation left lying). One that
+  was used is named on requests, steps and comments, so it is deactivated
+  instead, which ends its access and can be undone. The server refuses the rest
+  (409); User management draws the bin only where `lastLoginAt` is empty, with
+  the confirmation on a line of its own.
+- **Only the person activates an account**, by choosing a password through the
+  invitation link. `awaitsActivation` (a local account without a password) is
+  sent as `awaitingActivation`: such a row reads "Pending invite" whatever its
+  status, offers a new link and no Activate, and PATCH `status: "active"` on it
+  is a 409. Before v1.18 Activate set such accounts active without a password,
+  which also killed their link; a new link puts them back to pending. They
+  don't count as administrators for `wouldOrphanAdmins`.
 - **The web app always calls same-origin `/api`.** nginx proxies it in the
   container, Vite in dev. That keeps the session cookie first-party. Never point
   the client at an absolute API URL.

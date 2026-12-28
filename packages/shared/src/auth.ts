@@ -30,6 +30,11 @@ export interface AuthUser {
   customerId?: number | null;
   /** ISO timestamp of the last successful sign-in, or null for an account that never has. */
   lastLoginAt?: string | null;
+  /**
+   * A local account whose person hasn't chosen a password yet, whatever its
+   * stored status: only the invitation link activates it.
+   */
+  awaitingActivation?: boolean;
   username?: string | null;
   phone?: string | null;
   jobTitle?: string | null;

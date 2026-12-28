@@ -13,6 +13,13 @@ import { countriesText, exportCountryAccess, needsCountryCheck, type CountryChoi
 type Invite = InviteDraft & CountryChoice;
 const EMPTY_INVITE: Invite = { name: "", email: "", role: "Customer", partner: "", countries: [], allCountries: false };
 
+/**
+ * An account waiting for its person to choose a password reads as a pending
+ * invitation whatever its stored status: before v1.18 "Activate" could mark
+ * one active without a password.
+ */
+const shownStatus = (u: AuthUser) => (u.awaitingActivation ? "pending" : u.status);
+
 /** "Today, 09:14" is friendlier than an ISO string for a table you scan. */
 function formatLastLogin(iso: string | null | undefined): string {
   if (!iso) return "Never";
@@ -58,15 +65,16 @@ export function AdminUsers() {
   const resendLink = (user: { id: string; name: string; email: string }) =>
     issueLink.mutate(user.id, { onSuccess: (invitation) => setIssued({ name: user.name, email: user.email, invitation }) });
 
-  // Only invitations nobody accepted (a typo, a duplicate): an account that
-  // was used keeps its history and is deactivated instead. The server holds
-  // the same rule; this only decides where the button is drawn.
+  // Only accounts nobody has used (never signed in: a typo, a duplicate, an
+  // invitation left lying): one that was used keeps its history and is
+  // deactivated instead. The server holds the same rule, and also refuses an
+  // account that has requests; this only decides where the button is drawn.
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const deleteUser = useDeleteUser({
-    onError: (error) => setFailure(error instanceof ApiError ? error.message : "Couldn't delete that invitation"),
+    onError: (error) => setFailure(error instanceof ApiError ? error.message : "Couldn't delete that account"),
     onSuccess: () => { setConfirmDelete(null); setFailure(null); },
   });
-  const deletable = (u: AuthUser) => u.status === "pending" && !u.lastLoginAt;
+  const deletable = (u: AuthUser) => !u.lastLoginAt;
 
   const saveCountries = useUpdateUser({
     onError: (error) => setCountryError(error instanceof ApiError ? error.message : "Couldn't save the countries"),
@@ -150,9 +158,9 @@ export function AdminUsers() {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginBottom: 20 }}>
         {[
           { label: "Total Users", value: users.length, color: "var(--navy)" },
-          { label: "Active", value: users.filter(u => u.status === "active").length, color: "var(--green)" },
+          { label: "Active", value: users.filter(u => shownStatus(u) === "active").length, color: "var(--green)" },
           { label: "Customers / Operators", value: users.filter(u => u.roles.includes("Customer")).length, color: "var(--blue)" },
-          { label: "Pending", value: users.filter(u => u.status === "pending").length, color: "var(--amber)" },
+          { label: "Pending", value: users.filter(u => shownStatus(u) === "pending").length, color: "var(--amber)" },
         ].map((s, i) => (
           <div key={i} style={{ background: "var(--color-surface)", border: "1px solid var(--gray-200)", borderRadius: 8, padding: "14px 18px" }}>
             <div style={{ fontSize: 11, fontWeight: 700, color: "var(--gray-400)", textTransform: "uppercase", letterSpacing: "0.8px" }}>{s.label}</div>
@@ -210,8 +218,8 @@ export function AdminUsers() {
               <div style={{ width: 34, height: 34, borderRadius: "50%", background: "var(--blue-mid)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 700, color: "var(--blue)", flexShrink: 0 }}>{u.initials}</div>
               <div>
                 <div style={{ fontSize: 13, fontWeight: 600, color: "var(--navy)" }}>{u.name}</div>
-                <div style={{ fontSize: 11, color: u.status === "active" ? "var(--green)" : u.status === "pending" ? "var(--amber)" : "var(--gray-400)", fontWeight: 500 }}>
-                  {u.status === "active" ? "● Active" : u.status === "pending" ? "◌ Pending invite" : "○ Inactive"}
+                <div style={{ fontSize: 11, color: shownStatus(u) === "active" ? "var(--green)" : shownStatus(u) === "pending" ? "var(--amber)" : "var(--gray-400)", fontWeight: 500 }}>
+                  {shownStatus(u) === "active" ? "● Active" : shownStatus(u) === "pending" ? "◌ Pending invite" : "○ Inactive"}
                 </div>
               </div>
             </div>
@@ -232,27 +240,30 @@ export function AdminUsers() {
             </div>
             <div style={{ fontSize: 12, color: "var(--gray-400)" }}>{formatLastLogin(u.lastLoginAt)}</div>
             <div style={{ display: "flex", gap: 6 }}>
-              {u.status === "pending" && (
+              {u.awaitingActivation && (
                 <button type="button" className="btn btn-ghost btn-icon btn-sm" title="Copy a new invitation link" aria-label={`New invitation link for ${u.name}`}
                   onClick={() => resendLink(u)}>
                   <Icon name="mail" size={14} />
                 </button>
               )}
-              <button style={{ background: "none", border: "none", cursor: "pointer", fontSize: 11, color: "var(--gray-400)", fontWeight: 600, padding: "3px 6px", borderRadius: 5 }}
-                onClick={() => toggleUserStatus(u.id, u.status)} title={u.status === "active" ? "Deactivate" : "Activate"}
-                aria-label={`${u.status === "active" ? "Deactivate" : "Activate"} ${u.name}`}>
-                <Icon name={u.status === "active" ? "lock" : "check"} size={14} />
-              </button>
+              {/* Only the person activates an invitation, by choosing a password. */}
+              {!u.awaitingActivation && (
+                <button style={{ background: "none", border: "none", cursor: "pointer", fontSize: 11, color: "var(--gray-400)", fontWeight: 600, padding: "3px 6px", borderRadius: 5 }}
+                  onClick={() => toggleUserStatus(u.id, u.status)} title={u.status === "active" ? "Deactivate" : "Activate"}
+                  aria-label={`${u.status === "active" ? "Deactivate" : "Activate"} ${u.name}`}>
+                  <Icon name={u.status === "active" ? "lock" : "check"} size={14} />
+                </button>
+              )}
               {deletable(u) && (
-                <button type="button" className="btn btn-ghost btn-icon btn-sm" title="Delete this invitation (never accepted)"
-                  aria-label={`Delete the invitation for ${u.name}`} aria-expanded={confirmDelete === u.id} onClick={() => setConfirmDelete(u.id)}>
+                <button type="button" className="btn btn-ghost btn-icon btn-sm" title="Delete this account (never signed in)"
+                  aria-label={`Delete the account of ${u.name}`} aria-expanded={confirmDelete === u.id} onClick={() => setConfirmDelete(u.id)}>
                   <Icon name="trash" size={14} />
                 </button>
               )}
             </div>
             {deletable(u) && confirmDelete === u.id && (
-              <div className="draft-confirm user-delete-confirm" role="group" aria-label={`Confirm deleting the invitation for ${u.name}`}>
-                Delete the invitation for {u.email}? It can't be undone.
+              <div className="draft-confirm user-delete-confirm" role="group" aria-label={`Confirm deleting the account of ${u.name}`}>
+                Delete {u.email}? It has never signed in. This can't be undone.
                 <button type="button" className="btn btn-danger btn-sm" disabled={deleteUser.isPending} onClick={() => deleteUser.mutate(u.id)}>
                   {deleteUser.isPending ? "Deleting…" : "Delete"}
                 </button>

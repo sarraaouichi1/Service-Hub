@@ -548,6 +548,21 @@ async function main() {
   check("nor once deactivated", (await call(`/api/users/${zedId}`, { method: "DELETE", cookie: admin.cookie })).status, 409);
   await prisma.user.deleteMany({ where: { email: "z@y.com" } });
 
+  // ── An invitation can't be marked active by someone else ────────────────
+  const stuck = await call("/api/users", { method: "POST", cookie: admin.cookie, body: JSON.stringify({ email: "stuck@exmaple.com", name: "Stuck Test", roles: ["Customer"] }) });
+  const stuckId = (stuck.body?.user as { id: string }).id;
+  check("a new invitation awaits activation", (stuck.body?.user as { awaitingActivation: boolean }).awaitingActivation, true);
+  check("an administrator can't activate it", (await call(`/api/users/${stuckId}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ status: "active" }) })).status, 409);
+  // One left "active" without a password by an earlier version gets a new link back to pending.
+  await prisma.user.update({ where: { id: stuckId }, data: { status: "active" } });
+  const relink = await call(`/api/users/${stuckId}/activation-link`, { method: "POST", cookie: admin.cookie });
+  check("an account left active without a password gets a new link", relink.status, 200);
+  check("which puts it back to pending", (await prisma.user.findUniqueOrThrow({ where: { id: stuckId } })).status, "pending");
+  const stuckToken = (relink.body?.invitation as { activationPath: string }).activationPath.split("token=")[1];
+  check("and the link works", (await call(`/api/auth/activation?token=${stuckToken}`)).body?.email, "stuck@exmaple.com");
+  await prisma.user.update({ where: { id: stuckId }, data: { status: "active" } });
+  check("such an account can be deleted, never having signed in", (await call(`/api/users/${stuckId}`, { method: "DELETE", cookie: admin.cookie })).status, 204);
+
   // ── An invitation nobody accepted can be deleted ─────────────────────────
   const typo = await call("/api/users", { method: "POST", cookie: admin.cookie, body: JSON.stringify({ email: "typo@exmaple.com", name: "Typo Test", roles: ["Customer"] }) });
   const typoId = (typo.body?.user as { id: string }).id;
