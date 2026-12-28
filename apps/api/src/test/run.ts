@@ -543,7 +543,18 @@ async function main() {
   check("the link works only once", (await call("/api/auth/activate", { method: "POST", body: JSON.stringify({ token, password: "Another-good-pass2" }) })).status, 410);
   const zedId = (await prisma.user.findUniqueOrThrow({ where: { email: "z@y.com" } })).id;
   check("an active account needs no new link", (await call(`/api/users/${zedId}/activation-link`, { method: "POST", cookie: admin.cookie })).status, 409);
+  check("an account that was used can't be deleted", (await call(`/api/users/${zedId}`, { method: "DELETE", cookie: admin.cookie })).status, 409);
+  await call(`/api/users/${zedId}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ status: "inactive" }) });
+  check("nor once deactivated", (await call(`/api/users/${zedId}`, { method: "DELETE", cookie: admin.cookie })).status, 409);
   await prisma.user.deleteMany({ where: { email: "z@y.com" } });
+
+  // ── An invitation nobody accepted can be deleted ─────────────────────────
+  const typo = await call("/api/users", { method: "POST", cookie: admin.cookie, body: JSON.stringify({ email: "typo@exmaple.com", name: "Typo Test", roles: ["Customer"] }) });
+  const typoId = (typo.body?.user as { id: string }).id;
+  check("someone without user:write can't delete it", (await call(`/api/users/${typoId}`, { method: "DELETE", cookie: (await login(SALES)).cookie })).status, 403);
+  check("a pending invitation can be deleted", (await call(`/api/users/${typoId}`, { method: "DELETE", cookie: admin.cookie })).status, 204);
+  check("it is gone", await prisma.user.count({ where: { email: "typo@exmaple.com" } }), 0);
+  check("and the deletion is in the audit log", (await prisma.auditEntry.count({ where: { action: "user.deleted", targetId: typoId } })) > 0, true);
 
   // ── v1.2: saved All Projects view ──────────────────────────────────────
   const viewer = (await login(SALES)).cookie;

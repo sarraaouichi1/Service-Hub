@@ -178,6 +178,11 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   from the same permission).
 - **The last active administrator cannot be demoted, deactivated or deleted**, and
   nobody can delete their own account.
+- **Only an invitation nobody accepted can be deleted** (pending, never signed
+  in: a typo, a duplicate). An account that was used is named on requests,
+  steps and comments, so it is deactivated instead, which ends its access and
+  can be undone. The server refuses the rest (409); User management draws the
+  bin only on pending rows, with the confirmation on a line of its own.
 - **The web app always calls same-origin `/api`.** nginx proxies it in the
   container, Vite in dev. That keeps the session cookie first-party. Never point
   the client at an absolute API URL.

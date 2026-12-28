@@ -5,7 +5,7 @@ import { ROLE_COLORS, USER_ROLES, roleLabel } from "../../../data/display";
 import { Icon } from "../../../components/Icon";
 import { AsyncSection } from "../../../components/AsyncSection";
 import { ApiError, type Invitation } from "../../../api";
-import { useCreateUser, useIssueActivationLink, useUpdateUser, useUsers } from "../../../queries";
+import { useCreateUser, useDeleteUser, useIssueActivationLink, useUpdateUser, useUsers } from "../../../queries";
 import { InvitationDialog } from "./InvitationDialog";
 import { CountriesDialog, CountryPicker } from "./CountryAccess";
 import { countriesText, exportCountryAccess, needsCountryCheck, type CountryChoice } from "./countries";
@@ -57,6 +57,16 @@ export function AdminUsers() {
   });
   const resendLink = (user: { id: string; name: string; email: string }) =>
     issueLink.mutate(user.id, { onSuccess: (invitation) => setIssued({ name: user.name, email: user.email, invitation }) });
+
+  // Only invitations nobody accepted (a typo, a duplicate): an account that
+  // was used keeps its history and is deactivated instead. The server holds
+  // the same rule; this only decides where the button is drawn.
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const deleteUser = useDeleteUser({
+    onError: (error) => setFailure(error instanceof ApiError ? error.message : "Couldn't delete that invitation"),
+    onSuccess: () => { setConfirmDelete(null); setFailure(null); },
+  });
+  const deletable = (u: AuthUser) => u.status === "pending" && !u.lastLoginAt;
 
   const saveCountries = useUpdateUser({
     onError: (error) => setCountryError(error instanceof ApiError ? error.message : "Couldn't save the countries"),
@@ -187,7 +197,7 @@ export function AdminUsers() {
 
       {/* User list */}
       <div style={{ background: "var(--color-surface)", border: "1px solid var(--gray-200)", borderRadius: 10, overflow: "hidden", boxShadow: "var(--shadow-sm)" }}>
-        <div style={{ display: "grid", gridTemplateColumns: "2.3fr 2fr 1.1fr 1.1fr 1.6fr 1fr 80px", padding: "10px 18px", background: "var(--gray-50)", borderBottom: "1px solid var(--gray-200)" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "2.3fr 2fr 1.1fr 1.1fr 1.6fr 1fr 104px", padding: "10px 18px", background: "var(--gray-50)", borderBottom: "1px solid var(--gray-200)" }}>
           {["User", "Email", "Role", "Organisation", "Countries", "Last Login", ""].map((h, i) => (
             <div key={i} style={{ fontSize: 11, fontWeight: 700, color: "var(--gray-400)", textTransform: "uppercase", letterSpacing: "0.8px" }}>{h}</div>
           ))}
@@ -195,7 +205,7 @@ export function AdminUsers() {
         <AsyncSection query={query} label="users">
           {() => <>
         {filtered.map((u, i) => (
-          <div key={u.id} style={{ display: "grid", gridTemplateColumns: "2.3fr 2fr 1.1fr 1.1fr 1.6fr 1fr 80px", padding: "12px 18px", borderBottom: i < filtered.length - 1 ? "1px solid var(--gray-100)" : "none", alignItems: "center" }}>
+          <div key={u.id} style={{ display: "grid", gridTemplateColumns: "2.3fr 2fr 1.1fr 1.1fr 1.6fr 1fr 104px", padding: "12px 18px", borderBottom: i < filtered.length - 1 ? "1px solid var(--gray-100)" : "none", alignItems: "center" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <div style={{ width: 34, height: 34, borderRadius: "50%", background: "var(--blue-mid)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 700, color: "var(--blue)", flexShrink: 0 }}>{u.initials}</div>
               <div>
@@ -229,10 +239,26 @@ export function AdminUsers() {
                 </button>
               )}
               <button style={{ background: "none", border: "none", cursor: "pointer", fontSize: 11, color: "var(--gray-400)", fontWeight: 600, padding: "3px 6px", borderRadius: 5 }}
-                onClick={() => toggleUserStatus(u.id, u.status)} title={u.status === "active" ? "Deactivate" : "Activate"}>
+                onClick={() => toggleUserStatus(u.id, u.status)} title={u.status === "active" ? "Deactivate" : "Activate"}
+                aria-label={`${u.status === "active" ? "Deactivate" : "Activate"} ${u.name}`}>
                 <Icon name={u.status === "active" ? "lock" : "check"} size={14} />
               </button>
+              {deletable(u) && (
+                <button type="button" className="btn btn-ghost btn-icon btn-sm" title="Delete this invitation (never accepted)"
+                  aria-label={`Delete the invitation for ${u.name}`} aria-expanded={confirmDelete === u.id} onClick={() => setConfirmDelete(u.id)}>
+                  <Icon name="trash" size={14} />
+                </button>
+              )}
             </div>
+            {deletable(u) && confirmDelete === u.id && (
+              <div className="draft-confirm user-delete-confirm" role="group" aria-label={`Confirm deleting the invitation for ${u.name}`}>
+                Delete the invitation for {u.email}? It can't be undone.
+                <button type="button" className="btn btn-danger btn-sm" disabled={deleteUser.isPending} onClick={() => deleteUser.mutate(u.id)}>
+                  {deleteUser.isPending ? "Deleting…" : "Delete"}
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setConfirmDelete(null)}>Keep</button>
+              </div>
+            )}
           </div>
         ))}
           </>}

@@ -206,6 +206,12 @@ export async function userRoutes(app: FastifyInstance) {
       if (await wouldOrphanAdmins(target.id)) {
         return reply.code(409).send({ message: "This is the last active administrator" });
       }
+      // Only an invitation nobody has accepted: an account that was used is
+      // named on requests, steps and comments, and stays as their history.
+      // Deactivating it ends its access just as well and can be undone.
+      if (target.status !== "pending" || target.lastLoginAt) {
+        return reply.code(409).send({ message: "This account has been used, so it can't be deleted. Deactivate it instead: that ends its access and keeps its history." });
+      }
 
       await prisma.$transaction(async (tx) => {
         await tx.user.delete({ where: { id: target.id } });
