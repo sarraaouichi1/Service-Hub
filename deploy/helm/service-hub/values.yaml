@@ -11,6 +11,9 @@ image:
   # dev -> preprod -> prod, never rebuilt.
   tag: ""
   pullPolicy: IfNotPresent
+  # Secrets of type kubernetes.io/dockerconfigjson for a private registry
+  # (ECR needs none: the nodes' role pulls). E.g. [ghe-pull] for the GHE one.
+  pullSecrets: []
 
 # The public address, without https://. Required.
 host: ""

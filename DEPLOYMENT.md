@@ -131,6 +131,25 @@ Create the two ECR repositories once (`service-hub/api`, `service-hub/web`).
 Tag with the commit and promote the same images dev → preprod → prod; never
 rebuild per environment.
 
+### Until the ECR repositories exist: the GHE container registry
+
+On the company GHE (GHE.com, data residency), CI also publishes the tested
+images to its own registry, `containers.<subdomain>.ghe.com/<owner>/service-hub-api:<commit>`
+(and `-web`), on every green commit on `main`. The cluster pulls them with a
+read-only token:
+
+1. On GHE: Settings → Developer settings → Personal access tokens (classic) →
+   a token with only `read:packages`, expiring in 30 days.
+2. `kubectl -n service create secret docker-registry ghe-pull --docker-server=containers.<subdomain>.ghe.com --docker-username=<your GHE user> --docker-password=<the token>`
+3. Install with `values-dev-ghe.yaml` on top of `values-dev.yaml` and
+   `--set image.registry=containers.<subdomain>.ghe.com` (it also turns on the
+   test-only database, `devDatabase`).
+
+The token is personal: replace it with ECR (no pull secret needed) as soon as
+the repositories exist. On GHE.com, GitHub Actions' OIDC tokens come from
+`https://token.actions.<subdomain>.ghe.com`, not `token.actions.githubusercontent.com`:
+the deploy role's trust policy must name that issuer.
+
 ## 4. Install or upgrade with Helm
 
 ```bash

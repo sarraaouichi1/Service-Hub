@@ -1,0 +1,16 @@
+# Dev, with the images from the company GHE's container registry instead of
+# ECR (until the ECR repositories exist). Used on top of values-dev.yaml:
+#   helm upgrade --install service-hub deploy/helm/service-hub -n service \
+#     -f deploy/helm/service-hub/values-dev.yaml \
+#     -f deploy/helm/service-hub/values-dev-ghe.yaml \
+#     --set image.registry=containers.<subdomain>.ghe.com --set image.tag=<commit>
+# CI publishes them there on every green commit on main (ci.yml, images job).
+# The pull secret ghe-pull is created by hand (DEPLOYMENT.md).
+image:
+  pullSecrets: [ghe-pull]
+api:
+  repository: aouichi-sarra/service-hub-api
+web:
+  repository: aouichi-sarra/service-hub-web
+devDatabase:
+  enabled: true

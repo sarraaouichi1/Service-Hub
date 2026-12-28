@@ -27,6 +27,7 @@ spec:
     spec:
       restartPolicy: Never
       {{- include "sh.podSecurity" . | nindent 6 }}
+      {{- include "sh.pullSecrets" . | nindent 6 }}
       volumes:
         - name: tmp
           emptyDir: { sizeLimit: 64Mi }

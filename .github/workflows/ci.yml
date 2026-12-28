@@ -115,6 +115,11 @@ jobs:
     name: Build container images
     runs-on: ubuntu-latest
     needs: checks
+    # packages: write only to publish the tested images to the company GHE's
+    # container registry, below.
+    permissions:
+      contents: read
+      packages: write
     # The images are started as the cluster runs them, against a real database.
     services:
       postgres:
@@ -230,6 +235,26 @@ jobs:
           path: images/
           retention-days: 14
           compression-level: 6
+      # On the company GHE (GHE.com, data residency) the tested images also go
+      # to its own container registry, containers.<subdomain>.ghe.com, so the
+      # cluster can pull them before the ECR repositories exist. The workflow's
+      # token is valid there (it is the same GHE), unlike on github.com.
+      - name: Publish to the GHE container registry
+        if: endsWith(github.server_url, '.ghe.com') && github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -eu
+          REGISTRY="containers.${GITHUB_SERVER_URL#https://}"
+          OWNER="$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')"
+          echo "$TOKEN" | docker login "$REGISTRY" -u "$GITHUB_ACTOR" --password-stdin
+          for part in api web; do
+            target="$REGISTRY/$OWNER/service-hub-$part:${{ github.sha }}"
+            docker tag "service-hub-$part:${{ github.sha }}" "$target"
+            docker push "$target"
+            echo "- \`$target\`" >> "$GITHUB_STEP_SUMMARY"
+          done
+          docker logout "$REGISTRY"
 
   helm:
     name: Helm chart
@@ -241,6 +266,8 @@ jobs:
       - run: helm template service-hub deploy/helm/service-hub -n service -f deploy/helm/service-hub/values-dev.yaml --set image.tag=ci > /tmp/rendered.yaml
       # The migration Job with two api replicas and the NetworkPolicy must render too.
       - run: helm template service-hub deploy/helm/service-hub -n service -f deploy/helm/service-hub/values-dev.yaml --set image.tag=ci --set migrations.mode=job --set api.replicas=2 --set networkPolicy.enabled=true --set 'networkPolicy.databaseCidrs={10.23.118.0/24}' > /dev/null
+      # Dev with the images from the GHE registry and the test database.
+      - run: helm template service-hub deploy/helm/service-hub -n service -f deploy/helm/service-hub/values-dev.yaml -f deploy/helm/service-hub/values-dev-ghe.yaml --set image.registry=containers.example.ghe.com --set image.tag=ci > /dev/null
       # The test-only database must render too.
       - run: helm template service-hub deploy/helm/service-hub -n service -f deploy/helm/service-hub/values-dev.yaml --set image.tag=ci --set devDatabase.enabled=true > /dev/null
       # Settings that would make a broken release must be refused.

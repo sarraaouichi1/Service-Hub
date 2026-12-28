@@ -39,6 +39,7 @@ spec:
     spec:
       terminationGracePeriodSeconds: 30
       {{- include "sh.podSecurity" . | nindent 6 }}
+      {{- include "sh.pullSecrets" . | nindent 6 }}
       {{- if gt (int .Values.api.replicas) 1 }}
       # Replicas on different nodes, so one Spot replacement takes one of them.
       topologySpreadConstraints:
