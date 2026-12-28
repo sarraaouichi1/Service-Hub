@@ -76,6 +76,12 @@ devDatabase:
   size: 5Gi
   # Empty = the cluster's default storage class.
   storageClass: ""
+  # A nightly pg_dump onto a volume of its own, the last `keep` kept.
+  backup:
+    enabled: true
+    schedule: "30 1 * * *"
+    keep: 7
+    size: 5Gi
 
 # Plain settings (not secret). See .env.production.example for each one.
 config:

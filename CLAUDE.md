@@ -762,6 +762,12 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   cluster has the External Secrets Operator but no SecretStore, so
   `values-dev.yaml` reads a Secret created by hand. No `helm` binary here: CI's
   `helm` job lints and renders it, and checks that unsafe settings are refused.
+- **The test database (`devDatabase`) is dev's stand-in for RDS** until DevOps
+  create it, with images from the GHE registry (`values-dev-ghe.yaml`). Its
+  CronJob dumps it nightly onto a volume of its own (`helm.sh/resource-policy:
+  keep`), last 7 kept; a dump is written as `.part` and renamed when complete,
+  so a cut-off one never replaces a good one. `deploy/dev/backup-shell.yaml`
+  mounts that volume to list, copy or restore. It refuses `networkPolicy`.
 - **Pods run hardened** (`sh.podSecurity` / `sh.containerSecurity`): runAsNonRoot,
   read-only root file system, all capabilities dropped. The images therefore run
   as numeric users (api `USER 10001`, web `nginxinc/nginx-unprivileged`, uid

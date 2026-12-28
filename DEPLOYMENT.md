@@ -163,6 +163,43 @@ the repositories exist. On GHE.com, GitHub Actions' OIDC tokens come from
 `https://token.actions.<subdomain>.ghe.com`, not `token.actions.githubusercontent.com`:
 the deploy role's trust policy must name that issuer.
 
+### The test database and its nightly backup
+
+With `devDatabase.enabled`, the chart runs a PostgreSQL 16 inside the cluster
+(StatefulSet `service-hub-db`, one `gp2` volume) and, unless
+`devDatabase.backup.enabled=false`, a CronJob `service-hub-db-backup` that
+dumps it every night at 01:30 UTC onto its own volume
+`service-hub-db-backups`, keeping the last 7. That volume is kept by
+`helm uninstall`. It is a test environment's safety net, not RDS: both volumes
+are in one availability zone.
+
+Take a backup now (before a risky step, or to test it):
+
+```bash
+kubectl -n service create job --from=cronjob/service-hub-db-backup backup-now
+kubectl -n service logs -f job/backup-now          # ends with "Backups kept:" and the list
+kubectl -n service delete job backup-now
+```
+
+List, copy or restore through a short-lived pod with the backup volume
+mounted (`deploy/dev/backup-shell.yaml`). The volume attaches to one node at a
+time, so if the pod waits in ContainerCreating, a backup job is running:
+
+```bash
+kubectl -n service apply -f deploy/dev/backup-shell.yaml
+kubectl -n service exec backup-shell -- ls -l /backups
+# a copy on your PC:
+kubectl -n service cp backup-shell:/backups/<file>.dump ./<file>.dump
+# restore: stop the api first, so nothing writes while the tables are replaced
+kubectl -n service scale deploy/service-hub-api --replicas=0
+kubectl -n service exec backup-shell -- pg_restore --clean --if-exists --no-owner -d servicehub /backups/<file>.dump
+kubectl -n service scale deploy/service-hub-api --replicas=1
+kubectl -n service delete pod backup-shell
+```
+
+The test database can't be combined with `networkPolicy.enabled` (the api's
+policy only reaches `databaseCidrs`); the chart refuses it.
+
 ## 4. Install or upgrade with Helm
 
 ```bash

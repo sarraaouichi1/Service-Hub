@@ -269,7 +269,11 @@ jobs:
       # Dev with the images from the GHE registry and the test database.
       - run: helm template service-hub deploy/helm/service-hub -n service -f deploy/helm/service-hub/values-dev.yaml -f deploy/helm/service-hub/values-dev-ghe.yaml --set image.registry=containers.example.ghe.com --set image.tag=ci > /dev/null
       # The test-only database must render too.
-      - run: helm template service-hub deploy/helm/service-hub -n service -f deploy/helm/service-hub/values-dev.yaml --set image.tag=ci --set devDatabase.enabled=true > /dev/null
+      - run: helm template service-hub deploy/helm/service-hub -n service -f deploy/helm/service-hub/values-dev.yaml --set image.tag=ci --set devDatabase.enabled=true > /tmp/devdb.yaml
+      # ...with its nightly backup, unless switched off.
+      - run: |
+          grep -q "kind: CronJob" /tmp/devdb.yaml
+          if helm template service-hub deploy/helm/service-hub -n service -f deploy/helm/service-hub/values-dev.yaml --set image.tag=ci --set devDatabase.enabled=true --set devDatabase.backup.enabled=false | grep -q "kind: CronJob"; then echo "::error::backup rendered while switched off"; exit 1; fi
       # Settings that would make a broken release must be refused.
       - name: The chart refuses unsafe settings
         run: |
@@ -279,5 +283,6 @@ jobs:
           refuse --set networkPolicy.enabled=true
           refuse --set image.tag=
           refuse --set devDatabase.enabled=true --set secrets.existingSecret=
+          refuse --set devDatabase.enabled=true --set networkPolicy.enabled=true --set 'networkPolicy.databaseCidrs={10.0.0.0/8}'
       # With the External Secrets path on, the chart must also render.
       - run: helm template service-hub deploy/helm/service-hub -f deploy/helm/service-hub/values-dev.yaml --set image.tag=ci --set secrets.existingSecret= --set secrets.externalSecret.enabled=true --set secrets.externalSecret.storeName=example > /dev/null

@@ -1,0 +1,94 @@
+{{- if and .Values.devDatabase.enabled .Values.devDatabase.backup.enabled }}
+{{- $db := printf "%s-db" (include "sh.fullname" .) }}
+{{- $pvc := printf "%s-db-backups" (include "sh.fullname" .) }}
+# A nightly dump of the test database onto a volume of its own, the last
+# `keep` of them kept. It protects a test environment's data from a lost
+# volume or a bad step; it is not a substitute for RDS backups. The volume
+# survives `helm uninstall` (resource-policy keep), so a dump is still there
+# after the release is gone. Restore: DEPLOYMENT.md, "The test database".
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $pvc }}
+  labels:
+    {{- include "sh.labels" . | nindent 4 }}
+    app.kubernetes.io/component: database-backup
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.devDatabase.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests: { storage: {{ .Values.devDatabase.backup.size }} }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: {{ $db }}-backup
+  labels:
+    {{- include "sh.labels" . | nindent 4 }}
+    app.kubernetes.io/component: database-backup
+spec:
+  # UTC: 01:30 is 02:30 in Germany in winter.
+  schedule: {{ .Values.devDatabase.backup.schedule | quote }}
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      activeDeadlineSeconds: 1800
+      template:
+        metadata:
+          labels:
+            {{- include "sh.selector" . | nindent 12 }}
+            app.kubernetes.io/component: database-backup
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: backup
+              image: {{ .Values.devDatabase.image }}
+              env:
+                - { name: PGHOST, value: {{ $db }} }
+                - { name: PGUSER, value: servicehub }
+                - { name: PGDATABASE, value: servicehub }
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef: { name: {{ .Values.secrets.existingSecret }}, key: POSTGRES_PASSWORD }
+                - { name: KEEP, value: {{ .Values.devDatabase.backup.keep | quote }} }
+              # Written as .part and renamed when complete, so a dump cut off
+              # half way never counts as one of the kept backups.
+              command:
+                - sh
+                - -c
+                - |
+                  set -eu
+                  f="/backups/servicehub-$(date -u +%Y%m%d-%H%M%S).dump"
+                  pg_dump --format=custom --no-owner --file="$f.part"
+                  mv "$f.part" "$f"
+                  ls -1t /backups/servicehub-*.dump | tail -n +"$((KEEP + 1))" | xargs -r rm -f --
+                  rm -f /backups/*.part
+                  echo "Backups kept:"; ls -l /backups/servicehub-*.dump
+              volumeMounts:
+                - { name: backups, mountPath: /backups }
+                - { name: tmp, mountPath: /tmp }
+              resources:
+                requests: { cpu: 50m, memory: 64Mi }
+                limits: { memory: 256Mi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: ["ALL"] }
+          volumes:
+            - name: backups
+              persistentVolumeClaim: { claimName: {{ $pvc }} }
+            - { name: tmp, emptyDir: {} }
+{{- end }}

@@ -2,10 +2,13 @@
 {{- if not .Values.secrets.existingSecret }}
 {{- fail "devDatabase reads POSTGRES_PASSWORD from the Secret named in secrets.existingSecret" }}
 {{- end }}
+{{- if .Values.networkPolicy.enabled }}
+{{- fail "devDatabase can't be combined with networkPolicy: the api's policy only lets it reach networkPolicy.databaseCidrs" }}
+{{- end }}
 {{- $name := printf "%s-db" (include "sh.fullname" .) }}
 # A PostgreSQL for a test environment only, until the environment's RDS
-# database exists. One pod, data on a persistent volume; no backups, no
-# failover. DATABASE_URL in the Secret points at this Service:
+# database exists. One pod, data on a persistent volume; no failover; a nightly dump
+# onto its own volume (dev-database-backup.yaml). DATABASE_URL in the Secret points at this Service:
 #   postgresql://servicehub:<POSTGRES_PASSWORD>@service-hub-db:5432/servicehub
 apiVersion: v1
 kind: Service

@@ -1,0 +1,47 @@
+# A short-lived pod with the test database's backup volume mounted, to list,
+# copy or restore a nightly dump (DEPLOYMENT.md, "The test database").
+#   kubectl -n service apply -f deploy/dev/backup-shell.yaml
+#   ... use it ...
+#   kubectl -n service delete pod backup-shell
+# It ends by itself after an hour. Same user and hardening as the database.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: backup-shell
+  labels:
+    app.kubernetes.io/name: service-hub
+    app.kubernetes.io/component: database-backup
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 3600
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+    fsGroup: 999
+    seccompProfile: { type: RuntimeDefault }
+  containers:
+    - name: shell
+      image: postgres:16-alpine
+      command: ["sleep", "3600"]
+      env:
+        - { name: PGHOST, value: service-hub-db }
+        - { name: PGUSER, value: servicehub }
+        - { name: PGDATABASE, value: servicehub }
+        - name: PGPASSWORD
+          valueFrom:
+            secretKeyRef: { name: service-hub-secrets, key: POSTGRES_PASSWORD }
+      volumeMounts:
+        - { name: backups, mountPath: /backups }
+        - { name: tmp, mountPath: /tmp }
+      resources:
+        requests: { cpu: 10m, memory: 32Mi }
+        limits: { memory: 256Mi }
+      securityContext:
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities: { drop: ["ALL"] }
+  volumes:
+    - name: backups
+      persistentVolumeClaim: { claimName: service-hub-db-backups }
+    - { name: tmp, emptyDir: {} }
