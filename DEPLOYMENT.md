@@ -152,6 +152,12 @@ read-only token:
    `--set image.registry=containers.<subdomain>.ghe.com` (it also turns on the
    test-only database, `devDatabase`).
 
+The workflow's token may push new versions but may not create a package: the
+first version of each (`service-hub-api`, `service-hub-web`) is pushed by hand,
+e.g. with `crane push` of the CI artifact's tarballs and a `write:packages`
+token, and then each package's settings → *Manage Actions access* gives the
+repository the Write role. Done on dev on 28 Dec 2026.
+
 The token is personal: replace it with ECR (no pull secret needed) as soon as
 the repositories exist. On GHE.com, GitHub Actions' OIDC tokens come from
 `https://token.actions.<subdomain>.ghe.com`, not `token.actions.githubusercontent.com`:
