@@ -139,8 +139,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       # Tagged with the commit; /api/health reports it as `version`.
-      - run: docker build -f apps/api/Dockerfile --build-arg APP_VERSION=${{ github.sha }} -t $API .
-      - run: docker build -f apps/web/Dockerfile -t $WEB .
+      - run: docker build -f apps/api/Dockerfile --label org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }} --build-arg APP_VERSION=${{ github.sha }} -t $API .
+      - run: docker build -f apps/web/Dockerfile --label org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }} -t $WEB .
       # The image renders its nginx template at start; check the result is a
       # valid config for both upstreams it is meant for.
       - name: Check the web image's nginx config

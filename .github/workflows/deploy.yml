@@ -131,6 +131,7 @@ jobs:
             if [ "$TARGET" = dev ]; then
               args=""; [ "$part" = api ] && args="--build-arg APP_VERSION=$TAG"
               docker buildx build --platform linux/amd64 --provenance=false $args \
+                --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
                 -f "apps/$part/Dockerfile" -t "$REGISTRY/$repo:$TAG" --push .
             else
               # Same manifest, same digest: what was tested in dev is what runs here.
