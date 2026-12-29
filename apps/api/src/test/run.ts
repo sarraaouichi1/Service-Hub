@@ -543,9 +543,8 @@ async function main() {
   check("the link works only once", (await call("/api/auth/activate", { method: "POST", body: JSON.stringify({ token, password: "Another-good-pass2" }) })).status, 410);
   const zedId = (await prisma.user.findUniqueOrThrow({ where: { email: "z@y.com" } })).id;
   check("an active account needs no new link", (await call(`/api/users/${zedId}/activation-link`, { method: "POST", cookie: admin.cookie })).status, 409);
-  check("an account that was used can't be deleted", (await call(`/api/users/${zedId}`, { method: "DELETE", cookie: admin.cookie })).status, 409);
-  await call(`/api/users/${zedId}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ status: "inactive" }) });
-  check("nor once deactivated", (await call(`/api/users/${zedId}`, { method: "DELETE", cookie: admin.cookie })).status, 409);
+  check("an administrator may delete an account that was used", (await call(`/api/users/${zedId}`, { method: "DELETE", cookie: admin.cookie })).status, 204);
+  check("and the audit log says it had signed in", ((await prisma.auditEntry.findFirst({ where: { action: "user.deleted", targetId: zedId }, orderBy: { id: "desc" } }))?.summary ?? "").startsWith("Last signed in"), true);
   await prisma.user.deleteMany({ where: { email: "z@y.com" } });
 
   // ── Changing a role ──────────────────────────────────────────────────────

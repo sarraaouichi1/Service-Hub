@@ -2,8 +2,8 @@ import { z } from "zod";
 import type { FormErrors, FormTextKey, OnboardingForm, SelectProductKey } from "../domain.js";
 import { needsConnect, needsPaymentProvider, parseProducts } from "../products.js";
 import {
-  CAR_PARK_FIELDS, CELL_REQUIREMENTS, PRODUCT_REQUIRED_FIELDS, SELECT_PRODUCT_KEYS, SELECT_PRODUCT_SLOTS, SELECT_PRODUCT_TYPES,
-  SHEETLESS_REQUIRED, WEEKDAYS, eReceiptOptions, hasOnboardingSheet, needsFacilities, selectFieldShown, selectProductKey, selectProductUsed,
+  CAR_PARK_FIELDS, CELL_REQUIREMENTS, PRODUCT_REQUIRED_FIELDS, SELECT_PRODUCT_KEYS, SELECT_PRODUCT_TYPES,
+  SHEETLESS_REQUIRED, WEEKDAYS, eReceiptOptions, hasOnboardingSheet, needsFacilities, selectFieldShown, selectProductKey, selectProductNumbers,
 } from "../productSheets.js";
 import { pspDefinition } from "../psp.js";
 import { blockingRulesFor, enforcedRules, type RuleOverrides } from "./rules.js";
@@ -498,8 +498,7 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
   function selectProductProblems(draft: Record<string, unknown>, facilityIds: Set<string>): { key: SelectProductKey; message: string }[] {
     const found: { key: SelectProductKey; message: string }[] = [];
     for (const type of SELECT_PRODUCT_TYPES) {
-      for (const n of SELECT_PRODUCT_SLOTS) {
-        if (!selectProductUsed(draft, type.id, n)) continue;
+      for (const n of selectProductNumbers(draft, type.id)) {
         for (const field of type.fields) {
           if (!selectFieldShown(draft, type.id, n, field)) continue;
           const key = selectProductKey(type.id, n, field.key);
@@ -540,7 +539,9 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
     ...facilitiesStep.shape,
     ...appPaymentStep.shape,
     ...salesApprovalStep.shape,
-  }).superRefine(crossStepChecks, { when: () => true });
+  // Loose: a smart select product after the third has keys the shape doesn't
+  // name, and the checks below must still see them.
+  }).loose().superRefine(crossStepChecks, { when: () => true });
 
   /**
    * The fields a given step owns, read straight off its schema so the step
@@ -608,7 +609,7 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
    * rather than restating which fields matter.
    */
   function draftIssues(data: OnboardingForm): string[] {
-    return Object.values(draftFieldErrors(data));
+    return Object.values(draftFieldErrors(data)).filter((m): m is string => Boolean(m));
   }
 
   /**

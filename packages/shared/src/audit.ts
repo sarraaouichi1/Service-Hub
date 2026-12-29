@@ -1,6 +1,6 @@
 import type { CellComputer, Facility, OnboardingForm } from "./domain.js";
 import { normalizeDraft, parseProducts } from "./products.js";
-import { CAR_PARK_FIELDS } from "./productSheets.js";
+import { CAR_PARK_FIELDS, SELECT_PRODUCT_TYPES } from "./productSheets.js";
 import { CELL_SECRET_FIELDS, SECRET_FIELDS } from "./credentials.js";
 import { VALIDATION_RULES } from "./schemas/rules.js";
 
@@ -146,7 +146,15 @@ for (const rule of VALIDATION_RULES) if (rule.key && !RULE_LABELS.has(rule.key))
 
 /** "opName" → the registry's "Operator Name"; failing that, "op name" spelt out from the key. */
 export function fieldLabel(key: string): string {
-  return EXTRA_LABELS[key] ?? RULE_LABELS.get(key) ?? humanize(key);
+  return EXTRA_LABELS[key] ?? RULE_LABELS.get(key) ?? selectProductLabel(key) ?? humanize(key);
+}
+
+/** `sp_contract_4_name` → "Contract parker 4 — Name of the product", for any number of products. */
+function selectProductLabel(key: string): string | undefined {
+  const match = /^sp_([A-Za-z]+)_(\d+)_([A-Za-z]+)$/.exec(key);
+  const type = match && SELECT_PRODUCT_TYPES.find((t) => t.id === match[1]);
+  const field = type && type.fields.find((f) => f.key === match![3]);
+  return type && field ? `${type.title} ${match![2]} — ${field.label}` : undefined;
 }
 
 function humanize(key: string): string {

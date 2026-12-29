@@ -9,6 +9,7 @@ import { useCreateUser, useDeleteUser, useIssueActivationLink, useUpdateUser, us
 import { InvitationDialog } from "./InvitationDialog";
 import { CountriesDialog, CountryPicker } from "./CountryAccess";
 import { RoleDialog } from "./RoleDialog";
+import { useAuth } from "../../auth/useAuth";
 import { countriesText, exportCountryAccess, needsCountryCheck, type CountryChoice } from "./countries";
 
 type Invite = InviteDraft & CountryChoice;
@@ -66,16 +67,16 @@ export function AdminUsers() {
   const resendLink = (user: { id: string; name: string; email: string }) =>
     issueLink.mutate(user.id, { onSuccess: (invitation) => setIssued({ name: user.name, email: user.email, invitation }) });
 
-  // Only accounts nobody has used (never signed in: a typo, a duplicate, an
-  // invitation left lying): one that was used keeps its history and is
-  // deactivated instead. The server holds the same rule, and also refuses an
-  // account that has requests; this only decides where the button is drawn.
+  // Any account but one's own (the server also keeps the last administrator).
+  // A used one's name stays on its history; the confirmation says so, and
+  // points at deactivating for someone who should only lose access.
+  const { user: me } = useAuth();
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const deleteUser = useDeleteUser({
     onError: (error) => setFailure(error instanceof ApiError ? error.message : "Couldn't delete that account"),
     onSuccess: () => { setConfirmDelete(null); setFailure(null); },
   });
-  const deletable = (u: AuthUser) => !u.lastLoginAt;
+  const deletable = (u: AuthUser) => u.id !== me?.id;
 
   const [roleEditing, setRoleEditing] = useState<AuthUser | null>(null);
   const [roleError, setRoleError] = useState<string | null>(null);
@@ -266,7 +267,7 @@ export function AdminUsers() {
                 </button>
               )}
               {deletable(u) && (
-                <button type="button" className="btn btn-ghost btn-icon btn-sm" title="Delete this account (never signed in)"
+                <button type="button" className="btn btn-ghost btn-icon btn-sm" title="Delete this account"
                   aria-label={`Delete the account of ${u.name}`} aria-expanded={confirmDelete === u.id} onClick={() => setConfirmDelete(u.id)}>
                   <Icon name="trash" size={14} />
                 </button>
@@ -274,7 +275,9 @@ export function AdminUsers() {
             </div>
             {deletable(u) && confirmDelete === u.id && (
               <div className="draft-confirm user-delete-confirm" role="group" aria-label={`Confirm deleting the account of ${u.name}`}>
-                Delete {u.email}? It has never signed in. This can't be undone.
+                {u.lastLoginAt
+                  ? <>Delete {u.email}? Their name stays on the requests and history they took part in; their drafts and notifications are deleted. To only end their access, deactivate instead. This can't be undone.</>
+                  : <>Delete {u.email}? It has never signed in. This can't be undone.</>}
                 <button type="button" className="btn btn-danger btn-sm" disabled={deleteUser.isPending} onClick={() => deleteUser.mutate(u.id)}>
                   {deleteUser.isPending ? "Deleting…" : "Delete"}
                 </button>

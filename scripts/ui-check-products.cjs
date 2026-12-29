@@ -145,6 +145,14 @@ const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok 
   await page.click('button[aria-label="Remove Prepaid 1"]');
   await page.click('button:has-text("Add contract parker product")');
   check("a second product column", (await count('input[name="sp_contract_2_name"]')) === 1);
+  // The sheet has three columns; the hub has no limit.
+  await page.click('button:has-text("Add contract parker product")');
+  await page.click('button:has-text("Add contract parker product")');
+  check("a fourth product, past the sheet's three", (await count('input[name="sp_contract_4_name"]')) === 1);
+  check("the count stays, with no limit", (await page.locator('.product-panel:has-text("Contract parker") .product-panel-tag').first().innerText()) === "4 products" &&
+    (await count('button:has-text("Add contract parker product")')) === 1);
+  await page.click('button[aria-label="Remove Contract parker 4"]');
+  await page.click('button[aria-label="Remove Contract parker 3"]');
   await page.click('button[aria-label="Remove Contract parker 1"]');
   check("removing product 1 moves product 2 up", (await count('input[name="sp_contract_2_name"]')) === 0 && (await page.inputValue('input[name="sp_contract_1_name"]')) === "");
   await page.click('button[aria-label="Remove Contract parker 1"]');

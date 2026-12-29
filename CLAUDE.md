@@ -178,12 +178,13 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   from the same permission).
 - **The last active administrator cannot be demoted, deactivated or deleted**, and
   nobody can delete their own account.
-- **Only an account nobody used can be deleted**: never signed in and no
-  request submitted (a typo, a duplicate, an invitation left lying). One that
-  was used is named on requests, steps and comments, so it is deactivated
-  instead, which ends its access and can be undone. The server refuses the rest
-  (409); User management draws the bin only where `lastLoginAt` is empty, with
-  the confirmation on a line of its own.
+- **An administrator may delete any account but their own and the last
+  administrator** (v1.18, as the business asked). Nothing breaks: requests,
+  steps, files and the audit trail keep the person's name as written (`pm`,
+  `actorName`, `uploadedByName`) and no foreign key points at a user; only
+  sessions, drafts and notifications cascade. The confirmation for a used
+  account says what goes and points at deactivating, which keeps everything and
+  can be undone; the audit entry records whether it had signed in.
 - **An administrator changes a role from its badge on User management**
   (`RoleDialog`): permissions come with the role, never per person. An account
   keeps to its side (`roleChangeProblem`, `EXTERNAL_ROLES` in rbac.ts): a

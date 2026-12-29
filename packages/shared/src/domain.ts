@@ -284,7 +284,7 @@ export type SelectProductField =
   | "adminApproval" | "visible" | "visibleFrom" | "minTerm" | "noticePeriod" | "maxBookings"
   | "period" | "slots" | "slotDuration" | "validity" | "overstayFee" | "notes" | "pooling" | "maxMedia";
 /** One cell of a smart select product sheet: `sp_contract_1_name` is product one's name. */
-export type SelectProductKey = `sp_${SelectProductType}_${1 | 2 | 3}_${SelectProductField}`;
+export type SelectProductKey = `sp_${SelectProductType}_${number}_${SelectProductField}`;
 
 /**
  * The chosen PSP's credentials and payment methods. Field keys come from

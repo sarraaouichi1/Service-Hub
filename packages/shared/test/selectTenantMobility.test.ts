@@ -11,7 +11,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   CAR_PARK_FIELDS, SELECT_PRODUCT_GUIDES, SELECT_PRODUCT_TYPES, SHEET_FIELDS, assembleConfiguration, askedFor, createOnboardingSchemas, describeChanges,
-  facilityAsks, hasOnboardingSheet, needsConnect, normalizeDraft, selectFieldShown, splitConfiguration, withConnect,
+  facilityAsks, fieldLabel, hasOnboardingSheet, needsConnect, normalizeDraft, selectFieldShown, selectProductNumbers, splitConfiguration, withConnect,
 } from "../src/index.js";
 import type { OnboardingForm, ProductId } from "../src/index.js";
 
@@ -205,4 +205,22 @@ test("max media per parking space is asked, and checked, only with hard or soft 
   assert.equal(errorsOf({ ...product, sp_timeCard_1_pooling: "Hard pooling", sp_timeCard_1_maxMedia: "3" }).sp_timeCard_1_maxMedia, undefined);
   assert.equal(errorsOf({ ...product, sp_timeCard_1_pooling: "No pooling", sp_timeCard_1_maxMedia: "0" }).sp_timeCard_1_maxMedia, undefined, "a hidden value left from before blocks nothing");
   assert.equal(errorsOf({ ...product, sp_timeCard_1_pooling: "Hard pooling" }).sp_timeCard_1_maxMedia, undefined, "optional: the description may answer it");
+});
+
+test("a type may have more products than the sheet's three columns, each checked like the first", () => {
+  const fifth = errorsOf({ ...base, sp_contract_5_name: "Night parker" } as OnboardingForm);
+  assert.match(fifth.sp_contract_5_oneTimeFee ?? "", /Contract parker 5 — One-time fee is required/);
+  assert.match(fifth.sp_contract_5_description ?? "", /required/);
+  const done = errorsOf({
+    ...base, sp_contract_5_name: "Night parker", sp_contract_5_oneTimeFee: "0", sp_contract_5_recurringFee: "30",
+    sp_contract_5_carParks: "1001", sp_contract_5_description: "Evenings and weekends only.",
+  } as OnboardingForm);
+  assert.equal(Object.keys(done).filter((k) => k.startsWith("sp_")).length, 0);
+  assert.deepEqual(selectProductNumbers({ sp_contract_1_name: "A", sp_contract_12_name: "L", sp_contract_7_name: " " }, "contract"), [1, 12]);
+  assert.equal(fieldLabel("sp_contract_12_name"), "Contract parker 12 — Name of the product");
+});
+
+test("a fourth product survives the installation round trip", () => {
+  const form = { ...base, cellComputers: [], sp_timeCard_4_name: "Week card" } as OnboardingForm;
+  assert.deepEqual(assembleConfiguration(splitConfiguration(form)), normalizeDraft(form));
 });

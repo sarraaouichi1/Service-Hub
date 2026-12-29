@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { normalizeCountry, roleChangeProblem, valueChanges, worksByCountry } from "@service-hub/shared";
+import { formatDay, normalizeCountry, roleChangeProblem, valueChanges, worksByCountry } from "@service-hub/shared";
 import { auditRequest } from "../data/audit.js";
 import { z } from "zod";
 import { passwordSchema } from "@service-hub/shared";
@@ -224,18 +224,19 @@ export async function userRoutes(app: FastifyInstance) {
       if (await wouldOrphanAdmins(target.id)) {
         return reply.code(409).send({ message: "This is the last active administrator" });
       }
-      // Only an account nobody has used: never signed in, nothing submitted.
-      // One that was used is named on requests, steps and comments, and stays
-      // as their history; deactivating it ends its access just as well and can
-      // be undone. Its stored status doesn't decide: before v1.18 an invitation
-      // could be marked active without ever being accepted.
-      if (target.lastLoginAt || (await prisma.project.count({ where: { createdById: target.id } })) > 0) {
-        return reply.code(409).send({ message: "This account has been used, so it can't be deleted. Deactivate it instead: that ends its access and keeps its history." });
-      }
-
+      // Any account but one's own and the last administrator, as the business
+      // asked. The history keeps reading right: requests, steps, files and the
+      // audit trail store the person's name as written (`pm`, `actorName`,
+      // `uploadedByName`) and no foreign key points at the account; only its
+      // sessions, drafts and notifications go with it (cascades). The audit
+      // entry says whether the account had been used.
       await prisma.$transaction(async (tx) => {
         await tx.user.delete({ where: { id: target.id } });
-        await auditRequest(request, { action: "user.deleted", targetType: "user", targetId: target.id, targetName: target.name, changes: valueChanges(USER_FIELDS(target), {}) }, tx);
+        await auditRequest(request, {
+          action: "user.deleted", targetType: "user", targetId: target.id, targetName: target.name,
+          changes: valueChanges(USER_FIELDS(target), {}),
+          summary: target.lastLoginAt ? `Last signed in ${formatDay(target.lastLoginAt.toISOString().slice(0, 10))}` : "Never signed in",
+        }, tx);
       });
       return reply.code(204).send();
     },

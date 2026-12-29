@@ -476,13 +476,36 @@ export const SELECT_PRODUCT_GUIDES: Record<SelectProductType, { questions: reado
   },
 };
 
-export const SELECT_PRODUCT_SLOTS = [1, 2, 3] as const;
+/**
+ * The S&B sheet has three product columns per type, but a request may describe
+ * as many products as the customer has (v1.18, asked by the business). These
+ * three are only the ones the schema's shape names; any further product's keys
+ * pass through it (`.loose()`) and are checked like the first three by
+ * `selectProductProblems`.
+ */
+const SHEET_PRODUCT_COLUMNS = [1, 2, 3] as const;
 export const selectProductKey = (type: SelectProductType, n: number, field: SelectProductField) =>
   `sp_${type}_${n}_${field}` as SelectProductKey;
 
-/** Every smart select product key, in sheet order — for the schema's shape. */
+/** The first three products' keys, in sheet order — for the schema's shape. */
 export const SELECT_PRODUCT_KEYS: readonly SelectProductKey[] = SELECT_PRODUCT_TYPES.flatMap((t) =>
-  SELECT_PRODUCT_SLOTS.flatMap((n) => t.fields.map((f) => selectProductKey(t.id, n, f.key))));
+  SHEET_PRODUCT_COLUMNS.flatMap((n) => t.fields.map((f) => selectProductKey(t.id, n, f.key))));
+
+/**
+ * The numbers of a type's products that have anything filled in, in order.
+ * Read from the keys present rather than counted up to a maximum, so there is
+ * no limit, and a body naming product 1000000 costs one entry, not a million.
+ */
+export function selectProductNumbers(values: Record<string, unknown>, type: SelectProductType): number[] {
+  const prefix = `sp_${type}_`;
+  const found = new Set<number>();
+  for (const [key, value] of Object.entries(values)) {
+    if (!key.startsWith(prefix) || typeof value !== "string" || !value.trim()) continue;
+    const n = Number(key.slice(prefix.length, key.indexOf("_", prefix.length)));
+    if (Number.isSafeInteger(n) && n >= 1) found.add(n);
+  }
+  return [...found].sort((a, b) => a - b);
+}
 
 /** Whether product `n` of a type has anything filled in — a product column in use. */
 export function selectProductUsed(values: Record<string, unknown>, type: SelectProductType, n: number): boolean {

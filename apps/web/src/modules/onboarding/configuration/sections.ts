@@ -1,7 +1,7 @@
 import {
-  CAR_PARK_FIELDS, CONNECT_SERVICES, PAYMENT_METHOD_LABELS, RUNS_ON_CONNECT, SELECT_PRODUCT_SLOTS, SELECT_PRODUCT_TYPES, SERVICE_FEE_TYPES, WEEKDAYS,
+  CAR_PARK_FIELDS, CONNECT_SERVICES, PAYMENT_METHOD_LABELS, RUNS_ON_CONNECT, SELECT_PRODUCT_TYPES, SERVICE_FEE_TYPES, WEEKDAYS,
   E_RECEIPT_OPTIONS, askedFor, eReceiptOptions, facilityAsks, needsFacilities, needsPaymentProvider, parseProducts, pspDefinition,
-  selectFieldShown, selectProductKey, selectProductUsed,
+  selectFieldShown, selectProductKey, selectProductNumbers,
   validationGeneratedUrls, validationLocationId,
 } from "@service-hub/shared";
 import type { Facility } from "@service-hub/shared";
@@ -248,8 +248,7 @@ export function buildConfigurationSections(
         ["Deactivate medium on failed payment", yesNo(data.autoDeactivation)],
       ],
       // One block per product, in the sheets' order.
-      groups: SELECT_PRODUCT_TYPES.flatMap(type => SELECT_PRODUCT_SLOTS
-        .filter(n => selectProductUsed(data as Record<string, unknown>, type.id, n))
+      groups: SELECT_PRODUCT_TYPES.flatMap(type => selectProductNumbers(data as Record<string, unknown>, type.id)
         .map(n => ({
           id: `select-${type.id}-${n}`,
           title: `${type.title} ${n} — ${dash(value(type.id, n, "name"))}`,

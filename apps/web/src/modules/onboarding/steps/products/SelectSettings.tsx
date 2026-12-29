@@ -1,8 +1,8 @@
 import { useState } from "react";
 import type { ReactNode } from "react";
 import {
-  DOCUMENT_STATES, SELECT_PAYMENT_TYPES, SELECT_PRODUCT_DOC_URL, SELECT_PRODUCT_GUIDES, SELECT_PRODUCT_INTRO, SELECT_PRODUCT_SLOTS,
-  SELECT_PRODUCT_TYPES, SELECT_PSPS, YES_NO, selectFieldShown, selectProductKey, selectProductUsed,
+  DOCUMENT_STATES, SELECT_PAYMENT_TYPES, SELECT_PRODUCT_DOC_URL, SELECT_PRODUCT_GUIDES, SELECT_PRODUCT_INTRO,
+  SELECT_PRODUCT_TYPES, SELECT_PSPS, YES_NO, selectFieldShown, selectProductKey, selectProductNumbers,
 } from "@service-hub/shared";
 import type { SelectProductFieldDef, SelectProductType } from "@service-hub/shared";
 import { Field } from "../../../../components/Field";
@@ -119,9 +119,10 @@ function ProductType({ type }: { type: SelectProductType }) {
   const { values, choose } = useStepFields();
   const def = SELECT_PRODUCT_TYPES.find(t => t.id === type)!;
   const record = values as Record<string, unknown>;
-  const used = SELECT_PRODUCT_SLOTS.filter(n => selectProductUsed(record, type, n)).length;
-  const [shown, setShown] = useState(used);
-  const count = Math.max(shown, SELECT_PRODUCT_SLOTS.filter(n => selectProductUsed(record, type, n)).at(-1) ?? 0);
+  // As many products as the customer has: the sheet's three columns are no limit.
+  const highest = selectProductNumbers(record, type).at(-1) ?? 0;
+  const [shown, setShown] = useState(highest);
+  const count = Math.max(shown, highest);
 
   // Removing a product clears its column and moves the ones after it up, so
   // the request never has a gap ("product 2" with no product 1).
@@ -139,10 +140,10 @@ function ProductType({ type }: { type: SelectProductType }) {
     <div className="product-panel" style={{ marginTop: 14 }}>
       <div className="product-panel-title">
         <span>{def.title}</span>
-        <span className="product-panel-tag">{count} of 3</span>
+        <span className="product-panel-tag">{count} {count === 1 ? "product" : "products"}</span>
       </div>
       <div className="form-hint" style={{ marginBottom: 10 }}>{def.scenario}</div>
-      {SELECT_PRODUCT_SLOTS.filter(n => n <= count).map(n => (
+      {Array.from({ length: count }, (_, i) => i + 1).map(n => (
         <section key={n} className="row-card" aria-label={`${def.title} ${n}`}>
           <div className="row-card-head">
             <div className="row-card-title">{def.title} {n}</div>
@@ -159,11 +160,9 @@ function ProductType({ type }: { type: SelectProductType }) {
           </KeyFigures>
         </section>
       ))}
-      {count < 3 && (
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShown(count + 1)}>
-          <Icon name="plus" /> Add {def.title.toLowerCase()} product
-        </button>
-      )}
+      <button type="button" className="btn btn-secondary btn-sm" onClick={() => setShown(count + 1)}>
+        <Icon name="plus" /> Add {def.title.toLowerCase()} product
+      </button>
     </div>
   );
 }
