@@ -196,6 +196,10 @@ async function main() {
   check("everyone signed in can read projects", (await call("/api/projects", { cookie: customer.cookie })).status, 200);
   check("sales may not update a project", (await call("/api/projects/1", { method: "PATCH", cookie: sales.cookie, body: JSON.stringify({ status: "approved" }) })).status, 403);
   check("an admin may update a project", (await call("/api/projects/1", { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ step: 5 }) })).status, 200);
+  {
+    const skip = await prisma.project.findFirst({ where: { status: "sales-approval" }, select: { id: true, version: true } });
+    if (skip) check("not even an admin may skip a step (Delivery Check straight to live)", (await call(`/api/projects/${skip.id}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ status: "onboarded", version: skip.version }) })).status, 403);
+  }
 
   check("a customer may read templates, to prefill the wizard's locale", (await call("/api/templates", { cookie: customer.cookie })).status, 200);
   check("but may not write them", (await call("/api/templates", { method: "POST", cookie: customer.cookie, body: JSON.stringify({ title: "X", country: "X", lang: "en-GB", currency: "GBP", vat: "20" }) })).status, 403);

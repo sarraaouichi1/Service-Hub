@@ -163,8 +163,12 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
 - **A project's stored configuration (`Project.data`) never leaves through the
   list or detail endpoints** — only through `/projects/:id/configuration`, which
   strips credentials. `toPublicProject` enforces that.
-- **Status changes follow `TRANSITIONS` in `projects.ts`.** `project:update`
-  edits details; it does not move a project past Sales or DevOps.
+- **Status changes follow `TRANSITIONS` in `projects.ts`, for everyone.**
+  `project:update` edits details; it does not move a project past Sales or
+  DevOps. Administrators hold every permission, so may do any step, but there
+  is no role bypass (removed in v1.18): skipping a step went past the sales
+  order and contract checks and could leave a request and its installation
+  disagreeing.
 - **Who sees which request is one rule, `packages/shared/src/scope.ts`**
   (`canSeeRequest`, `actsForRequest`; on the API `canSeeProject`,
   `projectScope`, `installationScope`). `project:read-any` (ISA team, DevOps,

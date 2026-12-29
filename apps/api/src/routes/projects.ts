@@ -127,25 +127,27 @@ export async function projectRoutes(app: FastifyInstance) {
       }
 
       const user = request.authUser!;
-      const isAdmin = user.roles?.includes("Admin");
       const { status, salesOrderNumber, contractDate, version, handover: handoverInput, ...details } = parsed.data;
 
-      if (!isAdmin) {
-        if (!canSeeProject(user, existing)) {
-          return reply.code(404).send({ message: "No such project" });
+      // The same for everyone, administrators included: an administrator holds
+      // every permission, so may do any step, but no step that doesn't exist.
+      // Skipping one (Delivery Check straight to onboarded, or back from live)
+      // went past the sales order and contract checks, and left a request and
+      // its installation saying different things.
+      if (!canSeeProject(user, existing)) {
+        return reply.code(404).send({ message: "No such project" });
+      }
+      if (status !== undefined && status !== existing.status) {
+        const move = TRANSITIONS[existing.status]?.find((t) => t.to === status);
+        if (!move) {
+          return reply.code(403).send({ message: `A project cannot move from ${existing.status} to ${status}` });
         }
-        if (status !== undefined && status !== existing.status) {
-          const move = TRANSITIONS[existing.status]?.find((t) => t.to === status);
-          if (!move) {
-            return reply.code(403).send({ message: `A project cannot move from ${existing.status} to ${status}` });
-          }
-          if (!can(user.permissions, move.permission)) {
-            return reply.code(403).send({ message: move.message });
-          }
+        if (!can(user.permissions, move.permission)) {
+          return reply.code(403).send({ message: move.message });
         }
-        if (Object.keys(details).length > 0 && !can(user.permissions, "project:update")) {
-          return reply.code(403).send({ message: "You do not have permission to do that" });
-        }
+      }
+      if (Object.keys(details).length > 0 && !can(user.permissions, "project:update")) {
+        return reply.code(403).send({ message: "You do not have permission to do that" });
       }
 
       // The sales order number is Sales Administration's to enter or change,
