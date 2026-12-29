@@ -548,9 +548,17 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
    * boundary is defined in exactly one place. React Hook Form validates a step by
    * triggering this list.
    */
-  function fieldsForStep(step: number): (keyof OnboardingForm)[] {
+  function fieldsForStep(step: number, data?: OnboardingForm): (keyof OnboardingForm)[] {
     const schema = STEP_SCHEMAS[step];
-    return schema ? (Object.keys(schema.shape) as (keyof OnboardingForm)[]) : [];
+    if (!schema) return [];
+    const keys = Object.keys(schema.shape) as (keyof OnboardingForm)[];
+    // The shape names the sheet's three smart select products; a fourth or
+    // later one in the draft belongs to the same step, or Continue would let
+    // its errors through and only Submit would show them.
+    if (!data || !keys.includes(SELECT_PRODUCT_KEYS[0] as keyof OnboardingForm)) return keys;
+    const named = new Set<string>(keys as string[]);
+    const extra = Object.keys(data).filter((k) => k.startsWith("sp_") && !named.has(k));
+    return [...keys, ...(extra as (keyof OnboardingForm)[])];
   }
 
   /** Collapse Zod issues to one message per field, matching `Field`'s single slot. */
@@ -587,7 +595,7 @@ export function createOnboardingSchemas(overrides?: RuleOverrides, options: Onbo
   function isStepComplete(step: number, data: OnboardingForm): boolean {
     if (Object.keys(validateStep(step, data)).length > 0) return false;
     const whole = draftFieldErrors(data);
-    return !fieldsForStep(step).some((key) => key in whole);
+    return !fieldsForStep(step, data).some((key) => key in whole);
   }
 
   /** True when every step's rules pass. The React path uses `formState.isValid`. */

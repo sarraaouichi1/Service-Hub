@@ -90,7 +90,7 @@ function ResubmitForm({ project: p, initial, sentBack }: { project: Project; ini
 
   const send = async () => {
     setFailure(null);
-    const fields = sections.flatMap((s) => schemas.fieldsForStep(s.step)) as FieldPath<OnboardingForm>[];
+    const fields = sections.flatMap((s) => schemas.fieldsForStep(s.step, form.getValues())) as FieldPath<OnboardingForm>[];
     if (!(await form.trigger(fields))) {
       setFailure("Some fields still need attention — they are marked in red.");
       scrollToFirstError();

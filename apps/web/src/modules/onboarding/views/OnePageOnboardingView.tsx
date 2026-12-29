@@ -86,7 +86,7 @@ export function OnePageOnboardingView() {
   // One check over every section, then straight to the first problem.
   const submit = async () => {
     setFailure(null);
-    const fields = sections.flatMap((s) => schemas.fieldsForStep(s.step)) as FieldPath<OnboardingForm>[];
+    const fields = sections.flatMap((s) => schemas.fieldsForStep(s.step, getValues())) as FieldPath<OnboardingForm>[];
     const ok = await trigger(fields);
     if (!ok) {
       setFailure("Some fields still need attention — they are marked in red.");

@@ -125,7 +125,7 @@ export function WizardView() {
 
   const advance = async () => {
     setFailure(null);
-    const fields = schemas.fieldsForStep(wizardStep) as FieldPath<OnboardingForm>[];
+    const fields = schemas.fieldsForStep(wizardStep, getValues()) as FieldPath<OnboardingForm>[];
     // Saved before the step is checked: work isn't lost because a field is missing.
     autosave();
     if (fields.length === 0) {

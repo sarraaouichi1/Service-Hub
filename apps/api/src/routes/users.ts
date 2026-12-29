@@ -206,7 +206,9 @@ export async function userRoutes(app: FastifyInstance) {
 
       // A user who has been deactivated or had roles cut should not keep browsing
       // on the session they already hold.
-      if (goesInactive || parsed.data.roles) await revokeAllSessions(user.id);
+      // Only a real change: the role dialog sends the role with a country edit.
+      const rolesChanged = Boolean(parsed.data.roles) && [...parsed.data.roles!].sort().join() !== [...target.roles].sort().join();
+      if (goesInactive || rolesChanged) await revokeAllSessions(user.id);
 
       return { user: toAuthUser(user) };
     },

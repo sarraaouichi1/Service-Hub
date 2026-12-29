@@ -224,3 +224,10 @@ test("a fourth product survives the installation round trip", () => {
   const form = { ...base, cellComputers: [], sp_timeCard_4_name: "Week card" } as OnboardingForm;
   assert.deepEqual(assembleConfiguration(splitConfiguration(form)), normalizeDraft(form));
 });
+
+test("a fourth product's fields belong to the step that holds the products", () => {
+  const { fieldsForStep } = createOnboardingSchemas();
+  const step = [0, 1, 2, 3, 4, 5].find((s) => fieldsForStep(s).includes("sp_contract_1_name" as never))!;
+  assert.ok(fieldsForStep(step, { ...base, sp_contract_4_name: "D" } as OnboardingForm).includes("sp_contract_4_name" as never));
+  assert.ok(!fieldsForStep(0, { ...base, sp_contract_4_name: "D" } as OnboardingForm).includes("sp_contract_4_name" as never) || step === 0);
+});
