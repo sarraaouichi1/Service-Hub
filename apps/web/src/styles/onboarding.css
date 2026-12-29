@@ -565,6 +565,9 @@
 .menu-footer { padding: var(--space-2) var(--space-5); border-top: 1px solid var(--color-border-subtle); font-size: 11.5px; color: var(--color-text-subtle); line-height: 1.4; }
 .link-button { background: none; border: none; padding: 0; font: inherit; font-size: 12.5px; font-weight: var(--weight-semibold); color: var(--color-accent); cursor: pointer; }
 .link-button:hover { text-decoration: underline; }
+/* The role badge on User management opens the role dialog. */
+.role-edit { border: none; font: inherit; cursor: pointer; }
+.role-edit:hover { outline: 1px solid currentColor; outline-offset: 1px; }
 
 .pt-head {
   display: grid; align-items: center; padding: 6px 18px; gap: 8px;

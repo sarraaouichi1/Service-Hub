@@ -184,6 +184,14 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   instead, which ends its access and can be undone. The server refuses the rest
   (409); User management draws the bin only where `lastLoginAt` is empty, with
   the confirmation on a line of its own.
+- **An administrator changes a role from its badge on User management**
+  (`RoleDialog`): permissions come with the role, never per person. An account
+  keeps to its side (`roleChangeProblem`, `EXTERNAL_ROLES` in rbac.ts): a
+  partner's or customer's login never gains an S&B role, and an S&B account is
+  never turned into one; the dialog offers only the allowed roles and the
+  server refuses the rest (409). A role that works by country is saved with
+  its countries in the same step. A role change signs the person out
+  everywhere (`revokeAllSessions`).
 - **Only the person activates an account**, by choosing a password through the
   invitation link. `awaitsActivation` (a local account without a password) is
   sent as `awaitingActivation`: such a row reads "Pending invite" whatever its

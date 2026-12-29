@@ -168,7 +168,7 @@ async function main() {
       data: { status: "inactive" },
     });
   }
-  check("last admin cannot drop the Admin role", (await call(`/api/users/${adminId}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ roles: ["Customer"] }) })).status, 409);
+  check("last admin cannot drop the Admin role", (await call(`/api/users/${adminId}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ roles: ["DevOps"] }) })).status, 409);
   check("last admin cannot be deactivated", (await call(`/api/users/${adminId}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ status: "inactive" }) })).status, 409);
   check("cannot delete your own account", (await call(`/api/users/${adminId}`, { method: "DELETE", cookie: admin.cookie })).status, 409);
   if (otherAdmins.length > 0) {
@@ -186,7 +186,7 @@ async function main() {
   await prisma.user.update({ where: { id: newUser.id }, data: { status: "active" } });
   const reviewer = await login("ada.lovelace@example.com");
   check("reactivated account signs in", reviewer.status, 200);
-  await call(`/api/users/${newUser.id}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ roles: ["Customer"] }) });
+  await call(`/api/users/${newUser.id}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ roles: ["Sales"] }) });
   check("a role change invalidates the existing session", (await call("/api/auth/me", { cookie: reviewer.cookie })).status, 401);
 
   // ── Resources, and the RBAC on them ─────────────────────────────────────
@@ -547,6 +547,21 @@ async function main() {
   await call(`/api/users/${zedId}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ status: "inactive" }) });
   check("nor once deactivated", (await call(`/api/users/${zedId}`, { method: "DELETE", cookie: admin.cookie })).status, 409);
   await prisma.user.deleteMany({ where: { email: "z@y.com" } });
+
+  // ── Changing a role ──────────────────────────────────────────────────────
+  const mover = await call("/api/users", { method: "POST", cookie: admin.cookie, body: JSON.stringify({ email: "mover@exmaple.com", name: "Role Mover", roles: ["Requester"], countries: ["GB"] }) });
+  const moverId = (mover.body?.user as { id: string }).id;
+  const toIsa = await call(`/api/users/${moverId}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ roles: ["Sales"] }) });
+  check("a Requester can become ISA team", toIsa.status, 200);
+  check("with the ISA team's permissions", (toIsa.body?.user as { permissions: string[] }).permissions.includes("payment:confirm"), true);
+  check("and the change is in the audit log", (await prisma.auditEntry.count({ where: { action: "user.updated", targetId: moverId } })) > 0, true);
+  check("an S&B account can't become a customer's", (await call(`/api/users/${moverId}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ roles: ["Customer"] }) })).status, 409);
+  check("a role by country needs countries", (await call(`/api/users/${moverId}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ roles: ["Requester"], countries: [], allCountries: false }) })).status, 422);
+  const ext = await call("/api/users", { method: "POST", cookie: admin.cookie, body: JSON.stringify({ email: "ext@exmaple.com", name: "Ext Partner", roles: ["Partner"], countries: ["NL"] }) });
+  const extId = (ext.body?.user as { id: string }).id;
+  check("a partner's account can't be given an S&B role", (await call(`/api/users/${extId}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ roles: ["Requester"] }) })).status, 409);
+  check("nor can it be given Admin", (await call(`/api/users/${extId}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ roles: ["Admin"] }) })).status, 409);
+  await prisma.user.deleteMany({ where: { email: { in: ["mover@exmaple.com", "ext@exmaple.com"] } } });
 
   // ── An invitation can't be marked active by someone else ────────────────
   const stuck = await call("/api/users", { method: "POST", cookie: admin.cookie, body: JSON.stringify({ email: "stuck@exmaple.com", name: "Stuck Test", roles: ["Customer"] }) });

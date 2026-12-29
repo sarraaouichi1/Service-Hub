@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import { normalizeCountry, valueChanges, worksByCountry } from "@service-hub/shared";
+import { normalizeCountry, roleChangeProblem, valueChanges, worksByCountry } from "@service-hub/shared";
 import { auditRequest } from "../data/audit.js";
 import { z } from "zod";
 import { passwordSchema } from "@service-hub/shared";
@@ -164,6 +164,8 @@ export async function userRoutes(app: FastifyInstance) {
       }
 
       const roles = parsed.data.roles ?? target.roles;
+      const crossing = parsed.data.roles ? roleChangeProblem(target.roles, parsed.data.roles) : null;
+      if (crossing) return reply.code(409).send({ message: crossing, fieldErrors: { roles: crossing } });
       const countries = parsed.data.countries ?? target.countries;
       const allCountries = parsed.data.allCountries ?? target.allCountries;
       if (worksByCountry(roles) && !allCountries && countries.length === 0) {

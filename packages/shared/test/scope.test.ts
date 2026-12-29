@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  actsForRequest, canSeeRequest, countriesNamedIn, inCountryTeam, normalizeCountry, permissionsFor, seesEveryCountry, worksByCountry,
+  actsForRequest, canSeeRequest, countriesNamedIn, inCountryTeam, normalizeCountry, permissionsFor, roleChangeProblem, seesEveryCountry, worksByCountry,
 } from "../src/index.js";
 
 const requester = (countries: string[], allCountries = false) =>
@@ -53,4 +53,13 @@ test("customers see their company's requests, never a country's", () => {
 test("requesters and partners work by country; staff and customers don't", () => {
   assert.deepEqual(["Requester", "Partner", "Sales", "DevOps", "Customer", "Admin"].map((r) => worksByCountry([r])),
     [true, true, false, false, false, false]);
+});
+
+test("an account keeps to its side when its role changes", () => {
+  assert.equal(roleChangeProblem(["Requester"], ["Sales"]), null);
+  assert.equal(roleChangeProblem(["DevOps"], ["Admin"]), null);
+  assert.equal(roleChangeProblem(["Partner"], ["Customer"]), null);
+  assert.notEqual(roleChangeProblem(["Customer"], ["Requester"]), null);
+  assert.notEqual(roleChangeProblem(["Partner"], ["Admin"]), null);
+  assert.notEqual(roleChangeProblem(["Requester"], ["Customer"]), null);
 });

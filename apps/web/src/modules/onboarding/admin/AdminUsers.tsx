@@ -8,6 +8,7 @@ import { ApiError, type Invitation } from "../../../api";
 import { useCreateUser, useDeleteUser, useIssueActivationLink, useUpdateUser, useUsers } from "../../../queries";
 import { InvitationDialog } from "./InvitationDialog";
 import { CountriesDialog, CountryPicker } from "./CountryAccess";
+import { RoleDialog } from "./RoleDialog";
 import { countriesText, exportCountryAccess, needsCountryCheck, type CountryChoice } from "./countries";
 
 type Invite = InviteDraft & CountryChoice;
@@ -75,6 +76,13 @@ export function AdminUsers() {
     onSuccess: () => { setConfirmDelete(null); setFailure(null); },
   });
   const deletable = (u: AuthUser) => !u.lastLoginAt;
+
+  const [roleEditing, setRoleEditing] = useState<AuthUser | null>(null);
+  const [roleError, setRoleError] = useState<string | null>(null);
+  const saveRole = useUpdateUser({
+    onError: (error) => setRoleError(error instanceof ApiError ? error.message : "Couldn't save the role"),
+    onSuccess: () => { setRoleEditing(null); setRoleError(null); },
+  });
 
   const saveCountries = useUpdateUser({
     onError: (error) => setCountryError(error instanceof ApiError ? error.message : "Couldn't save the countries"),
@@ -225,9 +233,12 @@ export function AdminUsers() {
             </div>
             <div style={{ fontSize: 12.5, color: "var(--gray-600)" }}>{u.email}</div>
             <div>
-              <span className="badge plain" style={{ background: ROLE_COLORS[u.roles[0]]?.bg, color: ROLE_COLORS[u.roles[0]]?.color }}>
+              <button type="button" className="badge plain role-edit" title="Change the role"
+                aria-label={`Role of ${u.name}: ${roleLabel(u.roles[0])}. Change it`}
+                onClick={() => { setRoleError(null); setRoleEditing(u); }}
+                style={{ background: ROLE_COLORS[u.roles[0]]?.bg, color: ROLE_COLORS[u.roles[0]]?.color }}>
                 {roleLabel(u.roles[0])}
-              </span>
+              </button>
             </div>
             <div style={{ fontSize: 12.5, color: "var(--gray-600)" }}>{u.partner}</div>
             <div className="user-countries">
@@ -276,6 +287,10 @@ export function AdminUsers() {
         </AsyncSection>
       </div>
       {issued && <InvitationDialog {...issued} onClose={() => setIssued(null)} />}
+      {roleEditing && (
+        <RoleDialog user={roleEditing} saving={saveRole.isPending} error={roleError} onClose={() => setRoleEditing(null)}
+          onSave={(change) => saveRole.mutate({ id: roleEditing.id, patch: change })} />
+      )}
       {editing && (
         <CountriesDialog user={editing} saving={saveCountries.isPending} error={countryError} onClose={() => setEditing(null)}
           onSave={(c) => saveCountries.mutate({ id: editing.id, patch: { countries: c.countries, allCountries: c.allCountries } })} />
