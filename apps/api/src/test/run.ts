@@ -555,11 +555,14 @@ async function main() {
   check("a Requester can become ISA team", toIsa.status, 200);
   check("with the ISA team's permissions", (toIsa.body?.user as { permissions: string[] }).permissions.includes("payment:confirm"), true);
   check("and the change is in the audit log", (await prisma.auditEntry.count({ where: { action: "user.updated", targetId: moverId } })) > 0, true);
-  check("an S&B account can't become a customer's", (await call(`/api/users/${moverId}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ roles: ["Customer"] }) })).status, 409);
+  await prisma.user.update({ where: { id: moverId }, data: { lastLoginAt: new Date() } });
+  check("a used S&B account can't become a customer's", (await call(`/api/users/${moverId}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ roles: ["Customer"] }) })).status, 409);
   check("a role by country needs countries", (await call(`/api/users/${moverId}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ roles: ["Requester"], countries: [], allCountries: false }) })).status, 422);
   const ext = await call("/api/users", { method: "POST", cookie: admin.cookie, body: JSON.stringify({ email: "ext@exmaple.com", name: "Ext Partner", roles: ["Partner"], countries: ["NL"] }) });
   const extId = (ext.body?.user as { id: string }).id;
-  check("a partner's account can't be given an S&B role", (await call(`/api/users/${extId}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ roles: ["Requester"] }) })).status, 409);
+  check("a never-used account may change side: a wrong role at invitation", (await call(`/api/users/${extId}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ roles: ["Requester"] }) })).status, 200);
+  await prisma.user.update({ where: { id: extId }, data: { roles: ["Partner"], lastLoginAt: new Date() } });
+  check("a used partner's account can't be given an S&B role", (await call(`/api/users/${extId}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ roles: ["Requester"] }) })).status, 409);
   check("nor can it be given Admin", (await call(`/api/users/${extId}`, { method: "PATCH", cookie: admin.cookie, body: JSON.stringify({ roles: ["Admin"] }) })).status, 409);
   await prisma.user.deleteMany({ where: { email: { in: ["mover@exmaple.com", "ext@exmaple.com"] } } });
 

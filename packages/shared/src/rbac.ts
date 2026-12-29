@@ -161,15 +161,17 @@ export function canAny(
  * is changed: a customer's or partner's login must never gain an internal role
  * (a Requester sees every request of its countries), and an S&B colleague
  * isn't turned into a customer's or partner's account, which belong to that
- * company. Such a move is a new account.
+ * company. Such a move is a new account — unless the account was never used
+ * (never signed in, nothing submitted): then it has no access and no history
+ * yet, and changing its side only corrects the role picked at invitation.
  */
 export const EXTERNAL_ROLES: readonly UserRole[] = ["Partner", "Customer"];
 
 const isExternal = (roles: readonly string[]) => roles.some((r) => (EXTERNAL_ROLES as readonly string[]).includes(r));
 
 /** Why an account may not move from one set of roles to another, or null when it may. */
-export function roleChangeProblem(from: readonly string[], to: readonly string[]): string | null {
-  if (isExternal(from) !== isExternal(to)) {
+export function roleChangeProblem(from: readonly string[], to: readonly string[], opts: { used: boolean } = { used: true }): string | null {
+  if (opts.used && isExternal(from) !== isExternal(to)) {
     return isExternal(from)
       ? "A partner's or customer's account can't be given an S&B role. Invite the person with an S&B account instead."
       : "An S&B account can't become a partner's or customer's account. Invite that person separately.";

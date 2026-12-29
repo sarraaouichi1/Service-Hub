@@ -164,8 +164,12 @@ export async function userRoutes(app: FastifyInstance) {
       }
 
       const roles = parsed.data.roles ?? target.roles;
-      const crossing = parsed.data.roles ? roleChangeProblem(target.roles, parsed.data.roles) : null;
+      const used = Boolean(target.lastLoginAt) || (await prisma.project.count({ where: { createdById: target.id } })) > 0;
+      const crossing = parsed.data.roles ? roleChangeProblem(target.roles, parsed.data.roles, { used }) : null;
       if (crossing) return reply.code(409).send({ message: crossing, fieldErrors: { roles: crossing } });
+      // A customer's account belongs to its company; one corrected to another
+      // role mustn't keep that company's requests in view.
+      const leavesCustomer = Boolean(parsed.data.roles && target.roles.includes("Customer") && !parsed.data.roles.includes("Customer"));
       const countries = parsed.data.countries ?? target.countries;
       const allCountries = parsed.data.allCountries ?? target.allCountries;
       if (worksByCountry(roles) && !allCountries && countries.length === 0) {
@@ -185,6 +189,7 @@ export async function userRoutes(app: FastifyInstance) {
           where: { id: target.id },
           data: {
             ...parsed.data,
+            ...(leavesCustomer ? { customerId: null } : {}),
             ...(parsed.data.name ? { initials: initialsFor(parsed.data.name) } : {}),
             // Saving the countries confirms them, even unchanged: that is how an
             // administrator signs off what the upgrade carried over.

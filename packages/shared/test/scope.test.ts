@@ -62,4 +62,5 @@ test("an account keeps to its side when its role changes", () => {
   assert.notEqual(roleChangeProblem(["Customer"], ["Requester"]), null);
   assert.notEqual(roleChangeProblem(["Partner"], ["Admin"]), null);
   assert.notEqual(roleChangeProblem(["Requester"], ["Customer"]), null);
+  assert.equal(roleChangeProblem(["Customer"], ["Requester"], { used: false }), null);
 });

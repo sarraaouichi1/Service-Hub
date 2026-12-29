@@ -189,7 +189,9 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   keeps to its side (`roleChangeProblem`, `EXTERNAL_ROLES` in rbac.ts): a
   partner's or customer's login never gains an S&B role, and an S&B account is
   never turned into one; the dialog offers only the allowed roles and the
-  server refuses the rest (409). A role that works by country is saved with
+  server refuses the rest (409). An account never used (never signed in,
+  nothing submitted) may take any role: that corrects a role picked wrongly at
+  invitation; leaving Customer clears its `customerId`. A role that works by country is saved with
   its countries in the same step. A role change signs the person out
   everywhere (`revokeAllSessions`).
 - **Only the person activates an account**, by choosing a password through the

@@ -7,9 +7,9 @@ import type { CountryChoice } from "./countries";
 
 /**
  * Changes one account's role. Permissions come with the role (rbac.ts), so
- * this is the only way to change what someone may do. An account keeps to its
- * side (`roleChangeProblem`): only roles it may move to are offered, and the
- * server refuses the rest. A role that works by country is saved with its
+ * this is the only way to change what someone may do. A used account keeps to
+ * its side (`roleChangeProblem`): only roles it may move to are offered, and
+ * the server refuses the rest. A role that works by country is saved with its
  * countries, asked here in the same step.
  */
 export function RoleDialog({ user, saving, error, onSave, onClose }: {
@@ -26,7 +26,10 @@ export function RoleDialog({ user, saving, error, onSave, onClose }: {
     if (el && !el.open) el.showModal();
   }, []);
 
-  const offered = USER_ROLES.filter((r) => !roleChangeProblem(user.roles, [r]));
+  // Never used (never signed in): every role, since nothing about it is set
+  // yet. The server also counts submitted requests as use and refuses then.
+  const used = Boolean(user.lastLoginAt);
+  const offered = USER_ROLES.filter((r) => !roleChangeProblem(user.roles, [r], { used }));
   const byCountry = worksByCountry([role]);
   const noCountries = byCountry && !countries.allCountries && countries.countries.length === 0;
   const unchanged = role === current && (!byCountry || (
@@ -42,7 +45,8 @@ export function RoleDialog({ user, saving, error, onSave, onClose }: {
           <h2 id="role-title" className="modal-title">Role for {user.name}</h2>
           <p className="modal-desc">
             What {user.name.split(" ")[0]} may do comes with the role.
-            {external ? " A partner's or customer's account can only have a partner or customer role." : " An S&B account can have any S&B role."}
+            {!used ? " This account has never signed in, so any role can be chosen."
+              : external ? " A partner's or customer's account can only have a partner or customer role." : " An S&B account can have any S&B role."}
           </p>
         </div>
       </div>
