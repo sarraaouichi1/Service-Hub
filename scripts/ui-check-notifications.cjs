@@ -9,6 +9,12 @@
  */
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const fs = require("node:fs");
+const path = require("node:path");
+const { execSync } = require("node:child_process");
+// Nobody may move a request backwards through the API (not even an
+// administrator), so the Delivery Check fixture is set by a script.
+const deliveryCheckFixture = () =>
+  execSync("npx tsx prisma/ui-delivery-check-fixture.ts", { cwd: path.join(__dirname, "../apps/api"), encoding: "utf8" }).trim();
 const BASE = process.env.BASE || "http://localhost:5173";
 const SHOTS = process.env.SHOTS || "/tmp/ui-shots";
 const PASSWORD = "ChangeMe123!dev";
@@ -92,9 +98,8 @@ const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok 
 
   // ── Workflow: Delivery Check ─────────────────────────────────────────
   // Out and back in, so the move into the Delivery Check really happens.
-  await page.request.patch(`${BASE}/api/projects/4`, { data: { status: "progress", salesOrderNumber: "" } });
-  const reset = await page.request.patch(`${BASE}/api/projects/4`, { data: { status: "sales-approval" } });
-  check("fixture: Manchester Arena re-enters the Delivery Check", reset.ok(), String(reset.status()));
+  const reset = deliveryCheckFixture();
+  check("fixture: Manchester Arena re-enters the Delivery Check", /Delivery Check/.test(reset), reset);
   await page.waitForTimeout(800);
   let log = await logEntries();
   const dcMail = log.find((m) => m.channel === "email" && m.subject === "[Service Hub] Delivery Check: Manchester Arena");

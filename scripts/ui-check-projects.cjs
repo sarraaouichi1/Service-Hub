@@ -8,6 +8,12 @@
  */
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE || "playwright");
 const fs = require("node:fs");
+const path = require("node:path");
+const { execSync } = require("node:child_process");
+// Nobody may move a request backwards through the API (not even an
+// administrator), so the Delivery Check fixture is set by a script.
+const deliveryCheckFixture = () =>
+  execSync("npx tsx prisma/ui-delivery-check-fixture.ts", { cwd: path.join(__dirname, "../apps/api"), encoding: "utf8" }).trim();
 const BASE = process.env.BASE || "http://localhost:5173";
 const SHOTS = process.env.SHOTS || "/tmp/ui-shots";
 const PASSWORD = "ChangeMe123!dev";
@@ -34,10 +40,8 @@ const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok 
     await page.waitForURL(/login/);
   };
   const resetFixture = async () => {
-    await login("admin@scheidt-bachmann.de");
-    const r = await page.request.patch(`${BASE}/api/projects/4`, { data: { status: "sales-approval", salesOrderNumber: "" } });
-    check("fixture: Manchester Arena is back in the Delivery Check", r.ok(), String(r.status()));
-    await logout();
+    const out = deliveryCheckFixture();
+    check("fixture: Manchester Arena is back in the Delivery Check", /Delivery Check/.test(out), out);
   };
   const headers = async () => (await page.locator(".pt-head-cell").allInnerTexts()).map((t) => t.trim().toUpperCase());
   const openProjects = async () => {
