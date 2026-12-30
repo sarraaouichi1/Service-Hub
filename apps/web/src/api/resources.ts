@@ -311,6 +311,17 @@ export const createUser = (user: { email: string; name: string; partner?: string
 export const issueActivationLink = (id: string) =>
   request<{ invitation: Invitation }>(`/users/${id}/activation-link`, { method: "POST" }).then((r) => r.invitation);
 
+/** A one-time link for an active account whose owner lost the password; valid 24 hours. */
+export const issuePasswordResetLink = (id: string) =>
+  request<{ invitation: Invitation }>(`/users/${id}/password-reset-link`, { method: "POST" }).then((r) => r.invitation);
+
+// ─── Password reset (public) ───────────────────────────────────────────────
+export const getPasswordReset = (token: string) =>
+  request<{ email: string; name: string }>(`/auth/password-reset?token=${encodeURIComponent(token)}`);
+
+export const resetPassword = (token: string, password: string) =>
+  request<{ email: string }>("/auth/password-reset", { method: "POST", body: JSON.stringify({ token, password }) });
+
 // ─── Account activation (public) ───────────────────────────────────────────
 export const getActivation = (token: string) =>
   request<{ email: string; name: string }>(`/auth/activation?token=${encodeURIComponent(token)}`);

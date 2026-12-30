@@ -41,7 +41,7 @@ import { PatchBulletinsView } from "./modules/patch/views/PatchBulletinsView";
 import { PatchScheduleView } from "./modules/patch/views/PatchScheduleView";
 import { PatchProcessView } from "./modules/patch/views/PatchProcessView";
 import { PatchSystemsView } from "./modules/patch/views/PatchSystemsView";
-import { ActivateView } from "./modules/auth/ActivateView";
+import { ActivateView, ResetPasswordView } from "./modules/auth/ActivateView";
 import { OnePageOnboardingView } from "./modules/onboarding/views/OnePageOnboardingView";
 import { ProjectDetailView } from "./modules/onboarding/requests/ProjectDetailView";
 import { ResubmitView } from "./modules/onboarding/requests/ResubmitView";
@@ -93,6 +93,17 @@ const activateRoute = createRoute({
   path: "activate",
   component: ActivateView,
   staticData: { title: "Activate account" } satisfies RouteStaticData,
+  validateSearch: (search: Record<string, unknown>) => ({
+    token: typeof search.token === "string" ? search.token : undefined,
+  }),
+});
+
+// Public too: an administrator's password reset link.
+const resetPasswordRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "reset-password",
+  component: ResetPasswordView,
+  staticData: { title: "Choose a new password" } satisfies RouteStaticData,
   validateSearch: (search: Record<string, unknown>) => ({
     token: typeof search.token === "string" ? search.token : undefined,
   }),
@@ -452,6 +463,7 @@ const patchPremiumRoute = createRoute({
 export const routeTree = rootRoute.addChildren([
   loginRoute,
   activateRoute,
+  resetPasswordRoute,
   indexRoute,
   styleGuideRoute,
   onboardingRoute.addChildren([

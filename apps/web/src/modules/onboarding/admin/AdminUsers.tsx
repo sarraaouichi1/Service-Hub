@@ -5,7 +5,7 @@ import { ROLE_COLORS, USER_ROLES, roleLabel } from "../../../data/display";
 import { Icon } from "../../../components/Icon";
 import { AsyncSection } from "../../../components/AsyncSection";
 import { ApiError, type Invitation } from "../../../api";
-import { useCreateUser, useDeleteUser, useIssueActivationLink, useUpdateUser, useUsers } from "../../../queries";
+import { useCreateUser, useDeleteUser, useIssueActivationLink, useIssuePasswordResetLink, useUpdateUser, useUsers } from "../../../queries";
 import { InvitationDialog } from "./InvitationDialog";
 import { CountriesDialog, CountryPicker } from "./CountryAccess";
 import { RoleDialog } from "./RoleDialog";
@@ -44,7 +44,7 @@ export function AdminUsers() {
   const [exported, setExported] = useState<string | null>(null);
   // The link the administrator still has to pass on. Email isn't connected
   // yet, so this dialog is how a new user gets their way in.
-  const [issued, setIssued] = useState<{ name: string; email: string; invitation: Invitation } | null>(null);
+  const [issued, setIssued] = useState<{ name: string; email: string; invitation: Invitation; kind?: "invitation" | "reset" } | null>(null);
 
   // Server state, so the write goes to the API and the list refreshes from it.
   // The server also refuses anything that would lock the platform out — the
@@ -66,6 +66,13 @@ export function AdminUsers() {
   });
   const resendLink = (user: { id: string; name: string; email: string }) =>
     issueLink.mutate(user.id, { onSuccess: (invitation) => setIssued({ name: user.name, email: user.email, invitation }) });
+  // A lost password: there is no self-service reset while no mail service is
+  // connected, so the administrator creates a one-time link to pass on.
+  const issueReset = useIssuePasswordResetLink({
+    onError: (error) => setFailure(error instanceof ApiError ? error.message : "Couldn't create a reset link"),
+  });
+  const resetLink = (user: { id: string; name: string; email: string }) =>
+    issueReset.mutate(user.id, { onSuccess: (invitation) => setIssued({ name: user.name, email: user.email, invitation, kind: "reset" }) });
 
   // Any account but one's own (the server also keeps the last administrator).
   // A used one's name stays on its history; the confirmation says so, and
@@ -256,6 +263,12 @@ export function AdminUsers() {
                 <button type="button" className="btn btn-ghost btn-icon btn-sm" title="Copy a new invitation link" aria-label={`New invitation link for ${u.name}`}
                   onClick={() => resendLink(u)}>
                   <Icon name="mail" size={14} />
+                </button>
+              )}
+              {!u.awaitingActivation && u.status === "active" && u.issuer === "local" && u.id !== me?.id && (
+                <button type="button" className="btn btn-ghost btn-icon btn-sm" title="Create a password reset link" aria-label={`Password reset link for ${u.name}`}
+                  onClick={() => resetLink(u)} disabled={issueReset.isPending}>
+                  <Icon name="key" size={14} />
                 </button>
               )}
               {/* Only the person activates an invitation, by choosing a password. */}

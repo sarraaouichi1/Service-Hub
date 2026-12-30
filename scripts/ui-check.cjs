@@ -461,6 +461,37 @@ const passDuplicateCheck = async (page) => {
   await guest.waitForURL(`${BASE}/`);
   check("and signs in with the password they chose", true);
 
+  // v1.18: a lost password, reset with a link the administrator creates.
+  await page.reload();
+  await page.waitForSelector('button[aria-label="Password reset link for Ola Operator"]');
+  await page.click('button[aria-label="Password reset link for Ola Operator"]');
+  await page.waitForSelector("dialog.modal[open]");
+  const resetUrl = await page.inputValue('dialog.modal input[aria-label="Password reset link"]');
+  check("an administrator creates a password reset link from the user's row", resetUrl.startsWith(`${BASE}/reset-password?token=`), resetUrl);
+  await shot(page, "13b-reset-link");
+  await page.click('dialog.modal >> text=Done');
+  check("but not for their own account", (await page.locator('button[aria-label="Password reset link for Kai Harperscheidt"]').count()) === 0);
+  const lost = await (await browser.newContext()).newPage();
+  await lost.goto(resetUrl);
+  await lost.waitForSelector("text=Choose a new password");
+  await lost.fill('input[name="password"]', "Forgot-it-once2");
+  await lost.fill('input[name="confirm"]', "Forgot-it-once2");
+  await lost.click('button:has-text("Save new password")');
+  await lost.waitForSelector("text=Your password has been changed");
+  check("the person chooses a new password", true);
+  await guest.goto(`${BASE}/onboarding/dashboard`);
+  await guest.waitForURL(/login/, { timeout: 10000 }).catch(() => {});
+  check("and the session that used the old one is signed out", guest.url().includes("/login"), guest.url());
+  await lost.goto(`${BASE}/login`);
+  await lost.fill('input[type="email"]', "ola.operator@example.com");
+  await lost.fill('input[type="password"]', "Forgot-it-once2");
+  await lost.click('button[type="submit"]');
+  await lost.waitForURL(`${BASE}/`);
+  check("who signs in with the new password", true);
+  await lost.goto(resetUrl);
+  await lost.waitForSelector("text=invalid or has expired");
+  check("the link works only once", true);
+
   const real = errors.filter(e => !e.includes("401") && !e.includes("Failed to load resource"));
   check("no errors in the browser console", real.length === 0, real.slice(0, 3).join(" | "));
   await browser.close();

@@ -15,6 +15,14 @@ export const Icon = ({
         <rect x="14" y="14" width="7" height="7" rx="1" />
       </>
     ),
+    key: (
+      <>
+        <circle cx="7.5" cy="15.5" r="4.5" />
+        <path d="M10.7 12.3 21 2" />
+        <path d="m17 6 3 3" />
+        <path d="m15 8 2 2" />
+      </>
+    ),
     plus: (
       <>
         <line x1="12" y1="5" x2="12" y2="19" />

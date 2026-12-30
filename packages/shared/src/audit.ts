@@ -70,6 +70,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "draft.imported": "Imported an Excel sheet",
   "user.invited": "Invited a user",
   "user.invite-resent": "Resent an invitation",
+  "user.password-reset-link": "Created a password reset link",
   "user.updated": "Changed a user",
   "user.countries-confirmed": "Confirmed a user's countries",
   "cancellation.recorded": "Recorded a cancellation",
@@ -98,6 +99,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   "account.session-ended": "Signed out another session",
   "account.other-sessions-ended": "Signed out every other session",
   "account.activated": "Activated their account",
+  "account.password-reset": "Reset their password with a link",
   "account.profile-updated": "Changed their profile",
   "account.password-changed": "Changed their password",
 };

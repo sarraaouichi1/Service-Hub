@@ -12,7 +12,7 @@ import { beginLogin, isOidcConfigured } from "./providers/oidc.js";
 import { AuthenticationError } from "./providers/types.js";
 import { checkLoginRate, clearLoginAttempts, recordFailedLogin } from "./rateLimit.js";
 import { linkOrCreateUser } from "./provisioning.js";
-import { findByActivationToken } from "./activation.js";
+import { findByActivationToken, findByResetToken } from "./activation.js";
 import {
   SESSION_COOKIE, cookieOptions, createSession,
   revokeAllSessions, revokeSession, toAuthUser,
@@ -165,6 +165,40 @@ export async function authRoutes(app: FastifyInstance) {
     return { email: user.email };
   });
 
+  // ── Password reset links (created by an administrator) ─────────────────
+  const INVALID_RESET = "This password reset link is invalid or has expired. Ask your administrator for a new one.";
+
+  app.get<{ Querystring: { token?: string } }>("/auth/password-reset", async (request, reply) => {
+    const user = await findByResetToken(request.query.token ?? "");
+    if (!user) return reply.code(410).send({ message: INVALID_RESET });
+    return { email: user.email, name: user.name };
+  });
+
+  app.post("/auth/password-reset", async (request, reply) => {
+    const parsed = z.object({ token: z.string(), password: passwordSchema }).safeParse(request.body);
+    if (!parsed.success) {
+      const fieldErrors: Record<string, string> = {};
+      for (const issue of parsed.error.issues) {
+        const key = String(issue.path[0]);
+        if (!fieldErrors[key]) fieldErrors[key] = issue.message;
+      }
+      return reply.code(422).send({ message: "Check the form", fieldErrors });
+    }
+    const user = await findByResetToken(parsed.data.token);
+    if (!user) return reply.code(410).send({ message: INVALID_RESET });
+    const passwordHash = await hashPassword(parsed.data.password);
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: user.id },
+        data: { passwordHash, activationTokenHash: null, activationExpiresAt: null },
+      });
+      await auditRequest(request, { actor: { id: user.id, name: user.name, roles: user.roles }, action: "account.password-reset", targetType: "account", targetId: user.id, targetName: user.name }, tx);
+    });
+    // Whoever knew the old password is signed out with it.
+    await revokeAllSessions(user.id);
+    return { email: user.email };
+  });
+
   app.post("/auth/login", async (request, reply) => {
     if (env.AUTH_PROVIDER === "oidc") {
       // The browser is redirected to the provider instead of posting credentials.
@@ -253,7 +287,8 @@ export async function authRoutes(app: FastifyInstance) {
 
       const passwordHash = await hashPassword(parsed.data.newPassword);
       await prisma.$transaction(async (tx) => {
-        await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
+        // A reset link still waiting is void once the person has chosen a password themselves.
+        await tx.user.update({ where: { id: user.id }, data: { passwordHash, activationTokenHash: null, activationExpiresAt: null } });
         await auditRequest(request, { action: "account.password-changed", targetType: "account", targetId: user.id, targetName: user.name }, tx);
       });
 

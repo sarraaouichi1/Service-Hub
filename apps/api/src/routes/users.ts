@@ -7,7 +7,7 @@ import { prisma } from "../db.js";
 import { hashPassword } from "../auth/password.js";
 import { awaitsActivation, revokeAllSessions, toAuthUser } from "../auth/session.js";
 import { requirePermission } from "../rbac/guard.js";
-import { issueActivationLink } from "../auth/activation.js";
+import { issueActivationLink, issuePasswordResetLink } from "../auth/activation.js";
 
 const ROLE_VALUES = [
   "Admin", "Requester", "Sales", "Reviewer", "DevOps", "Partner", "Customer",
@@ -122,6 +122,39 @@ export async function userRoutes(app: FastifyInstance) {
     const { user, invitation } = created;
     return reply.code(201).send({ user: toAuthUser(user), invitation });
   });
+
+  /**
+   * A password reset link for someone who lost their password (v1.18). Their
+   * password keeps working until the link is used; using it signs them out
+   * everywhere. Only for active local accounts: a pending one gets a new
+   * invitation instead, and someone resets their own under Settings.
+   */
+  app.post<{ Params: { id: string } }>(
+    "/users/:id/password-reset-link",
+    { preHandler: requirePermission("user:write") },
+    async (request, reply) => {
+      const target = await prisma.user.findUnique({ where: { id: request.params.id } });
+      if (!target) return reply.code(404).send({ message: "No such user" });
+      if (target.id === request.authUser!.id) {
+        return reply.code(409).send({ message: "Change your own password under Settings, Account" });
+      }
+      if (target.issuer !== "local") {
+        return reply.code(409).send({ message: "This account signs in through the company sign-in, which manages its password" });
+      }
+      if (awaitsActivation(target)) {
+        return reply.code(409).send({ message: "This account has never been activated — send a new invitation link instead" });
+      }
+      if (target.status !== "active") {
+        return reply.code(409).send({ message: "Activate the account first" });
+      }
+      const link = await prisma.$transaction(async (tx) => {
+        const issued = await issuePasswordResetLink(target.id, tx);
+        await auditRequest(request, { action: "user.password-reset-link", targetType: "user", targetId: target.id, targetName: target.name }, tx);
+        return issued;
+      });
+      return { invitation: link };
+    },
+  );
 
   /** A new link for someone who lost or never received theirs. Replaces the old one. */
   app.post<{ Params: { id: string } }>(

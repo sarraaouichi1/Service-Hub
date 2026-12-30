@@ -199,6 +199,15 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   invitation; leaving Customer clears its `customerId`. A role that works by country is saved with
   its countries in the same step. A role change signs the person out
   everywhere (`revokeAllSessions`).
+- **A lost password is reset with a link an administrator creates** (v1.18,
+  the key button on User management; `POST /users/:id/password-reset-link`).
+  No self-service "forgot password" while no mail service is connected: it
+  would have nowhere to send the link. The link lives 24 hours, shares the
+  invitation columns with a fingerprint of its own (`password-reset:`), so an
+  invitation can't reset and a reset can't activate; only for active local
+  accounts other than one's own. The old password works until the link is
+  used; using it revokes every session. Changing one's own password voids a
+  link still waiting. Both steps are audited.
 - **Only the person activates an account**, by choosing a password through the
   invitation link. `awaitsActivation` (a local account without a password) is
   sent as `awaitingActivation`: such a row reads "Pending invite" whatever its
@@ -941,8 +950,8 @@ Don't re-report these as new findings.
 - **OIDC** is a seam, not an implementation —
   `apps/api/src/auth/providers/oidc.ts` documents what filling it in involves.
   Everything around it is already provider-agnostic.
-- **Password reset** doesn't exist. Deliberate: if SSO lands first it never needs
-  building.
+- **Self-service password reset** ("forgot password" by e-mail) doesn't exist:
+  no mail service is connected. An administrator's reset link covers it.
 - **PSP secrets are write-only but still stored in the draft's JSON**, not
   encrypted in a secret store. That's the floor, not the finish.
 - **Rate limiting is in-memory**, so it protects one instance and resets with the

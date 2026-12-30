@@ -547,6 +547,40 @@ async function main() {
   check("the link works only once", (await call("/api/auth/activate", { method: "POST", body: JSON.stringify({ token, password: "Another-good-pass2" }) })).status, 410);
   const zedId = (await prisma.user.findUniqueOrThrow({ where: { email: "z@y.com" } })).id;
   check("an active account needs no new link", (await call(`/api/users/${zedId}/activation-link`, { method: "POST", cookie: admin.cookie })).status, 409);
+  // ── v1.18: password reset links ─────────────────────────────────────────
+  {
+    const zed = await login("z@y.com", "A-much-better-pass1");
+    const made = await call(`/api/users/${zedId}/password-reset-link`, { method: "POST", cookie: admin.cookie });
+    check("an administrator can create a password reset link for an active account", made.status, 200);
+    const resetPath = (made.body?.invitation as { activationPath: string; expiresAt: string })?.activationPath ?? "";
+    check("it points at the reset page", /^\/reset-password\?token=[\w-]{40,}$/.test(resetPath), true);
+    const hours = (Date.parse((made.body?.invitation as { expiresAt: string }).expiresAt) - Date.now()) / 36e5;
+    check("and lasts 24 hours", hours > 23 && hours <= 24, true);
+    const resetToken = resetPath.split("token=")[1];
+    check("the link identifies the account", (await call(`/api/auth/password-reset?token=${resetToken}`)).body?.email, "z@y.com");
+    check("a reset token is no invitation", (await call(`/api/auth/activation?token=${resetToken}`)).status, 410);
+    check("the old password works until the link is used", (await login("z@y.com", "A-much-better-pass1")).status, 200);
+    check("a weak new password is refused", (await call("/api/auth/password-reset", { method: "POST", body: JSON.stringify({ token: resetToken, password: "short" }) })).status, 422);
+    check("a good one is saved", (await call("/api/auth/password-reset", { method: "POST", body: JSON.stringify({ token: resetToken, password: "Reset-and-new-pass3" }) })).status, 200);
+    check("the old password no longer works", (await login("z@y.com", "A-much-better-pass1")).status, 401);
+    check("the new one does", (await login("z@y.com", "Reset-and-new-pass3")).status, 200);
+    check("sessions from before the reset are ended", (await call("/api/auth/me", { cookie: zed.cookie })).status, 401);
+    check("the link works only once", (await call("/api/auth/password-reset", { method: "POST", body: JSON.stringify({ token: resetToken, password: "Yet-another-pass4" }) })).status, 410);
+    check("a made-up reset token is refused", (await call("/api/auth/password-reset?token=nope")).status, 410);
+    check("both steps are in the audit log", [await prisma.auditEntry.count({ where: { action: "user.password-reset-link", targetId: zedId } }), await prisma.auditEntry.count({ where: { action: "account.password-reset", targetId: zedId } })], [1, 1]);
+    const adminId = (await prisma.user.findUniqueOrThrow({ where: { email: ADMIN } })).id;
+    check("nobody creates a reset link for themselves", (await call(`/api/users/${adminId}/password-reset-link`, { method: "POST", cookie: admin.cookie })).status, 409);
+    const noAdmin = await login("requester@scheidt-bachmann.de");
+    check("only someone who manages users may create one", (await call(`/api/users/${zedId}/password-reset-link`, { method: "POST", cookie: noAdmin.cookie })).status, 403);
+    const fresh = await call("/api/users", { method: "POST", cookie: admin.cookie, body: JSON.stringify({ email: "never@y.com", name: "Never Activated", roles: ["Customer"] }) });
+    const freshId = (fresh.body?.user as { id: string }).id;
+    check("an account never activated gets an invitation, not a reset link", (await call(`/api/users/${freshId}/password-reset-link`, { method: "POST", cookie: admin.cookie })).status, 409);
+    await prisma.user.deleteMany({ where: { email: "never@y.com" } });
+    const later = (await call(`/api/users/${zedId}/password-reset-link`, { method: "POST", cookie: admin.cookie })).body?.invitation as { activationPath: string };
+    const z2 = await login("z@y.com", "Reset-and-new-pass3");
+    await call("/api/auth/change-password", { method: "POST", cookie: z2.cookie, body: JSON.stringify({ currentPassword: "Reset-and-new-pass3", newPassword: "Chosen-myself-pass5" }) });
+    check("choosing a password yourself voids a reset link still waiting", (await call(`/api/auth/password-reset?token=${later.activationPath.split("token=")[1]}`)).status, 410);
+  }
   check("an administrator may delete an account that was used", (await call(`/api/users/${zedId}`, { method: "DELETE", cookie: admin.cookie })).status, 204);
   check("and the audit log says it had signed in", ((await prisma.auditEntry.findFirst({ where: { action: "user.deleted", targetId: zedId }, orderBy: { id: "desc" } }))?.summary ?? "").startsWith("Last signed in"), true);
   await prisma.user.deleteMany({ where: { email: "z@y.com" } });

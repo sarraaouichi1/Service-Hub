@@ -12,7 +12,7 @@ export type * from "@service-hub/shared";
 export type ModuleId = "onboarding" | "patch";
 
 export type IconName =
-  | "grid" | "plus" | "check" | "chevronRight" | "chevronLeft" | "chevronDown" | "bell"
+  | "grid" | "key" | "plus" | "check" | "chevronRight" | "chevronLeft" | "chevronDown" | "bell"
   | "building" | "settings" | "list" | "trash" | "creditCard" | "shield"
   | "eye" | "download" | "server" | "mapPin" | "zap" | "users" | "user" | "lock"
   | "search" | "cloud" | "monitor" | "fileText" | "refresh" | "activity" | "mail"

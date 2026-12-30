@@ -337,6 +337,9 @@ export const useUpdateUser = (options?: UseMutationOptions<unknown, Error, { id:
 export const useIssueActivationLink = (options?: UseMutationOptions<api.Invitation, Error, string>) =>
   useInvalidating(api.issueActivationLink, [keys.users], options);
 
+export const useIssuePasswordResetLink = (options?: UseMutationOptions<api.Invitation, Error, string>) =>
+  useInvalidating(api.issuePasswordResetLink, [keys.users], options);
+
 export const useDeleteUser = (options?: UseMutationOptions<void, Error, string>) =>
   useInvalidating(api.deleteUser, [keys.users], options);
 
