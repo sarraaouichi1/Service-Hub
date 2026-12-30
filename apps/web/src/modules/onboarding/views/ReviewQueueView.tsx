@@ -97,7 +97,7 @@ function PendingDeliveryCard({ project: p, onOpen }: { project: Project; onOpen:
   const names = useCatalogueNames();
   return (
     <div className="project-card delivery-card" style={{ marginBottom: 12, cursor: "default", borderLeft: "4px solid var(--status-sales)" }}>
-      <div style={{ flex: 1, minWidth: 0 }}>
+      <div className="delivery-card-info">
         <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6, flexWrap: "wrap" }}>
           <div className="project-name">{p.name}</div>
           <span className={`badge ${STATUS_MAP[p.status]?.cls || "badge-sales"}`}>

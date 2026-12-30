@@ -512,8 +512,12 @@
 .copy-cell.failed, .copy-cell.failed:hover { color: var(--color-danger-text); border-color: var(--color-danger-text); background: var(--color-danger-soft); }
 
 /* Sales confirmation: the sales order number sits beside the release button. */
-.delivery-card { flex-wrap: wrap; gap: var(--space-4); }
-.delivery-card-actions { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2); }
+/* Flex, not the project card's grid: the ISA team's fields take the width they
+   need and squeezed the details into a sliver, the badge over the first field.
+   Short of room, the fields go under the details instead. */
+.delivery-card { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-4); }
+.delivery-card-info { flex: 1 1 320px; min-width: 0; }
+.delivery-card-actions { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: flex-start; gap: var(--space-2); flex: 0 1 auto; max-width: 100%; }
 .son-field { display: flex; flex-direction: column; gap: 4px; width: 260px; }
 .son-label { font-size: 12px; font-weight: var(--weight-semibold); color: var(--color-text); }
 .son-label .required { color: var(--color-danger-text); }
@@ -733,7 +737,7 @@
 .next-step-secondary { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .confirm-delivery { display: flex; align-items: flex-start; gap: var(--space-3); flex-wrap: wrap; }
 .confirm-delivery .btn { margin-top: 21px; }
-.delivery-card-actions .confirm-delivery { justify-content: flex-end; }
+.delivery-card-actions .confirm-delivery { justify-content: flex-start; }
 .btn-sales { background: var(--status-sales); border-color: var(--status-sales); }
 .btn-deploy { background: var(--status-approved); border-color: var(--status-approved); }
 .btn.btn-danger-text { color: var(--color-danger-text); }
@@ -1103,6 +1107,8 @@ button.inbox-stat:hover { border-color: var(--color-text-subtle); }
 /* The audit log's details read as a block: label, then value, never a row of
    flex items squeezed into the column (generic `.admin-table-row > div`). */
 .audit-table .admin-table-row > .audit-details { display: block; overflow-wrap: normal; }
+/* Who: the name, then the role under it — side by side the role broke a letter a line. */
+.audit-table .admin-table-row > div:nth-child(2) { flex-direction: column; align-items: flex-start; gap: 2px; }
 .audit-details .change-rows li { grid-template-columns: minmax(110px, 38%) minmax(0, 1fr); }
 .audit-details .change-values { overflow-wrap: break-word; word-break: normal; }
 

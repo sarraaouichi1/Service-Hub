@@ -3,7 +3,7 @@ import { auditRequest } from "../data/audit.js";
 import type { Prisma } from "@prisma/client";
 import {
   OPEN_STATUSES, createOnboardingSchemas, describeChanges, describeWarnings, normalizeDraft, splitConfiguration,
-  canSeeRequest, type AuthUser, configurationChanges } from "@service-hub/shared";
+  canSeeRequest, type AuthUser, configurationChanges, parseProducts } from "@service-hub/shared";
 import { prisma } from "../db.js";
 import { requirePermission } from "../rbac/guard.js";
 import { productName } from "../data/reference.js";
@@ -87,7 +87,7 @@ async function duplicatesFor(opId: string, user: AuthUser, excludeProject?: numb
       data: { path: ["opId"], equals: opId },
       ...(excludeProject ? { id: { not: excludeProject } } : {}),
     },
-    select: { id: true, name: true, status: true, createdById: true, partner: true, customerId: true, country: true },
+    select: { id: true, name: true, status: true, product: true, createdById: true, partner: true, customerId: true, country: true },
   });
   const seeRequest = (r: (typeof requests)[number]) => canSeeRequest(user, r);
   const shownRequests = requests.filter(seeRequest);
@@ -98,7 +98,8 @@ async function duplicatesFor(opId: string, user: AuthUser, excludeProject?: numb
       cellComputers: i._count.cellComputers, facilities: i._count.facilities,
     })),
     otherInstallations: live.length - shown.length,
-    requests: shownRequests.map(({ id, name, status }) => ({ id, name, status })),
+    // Products too: the same operator often onboards one product, then another.
+    requests: shownRequests.map(({ id, name, status, product }) => ({ id, name, status, products: parseProducts(product) })),
     otherRequests: requests.length - shownRequests.length,
   };
 }

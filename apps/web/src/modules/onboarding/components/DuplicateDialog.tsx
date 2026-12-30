@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useFormContext } from "react-hook-form";
+import { parseProducts } from "@service-hub/shared";
 import type { OnboardingForm, ProjectStatus } from "../../../types";
 import type * as api from "../../../api/resources";
 import { Icon } from "../../../components/Icon";
@@ -22,7 +23,14 @@ export function DuplicateDialog({ report, opId, onSubmitAnyway, onGoBack, onCanc
   const productById = useProductLookup();
   const live = report.installations[0];
   const canChange = Boolean(live) && can("installation:change");
-  const [choice, setChoice] = useState<Choice>(canChange ? "change" : report.installations.length ? "new-site" : "back");
+  // The check is on the operator ID — one company — not on products. A request
+  // under way for other products than this one is the ordinary "one product,
+  // then the next" case, so Submit anyway is the default there.
+  const { getValues } = useFormContext<OnboardingForm>();
+  const mine: string[] = parseProducts(getValues().product);
+  const otherProductsOnly = !live && report.requests.length > 0
+    && report.requests.every((r) => !r.products.some((p) => mine.includes(p)));
+  const [choice, setChoice] = useState<Choice>(canChange ? "change" : report.installations.length || otherProductsOnly ? "new-site" : "back");
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -31,8 +39,6 @@ export function DuplicateDialog({ report, opId, onSubmitAnyway, onGoBack, onCanc
     if (el && !el.open) el.showModal();
   }, []);
 
-  // The dialog is drawn inside the onboarding form's FormProvider.
-  const { getValues } = useFormContext<OnboardingForm>();
   const go = async () => {
     if (choice === "back") return onGoBack();
     if (choice === "new-site") return onSubmitAnyway();
@@ -62,6 +68,7 @@ export function DuplicateDialog({ report, opId, onSubmitAnyway, onGoBack, onCanc
       <p className="modal-desc">
         Operator ID <span className="mono">{opId}</span> in this request matches {live ? "an installation that is already onboarded" : report.requests.length ? "a request S&B is already working on" : "a customer of another partner"}.
         {live && " Submitting it as a new onboarding would create a second installation for the same company."}
+        {otherProductsOnly && " It is for other products than this one, so it is probably the same company onboarding another product."}
       </p>
 
       {report.installations.map((i) => (
@@ -77,7 +84,7 @@ export function DuplicateDialog({ report, opId, onSubmitAnyway, onGoBack, onCanc
         <ul className="dup-requests">
           {report.requests.map((r) => (
             <li key={r.id}>
-              Request #{r.id} — {r.name}, {STATUS_MAP[r.status as ProjectStatus]?.label ?? r.status}{" "}
+              Request #{r.id} — {r.name} ({r.products.map((p) => productById[p]?.name ?? p).join(", ") || "no product"}), {STATUS_MAP[r.status as ProjectStatus]?.label ?? r.status}{" "}
               <Link to="/onboarding/projects/$id" params={{ id: String(r.id) }} target="_blank">Open it in a new tab <Icon name="arrowRight" size={11} /></Link>
             </li>
           ))}
@@ -102,7 +109,7 @@ export function DuplicateDialog({ report, opId, onSubmitAnyway, onGoBack, onCanc
           <input type="radio" name="dup" checked={choice === "new-site"} onChange={() => setChoice("new-site")} />
           <span>
             <strong>{live ? "Submit as a new site for the same operator" : "Submit anyway"}</strong>
-            <span className="dup-hint">{live ? "It is a separate site. It is linked to the existing customer; no new customer is created." : "S&B will check it against what is on record."}</span>
+            <span className="dup-hint">{live ? "It is a separate site. It is linked to the existing customer; no new customer is created." : "Both go ahead; S&B links them to the same customer."}</span>
           </span>
         </label>
         <label className={`dup-choice${choice === "back" ? " on" : ""}`}>

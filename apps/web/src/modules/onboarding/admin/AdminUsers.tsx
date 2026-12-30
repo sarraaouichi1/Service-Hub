@@ -214,7 +214,7 @@ export function AdminUsers() {
 
       {/* User list */}
       <div style={{ background: "var(--color-surface)", border: "1px solid var(--gray-200)", borderRadius: 10, overflow: "hidden", boxShadow: "var(--shadow-sm)" }}>
-        <div style={{ display: "grid", gridTemplateColumns: "2.3fr 2fr 1.1fr 1.1fr 1.6fr 1fr 104px", padding: "10px 18px", background: "var(--gray-50)", borderBottom: "1px solid var(--gray-200)" }}>
+        <div style={{ display: "grid", gridTemplateColumns: "2.3fr 2fr 1.1fr 1.1fr 1.6fr 1fr 104px", columnGap: 12, padding: "10px 18px", background: "var(--gray-50)", borderBottom: "1px solid var(--gray-200)" }}>
           {["User", "Email", "Role", "Organisation", "Countries", "Last Login", ""].map((h, i) => (
             <div key={i} style={{ fontSize: 11, fontWeight: 700, color: "var(--gray-400)", textTransform: "uppercase", letterSpacing: "0.8px" }}>{h}</div>
           ))}
@@ -222,7 +222,7 @@ export function AdminUsers() {
         <AsyncSection query={query} label="users">
           {() => <>
         {filtered.map((u, i) => (
-          <div key={u.id} style={{ display: "grid", gridTemplateColumns: "2.3fr 2fr 1.1fr 1.1fr 1.6fr 1fr 104px", padding: "12px 18px", borderBottom: i < filtered.length - 1 ? "1px solid var(--gray-100)" : "none", alignItems: "center" }}>
+          <div key={u.id} style={{ display: "grid", gridTemplateColumns: "2.3fr 2fr 1.1fr 1.1fr 1.6fr 1fr 104px", columnGap: 12, padding: "12px 18px", borderBottom: i < filtered.length - 1 ? "1px solid var(--gray-100)" : "none", alignItems: "center" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <div style={{ width: 34, height: 34, borderRadius: "50%", background: "var(--blue-mid)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 700, color: "var(--blue)", flexShrink: 0 }}>{u.initials}</div>
               <div>

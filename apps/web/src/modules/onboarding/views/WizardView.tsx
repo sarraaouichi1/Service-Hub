@@ -180,7 +180,9 @@ export function WizardView() {
   // person is past it: a draft reopened from My drafts showed its finished
   // steps unticked, and skipping ahead with the step nav ticked empty ones.
   const values = getValues();
-  const stepDone = (num: number) => num < LAST_STEP && schemas.isStepComplete(num, values);
+  // A part that asks nothing (Product Settings with no product) isn't done
+  // before products are chosen.
+  const stepDone = (num: number) => num < LAST_STEP && schemas.isStepComplete(0, values) && schemas.isStepComplete(num, values);
 
   if (submitted) {
     return (

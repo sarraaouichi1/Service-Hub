@@ -65,7 +65,7 @@ export interface DuplicateReport {
   installations: { id: number; name: string; customer: string; country: string; onboardedAt: string; products: string[]; cellComputers: number; facilities: number }[];
   /** Live installations with this ID the caller may not see. */
   otherInstallations: number;
-  requests: { id: number; name: string; status: string }[];
+  requests: { id: number; name: string; status: string; products: string[] }[];
   otherRequests: number;
 }
 export const checkDuplicates = (opId: string) =>

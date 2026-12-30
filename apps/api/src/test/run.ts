@@ -1152,6 +1152,7 @@ async function main() {
     const fresh = (await call("/api/projects/submit", { method: "POST", cookie: cust, body: JSON.stringify({ ...DEMO_ONBOARDING_DRAFT, opId: "99992", cellComputers: DEMO_ONBOARDING_DRAFT.cellComputers.map(c => ({ ...c, uiPassword: "x" })), pspConfig: { ...DEMO_ONBOARDING_DRAFT.pspConfig, fields: { ...DEMO_ONBOARDING_DRAFT.pspConfig.fields, apiPassword: "a", sharedSecret: "b", privateKeyPassword: "c" } } }) })).body?.project as { id: number };
     const pending = await dupes("99992", cust);
     check("a request already under way for the operator is found", pending.body.requests.map(r => r.id), [fresh.id]);
+    check("with its products, so a different product reads as such", (pending.body.requests[0] as unknown as { products: string[] }).products, [DEMO_ONBOARDING_DRAFT.product]);
     check("and is not described to a partner who can't see it", [(await dupes("99992", nl)).body.requests.length, (await dupes("99992", nl)).body.otherRequests], [0, 1]);
   }
 
