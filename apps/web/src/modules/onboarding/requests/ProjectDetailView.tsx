@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Link, getRouteApi, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { REQUEST_SECTIONS, availableActions, needsHandover, type Project, type ProjectEvent, type ProjectStatus } from "@service-hub/shared";
+import { REQUEST_SECTIONS, availableActions, mergeChanges, needsHandover, type AuditChange, type Project, type ProjectEvent, type ProjectStatus } from "@service-hub/shared";
 import { Icon } from "../../../components/Icon";
 import { AsyncSection } from "../../../components/AsyncSection";
 import { STATUS_MAP } from "../../../data/display";
@@ -13,7 +13,8 @@ import { ActionDialog, type DialogAction } from "./ActionDialog";
 import { Activity } from "./Activity";
 import { AttachmentsPanel } from "../components/AttachmentsPanel";
 import { formatWhen } from "./formatWhen";
-import { ConfigurationView } from "../configuration/ConfigurationView";
+import { ConfigurationView, type GroupMark } from "../configuration/ConfigurationView";
+import { ChangeList } from "../components/ChangeList";
 import { HandoverCard, HandoverForm } from "./Handover";
 
 const route = getRouteApi("/onboarding/projects/$id");
@@ -132,7 +133,7 @@ function RequestDetail({ project: p }: { project: Project }) {
         </div>
       ) : (
         <div role="tabpanel" id="panel-configuration" aria-labelledby="tab-configuration">
-          <RequestConfiguration project={p} />
+          <RequestConfiguration project={p} events={events.data} />
           {/* DevOps provisions from this tab and needs the logo and key file with it. */}
           <AttachmentsPanel owner={{ projectId: p.id }} />
         </div>
@@ -283,8 +284,15 @@ const WAITING: Partial<Record<ProjectStatus, string>> = {
 };
 
 /** Every field the request was submitted with, a Copy button on each. */
-function RequestConfiguration({ project: p }: { project: Project }) {
+function RequestConfiguration({ project: p, events }: { project: Project; events?: ProjectEvent[] }) {
   const configuration = useProjectConfiguration(p.id);
+  // A change request is read for what it changes: DevOps applies the
+  // difference, and the full configuration alone left them to find it.
+  const changes = useMemo(() => p.kind === "change"
+    ? mergeChanges((events ?? []).filter((e) => e.kind === "submitted" || e.kind === "resubmitted").map((e) => e.changes ?? []))
+        .filter((c) => !REQUEST_ONLY.has(c.field))
+    : null, [p.kind, events]);
+  const markGroup = useMemo(() => changes ? groupMarks(changes) : undefined, [changes]);
   return (
     <AsyncSection query={configuration} label="the configuration">
       {(result) => result.configuration ? (
@@ -292,13 +300,56 @@ function RequestConfiguration({ project: p }: { project: Project }) {
         // corrected it after submission — so it wins over the submitted copy.
         <ConfigurationView
           data={{ ...result.configuration, salesOrderNumber: p.salesOrderNumber || result.configuration.salesOrderNumber }}
-          title={`Onboarding — ${p.name} (request #${p.id})`} />
+          title={`${changes ? "Change" : "Onboarding"} — ${p.name} (request #${p.id})`}
+          markGroup={markGroup}
+          intro={changes && <ChangeSummary changes={changes} applied={p.status === "onboarded"} />} />
       ) : (
         <div className="empty-panel">
           This request was submitted before configurations were kept with requests, so there is no configuration to show.
         </div>
       )}
     </AsyncSection>
+  );
+}
+
+/** The request's own paperwork, not what DevOps sets up: left to the history. */
+const REQUEST_ONLY = new Set(["contractDate", "purchaseNumber", "salesOrderNumber", "salesApproved"]);
+
+/** Car parks and cell computers the change adds or edits, by the configuration's block ids. */
+function groupMarks(changes: AuditChange[]): (groupId: string) => GroupMark | undefined {
+  const marks = new Map<string, GroupMark>();
+  for (const c of changes) {
+    const m = /^(facilities|cellComputers)\.([^.]+)(\.|$)/.exec(c.field);
+    if (!m || c.to === "removed") continue;
+    const id = `${m[1] === "facilities" ? "facility" : "cell"}:${m[2]}`;
+    if (!m[3] && c.to === "added") marks.set(id, "added");
+    else if (!marks.has(id)) marks.set(id, "changed");
+  }
+  return (groupId) => {
+    const facility = /^facility-\d+-(.*)$/.exec(groupId);
+    if (facility) return marks.get(`facility:${facility[1]}`);
+    const cell = /^cell-(.*)$/.exec(groupId);
+    return cell ? marks.get(`cell:${cell[1]}`) : undefined;
+  };
+}
+
+/** What a change request does to the installation, above its configuration. */
+function ChangeSummary({ changes, applied }: { changes: AuditChange[]; applied: boolean }) {
+  const added = changes.filter((c) => c.to === "added");
+  const removed = changes.filter((c) => c.to === "removed");
+  const edited = changes.filter((c) => c.to !== "added" && c.to !== "removed");
+  return (
+    <section className="change-request-summary" aria-labelledby="change-summary-title">
+      <h3 id="change-summary-title">What this change does</h3>
+      <p className="small text-muted">
+        {applied ? "Applied to the installation. " : ""}Compared with the installation as it was when the change was requested.
+        New and changed car parks and cell computers are marked below.
+      </p>
+      {changes.length === 0 && <p className="small">No field differs from the installation.</p>}
+      {added.length > 0 && <div className="change-group"><div className="change-group-title">Added</div><ChangeList changes={added} created expanded /></div>}
+      {edited.length > 0 && <div className="change-group"><div className="change-group-title">Changed</div><ChangeList changes={edited} expanded /></div>}
+      {removed.length > 0 && <div className="change-group"><div className="change-group-title">Removed</div><ChangeList changes={removed} expanded /></div>}
+    </section>
   );
 }
 

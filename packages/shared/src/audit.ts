@@ -274,3 +274,20 @@ export function configurationChanges(
 export function changeLines(changes: AuditChange[]): string[] {
   return changes.map((c) => c.secret ? `${c.label}: changed (hidden)` : `${c.label}: ${c.from || "(empty)"} → ${c.to || "(empty)"}`);
 }
+
+/**
+ * Several rounds of changes to one request (submitted, then corrected on each
+ * resubmission) as one list against where it started: a field keeps its first
+ * "from" and its last "to", and drops out if it ended where it began. What a
+ * change request does is what DevOps applies, not the history of its edits.
+ */
+export function mergeChanges(rounds: AuditChange[][]): AuditChange[] {
+  const merged = new Map<string, AuditChange>();
+  for (const round of rounds) {
+    for (const c of round) {
+      const earlier = merged.get(c.field);
+      merged.set(c.field, earlier ? { ...c, from: earlier.from, secret: earlier.secret || c.secret } : c);
+    }
+  }
+  return [...merged.values()].filter((c) => c.secret || (c.from ?? "") !== (c.to ?? ""));
+}

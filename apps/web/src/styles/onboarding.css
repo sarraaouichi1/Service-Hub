@@ -1099,3 +1099,18 @@ button.inbox-stat:hover { border-color: var(--color-text-subtle); }
 .menu-header-actions { display: flex; align-items: center; gap: var(--space-2); }
 .icon-button.icon-button-sm { width: 28px; height: 28px; }
 .cancellation-later { display: inline-flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
+
+/* The audit log's details read as a block: label, then value, never a row of
+   flex items squeezed into the column (generic `.admin-table-row > div`). */
+.audit-table .admin-table-row > .audit-details { display: block; overflow-wrap: normal; }
+.audit-details .change-rows li { grid-template-columns: minmax(110px, 38%) minmax(0, 1fr); }
+.audit-details .change-values { overflow-wrap: break-word; word-break: normal; }
+
+/* A change request's configuration opens on what it changes. */
+.change-request-summary { border: 1px solid var(--color-border-subtle); border-left: 3px solid var(--color-warning, #d97706); border-radius: 8px; padding: var(--space-4) var(--space-5); margin-bottom: var(--space-4); background: var(--color-surface); }
+.change-request-summary h3 { margin: 0 0 4px; font-size: 15px; }
+.change-request-summary .change-group { margin-top: var(--space-3); }
+.change-request-summary .change-group-title { font-size: 12px; font-weight: var(--weight-semibold); text-transform: uppercase; letter-spacing: .04em; color: var(--color-text-muted); }
+.config-group.marked-added { box-shadow: inset 3px 0 0 var(--color-success, #16a34a); }
+.config-group.marked-changed { box-shadow: inset 3px 0 0 var(--color-warning, #d97706); }
+.config-group-title .badge, .config-group-title [class*="badge"] { margin-left: 8px; vertical-align: middle; }

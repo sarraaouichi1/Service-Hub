@@ -1,6 +1,6 @@
 import { Link, Outlet, getRouteApi, useMatches } from "@tanstack/react-router";
 import { badgeCount, countByStatus } from "../../data/display";
-import { useCancellationsWaiting, useDrafts, useNotifications, useProjects } from "../../queries";
+import { useCancellationsWaiting, useDrafts, useInstallations, useNotifications, useProjects } from "../../queries";
 import { AccountMenu, AppHeader, Button, Icon, ThemeMenu, useSidebarCollapsed } from "../../design-system";
 import { OnboardingProvider } from "./context/OnboardingProvider";
 import { useOnboarding } from "./context/onboardingContext";
@@ -48,6 +48,8 @@ function OnboardingShell() {
   const waitingForYou = useNotifications(BELL).data?.counts.action ?? 0;
   const { can } = useAuth();
   const waiting = useCancellationsWaiting(can("installation:read"));
+  // A count, not a task: grey like All projects. Without one the entry read as empty.
+  const installations = useInstallations(can("installation:read")).data;
   const cancellationTasks = waiting.data ? waiting.data.switchOff + waiting.data.invoicing : 0;
   const [collapsed, setCollapsed] = useSidebarCollapsed();
 
@@ -63,7 +65,8 @@ function OnboardingShell() {
     { to: "/onboarding/dashboard", icon: "grid", label: "Dashboard" },
     { to: "/onboarding/drafts", icon: "fileText", label: "My drafts", badge: drafts.length, permission: "project:create" },
     { to: "/onboarding/projects", icon: "list", label: "All projects", badge: projects.filter(projectFocusFor(can).includes).length },
-    { to: "/onboarding/installations", icon: "server", label: "Installations", fuzzy: true, permission: "installation:read" },
+    { to: "/onboarding/installations", icon: "server", label: "Installations", fuzzy: true, permission: "installation:read",
+      badge: installations?.length, badgeTitle: "Installations you can see" },
     // Whoever records cancellations or confirms their steps. Red counts what
     // waits for this person; otherwise a grey count of the open ones, so a
     // cancellation shows from the moment it is recorded, not 14 days before.

@@ -490,6 +490,16 @@ const staffDraft = (name, n) => ({ ...withSecrets({ ...demo, opName: name, opId:
   await page.waitForTimeout(900);
   const rows = await page.locator(".audit-table .admin-table-row").allInnerTexts();
   check("the log lists Test ALL's steps", ["Submitted a request", "Released to DevOps", "Completed the deployment"].every((a) => rows.some((r) => r.includes(a))), rows.slice(0, 4).join(" || "));
+  {
+    const submitted = page.locator(".audit-table .admin-table-row", { hasText: "Submitted a request" }).first();
+    await submitted.locator(".change-details > summary").click();
+    const box = await submitted.locator(".change-rows").boundingBox();
+    const label = await submitted.locator(".change-rows li .change-label").first().boundingBox();
+    const value = await submitted.locator(".change-rows li .change-values").first().boundingBox();
+    // Side by side and readable, not one letter a line in a sliver of the column.
+    check("the submitted fields open as a readable list", Boolean(box && box.width > 250 && label && value && value.x > label.x && value.height < 40),
+      JSON.stringify({ box: box?.width, valueH: value?.height }));
+  }
   await page.selectOption('select[aria-label="Role"]', "Sales");
   await page.waitForTimeout(900);
   const isaRows = await page.locator(".audit-table .admin-table-row").allInnerTexts();

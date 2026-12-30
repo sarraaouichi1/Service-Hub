@@ -273,7 +273,7 @@ export const useSaveProjectsView = () => {
 };
 
 // ─── Installations ──────────────────────────────────────────────────────────
-export const useInstallations = () => useQuery({ queryKey: keys.installations, queryFn: api.listInstallations });
+export const useInstallations = (enabled = true) => useQuery({ queryKey: keys.installations, queryFn: api.listInstallations, enabled });
 export const useInstallation = (id: number) => useQuery({ queryKey: keys.installation(id), queryFn: () => api.getInstallation(id) });
 /** Fetched fresh each time "Request a change" opens: it must start from the installation as it is now. */
 export const useInstallationConfiguration = (id: number) =>

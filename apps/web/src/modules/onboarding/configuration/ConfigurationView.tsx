@@ -1,8 +1,9 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useAuth } from "../../auth/useAuth";
 import { PSP_DEFINITIONS } from "@service-hub/shared";
 import type { OnboardingForm } from "../../../types";
 import { Icon } from "../../../components/Icon";
+import { Badge } from "../../../design-system";
 import { useProducts, usePsps } from "../../../queries";
 import { buildConfigurationSections, rowsToText, sectionsToText, type ConfigSection } from "./sections";
 
@@ -58,7 +59,15 @@ function useClipboard() {
 
 type Clip = ReturnType<typeof useClipboard>;
 
-export function ConfigurationView({ data, title }: { data: OnboardingForm; title: string }) {
+/** How a block reads when the configuration is a change request's: new, or edited. */
+export type GroupMark = "added" | "changed";
+
+export function ConfigurationView({ data, title, markGroup, intro }: {
+  data: OnboardingForm; title: string;
+  markGroup?: (groupId: string) => GroupMark | undefined;
+  /** Shown above the toolbar, e.g. what a change request changes. */
+  intro?: ReactNode;
+}) {
   // Copying is DevOps' way of working: they paste each value into the systems
   // they set up. Anyone else reads the configuration to check it, and a Copy
   // button on every line is noise for them.
@@ -99,6 +108,7 @@ export function ConfigurationView({ data, title }: { data: OnboardingForm; title
 
   return (
     <div className="config-view">
+      {intro}
       <div className="config-toolbar">
         <div className="config-search">
           <Icon name="search" size={14} />
@@ -141,15 +151,21 @@ export function ConfigurationView({ data, title }: { data: OnboardingForm; title
             {open && (
               <div className="config-section-body" id={bodyId}>
                 {section.rows.map(([k, v]) => <CopyRow key={k} label={k} value={v} context={section.title} clip={clip} canCopy={canCopy} />)}
-                {section.groups?.map(group => (
-                  <div className="config-group" key={group.id}>
+                {section.groups?.map(group => {
+                  const mark = markGroup?.(group.id);
+                  return (
+                  <div className={`config-group${mark ? ` marked-${mark}` : ""}`} key={group.id}>
                     <div className="config-group-head">
-                      <div className="config-group-title">{group.title}</div>
+                      <div className="config-group-title">
+                        {group.title}
+                        {mark && <Badge tone={mark === "added" ? "success" : "warning"}>{mark === "added" ? "New in this change" : "Changed"}</Badge>}
+                      </div>
                       {canCopy && <CopyBlockButton label={group.title} text={rowsToText(group)} clip={clip} />}
                     </div>
                     {group.rows.map(([k, v]) => <CopyRow key={k} label={k} value={v} context={group.title} clip={clip} canCopy={canCopy} />)}
                   </div>
-                ))}
+                  );
+                })}
                 {section.rows.length === 0 && !section.groups?.length && <div className="review-row"><div className="review-key">Nothing added</div><div className="review-val">—</div></div>}
               </div>
             )}

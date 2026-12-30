@@ -10,7 +10,7 @@ const SHOWN = 4;
  * after it. A credential reads as changed, never with a value — the API never
  * sends one. Used in a request's history and in the audit log.
  */
-export function ChangeList({ changes, created = false }: { changes: AuditChange[]; created?: boolean }) {
+export function ChangeList({ changes, created = false, expanded = false }: { changes: AuditChange[]; created?: boolean; expanded?: boolean }) {
   if (changes.length === 0) return null;
   // Statuses are stored as ids; people read their names.
   const shown = (c: AuditChange, value: string) => c.field === "status" ? STATUS_MAP[value as ProjectStatus]?.label ?? value : value;
@@ -30,7 +30,7 @@ export function ChangeList({ changes, created = false }: { changes: AuditChange[
       ))}
     </ul>
   );
-  if (changes.length <= SHOWN && !created) return rows;
+  if (expanded || (changes.length <= SHOWN && !created)) return rows;
   return (
     <details className="change-details">
       <summary>{created ? `${changes.length} fields filled in` : `${changes.length} fields changed`}</summary>

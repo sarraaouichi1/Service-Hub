@@ -101,6 +101,13 @@ const NEW_IP = `195.171.142.${100 + stamp}`;
   await login("devops@scheidt-bachmann.de");
   const open1 = (await json(`/installations/${instId}`)).installation.requests.find((r) => r.status === "approved");
   check("DevOps finds it ready for deployment", Boolean(open1));
+  await page.goto(`${BASE}/onboarding/projects/${open1.id}?tab=configuration`);
+  await page.waitForSelector(".content");
+  check("the sidebar counts the installations", /^\d+$/.test((await page.locator('.sidebar a:has-text("Installations") .nav-badge').innerText({ timeout: 5000 }).catch(() => "")).trim()));
+  await page.waitForSelector(".change-request-summary", { timeout: 10000 }).catch(() => {});
+  const what = await page.locator(".change-request-summary").innerText().catch(() => "");
+  check("the change's configuration opens on what it changes", what.includes("What this change does") && what.includes(NEW_IP), what);
+  check("and marks the cell computer it edits", (await page.locator(".config-group.marked-changed").count()) >= 1);
   await page.goto(`${BASE}/onboarding/approved`);
   // Completed changes from earlier runs are listed too; this one is the card still waiting for DevOps.
   const card = page.locator(".project-card", { hasText: "Medway Hospital — change" })
