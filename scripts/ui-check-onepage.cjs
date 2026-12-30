@@ -80,6 +80,7 @@ const passDuplicateCheck = async (page) => {
   await page.fill('input[name="cellComputers.0.port"]', "8443");
   await page.fill('input[name="cellComputers.0.uiUserId"]', "77");
   await page.fill('input[name="cellComputers.0.uiPassword"]', "pw1");
+  if (await page.isVisible('input[name="cellComputers.0.deviceId"]')) await page.fill('input[name="cellComputers.0.deviceId"]', "799");
   check("the optional cell computer URL is hidden too", (await page.locator('input[name="cellComputers.0.url"]').count()) === 0);
   await page.click('button:has-text("Add facility")');
   await page.fill('input[name="facilities.0.id"]', "900");

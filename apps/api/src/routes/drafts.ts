@@ -28,7 +28,10 @@ export const MAX_DRAFTS = 25;
 const asJson = (form: OnboardingForm) => form as unknown as Prisma.InputJsonObject;
 
 async function summarise(user: AuthUser, rows: { id: number; data: unknown; origin: string; createdAt: Date; updatedAt: Date }[]): Promise<DraftSummary[]> {
+  // Credentials count, as in the form: the stored draft holds them, so a part
+  // is complete here exactly when the wizard ticks it.
   const schemas = createOnboardingSchemas(await loadRuleOverrides(), {
+    requireSecrets: true,
     requireDeliveryCheck: can(user.permissions, "project:delivery-check"),
   });
   return rows.map((row) => {

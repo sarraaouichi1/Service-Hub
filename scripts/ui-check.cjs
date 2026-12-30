@@ -71,8 +71,14 @@ const passDuplicateCheck = async (page) => {
     (await page.locator(".draft-card-title").first().innerText()) === "Medway Hospital");
   check("with how much of it is complete", (await page.locator(".draft-card .draft-progress li").count()) === 6);
   await shot(page, "02-my-drafts");
+  const resumed = (await (await page.request.get(`${BASE}/api/drafts`)).json()).drafts[0];
+  const firstOpen = resumed.sectionsDone.indexOf(false);
   await page.click('.draft-card button:has-text("Continue"), .draft-card button:has-text("Review")');
-  await page.waitForURL(/wizard\/0/);
+  await page.waitForURL(/wizard\/\d/);
+  check("Continue opens the draft where it was left: its first part still to finish",
+    page.url().includes(`/wizard/${firstOpen === -1 ? 6 : firstOpen}`), page.url());
+  check("and its finished parts are ticked", (await page.locator(".step-circle.done").count()) === resumed.sectionsDone.filter(Boolean).length,
+    `${await page.locator(".step-circle.done").count()} vs ${resumed.sectionsDone.filter(Boolean).length}`);
   await page.click(".wizard-step-item >> nth=2");
   await page.waitForSelector(".row-card");
   check("continuing loads the draft's two cell computers", (await page.locator(".row-card").count()) === 2);
@@ -120,7 +126,9 @@ const passDuplicateCheck = async (page) => {
   await page.fill('input[name="cellComputers.0.port"]', "8443");
   await page.fill('input[name="cellComputers.0.uiUserId"]', "42");
   await page.fill('input[name="cellComputers.0.uiPassword"]', "secret1");
-  check("validation pre-fills the cashier device 799", (await page.inputValue('input[name="cellComputers.0.deviceId"]')) === "799");
+  check("the cashier device is not pre-filled", (await page.inputValue('input[name="cellComputers.0.deviceId"]')) === "");
+  await page.fill('input[name="cellComputers.0.deviceId"]', "799");
+  await page.fill('input[name="cellComputers.1.deviceId"]', "799");
   check("the SSH port is gone (not on the connect sheet)", (await page.locator('input[name="cellComputers.0.sshPort"]').count()) === 0);
   await page.fill('input[name="cellComputers.1.name"]', "CC-South");
   await page.fill('input[name="cellComputers.1.cellId"]', "4442");
@@ -266,6 +274,10 @@ const passDuplicateCheck = async (page) => {
   await page.fill('input[name="cellComputers.0.url"]', "harbour-cc.example.com");
   await page.fill('input[name="cellComputers.0.uiUserId"]', "1234567890");
   await page.fill('input[name="cellComputers.0.uiPassword"]', "pw12345");
+  await page.click('button:has-text("Continue")');
+  await page.waitForTimeout(300);
+  check("validation asks for the cashier device, now that it isn't pre-filled", (await page.textContent("body")).includes("the cashier device is required"));
+  await page.fill('input[name="cellComputers.0.deviceId"]', "799");
   await page.click('button:has-text("Continue")');
   await page.waitForTimeout(300);
   check("web pay needs the host name shown to customers", (await page.textContent("body")).includes("the host name shown to customers is required"));

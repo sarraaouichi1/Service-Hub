@@ -1,4 +1,4 @@
-import { useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import {
   useInfiniteQuery, useMutation, useQuery, useQueryClient, type UseMutationOptions,
 } from "@tanstack/react-query";
@@ -9,7 +9,7 @@ import type {
 import { parseProducts } from "@service-hub/shared";
 import { blockingRulesFor, createOnboardingSchemas } from "@service-hub/shared";
 import { useChangeForm, useDraftSession } from "../components/formMode";
-import type { CancellationTask, CancellationView, FormTextKey, OnboardingSchemas, RuleOverrides } from "@service-hub/shared";
+import type { CancellationTask, CancellationView, FormTextKey, OnboardingSchemas, RuleOverrides, ValidationRule } from "@service-hub/shared";
 import * as api from "../api";
 import { useAuth } from "../modules/auth/useAuth";
 
@@ -118,14 +118,28 @@ export function useOnboardingSchemas(session?: { secretsOnFile: readonly string[
   const { can } = useAuth();
   // A change request has no Delivery Check of its own: Sales confirms it in the queue.
   const requireDeliveryCheck = !change && can("project:delivery-check");
-  return useMemo(() => {
-    const options = { requireSecrets: true, secretsOnFile: secretsOnFile ?? [], requireDeliveryCheck };
-    if (!rules) return createOnboardingSchemas(undefined, options);
-    const overrides: RuleOverrides = Object.fromEntries(
-      rules.map((r) => [r.id, { active: r.active, severity: r.severity }]),
-    );
-    return createOnboardingSchemas(overrides, options);
-  }, [rules, secretsOnFile, requireDeliveryCheck]);
+  return useMemo(() => schemasFor(rules, secretsOnFile ?? [], requireDeliveryCheck), [rules, secretsOnFile, requireDeliveryCheck]);
+}
+
+function schemasFor(rules: ValidationRule[] | undefined, secretsOnFile: readonly string[], requireDeliveryCheck: boolean) {
+  const options = { requireSecrets: true, secretsOnFile, requireDeliveryCheck };
+  if (!rules) return createOnboardingSchemas(undefined, options);
+  const overrides: RuleOverrides = Object.fromEntries(
+    rules.map((r) => [r.id, { active: r.active, severity: r.severity }]),
+  );
+  return createOnboardingSchemas(overrides, options);
+}
+
+/**
+ * The same schemas for a draft that isn't the form's yet — Continue on My
+ * drafts picks the step to open before the form's session knows the draft's
+ * stored credentials, and the form's own schemas would count them missing.
+ */
+export function useSchemasForDraft(): (secretsOnFile: readonly string[]) => OnboardingSchemas {
+  const rules = useRuleEnforcement().data;
+  const { can } = useAuth();
+  const requireDeliveryCheck = can("project:delivery-check");
+  return useCallback((secretsOnFile) => schemasFor(rules, secretsOnFile, requireDeliveryCheck), [rules, requireDeliveryCheck]);
 }
 /** One field's blocking rules, as an administrator has them configured — for checks outside the wizard. */
 export function useFieldRules(key: FormTextKey) {

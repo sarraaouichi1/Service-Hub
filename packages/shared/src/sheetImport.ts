@@ -250,7 +250,7 @@ const READERS: Record<SheetTemplateId, (r: Reader) => OnboardingForm> = {
     const cellId = r.text("C15");
     const cell = emptyCell({
       key: cellKey(cellId), cellId, name: r.text("C16"), ip: r.text("C17"), port: r.text("C18"), url: r.text("C19"),
-      uiUserId: r.text("C20"), deviceId: r.text("C23") || "799",
+      uiUserId: r.text("C20"), deviceId: r.text("C23"),
     });
     r.secret("C21", "Cell computer password");
     if (cellId || cell.name || cell.ip || cell.url) { form.cellComputers = [cell]; r.filled++; }

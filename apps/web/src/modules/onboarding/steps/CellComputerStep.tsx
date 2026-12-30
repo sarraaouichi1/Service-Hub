@@ -33,9 +33,9 @@ export function CellComputerStep() {
 
   const addCellComputer = () => {
     append({
+      // The cashier device is left empty: a pre-filled 799 was taken as
+      // confirmed and went through unchecked (UK test run, 30 Dec).
       ...EMPTY_CELL_COMPUTER, key: newCellComputerKey(), name: `CC-${String(fields.length + 1).padStart(2, "0")}`,
-      // The validation sheet's default cashier device.
-      deviceId: hasValidation ? "799" : "",
     });
   };
 
@@ -130,8 +130,8 @@ export function CellComputerStep() {
                 </Field>
               )}
               {asks("cell.deviceId") && (
-                <Field label="Cashier device ID" required={hasValidation} hint={hasValidation ? "smart validation default: 799" : undefined}>
-                <input {...field(i, "deviceId", "mono")} placeholder={hasValidation ? "799" : "e.g. 750"} />
+                <Field label="Cashier device ID" required={hasValidation} hint={hasValidation ? "Usually 799 for smart validation" : undefined}>
+                <input {...field(i, "deviceId", "mono")} />
               </Field>
               )}
               {asks("cell.address") && (

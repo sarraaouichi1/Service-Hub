@@ -188,7 +188,7 @@ const withSecrets = (d) => ({
   const partnerDraft = (await (await page.request.post(`${BASE}/api/drafts`, { data: withSecrets({ ...demo, opName: `Partner Copy ${stamp}`, contractDate: `${new Date().getFullYear() + 1}-12-31`, salesApproved: true }) })).json());
   await openDrafts();
   await card(`Partner Copy ${stamp}`).locator('button:has-text("Continue"), button:has-text("Review")').click();
-  await page.waitForURL(/wizard\/0/);
+  await page.waitForURL(/wizard\/\d/);
   // In-app, not page.goto: a reload would re-seed the form mid-test.
   await page.click(".wizard-step-item >> nth=6");
   await page.waitForURL(/wizard\/6/);

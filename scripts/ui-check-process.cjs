@@ -167,6 +167,9 @@ const staffDraft = (name, n) => ({ ...withSecrets({ ...demo, opName: name, opId:
   await shot("test-all-operator");
   await page.click('button:has-text("Continue")');
   await page.waitForURL(/wizard\/2/);
+  await page.waitForTimeout(500);
+  check("Continue's autosave doesn't make the button say Draft saved", (await page.locator(".wizard-footer button:has-text('Draft saved')").count()) === 0);
+  check("the finished steps are ticked", (await page.locator(".step-circle.done").count()) >= 2, String(await page.locator(".step-circle.done").count()));
 
   await page.click('button:has-text("Add cell computer")');
   if (await page.isVisible('input[name=\"cellComputers.0.name\"]')) await page.fill('input[name=\"cellComputers.0.name\"]', "CC-TestAll");
@@ -177,6 +180,7 @@ const staffDraft = (name, n) => ({ ...withSecrets({ ...demo, opName: name, opId:
   await page.fill('input[name="cellComputers.0.uiUserId"]', "1234567890");
   await page.fill('input[name="cellComputers.0.uiPassword"]', "pw12345");
   await page.fill('input[name="cellComputers.0.hostName"]', "Test ALL Garage");
+  if (await page.isVisible('input[name="cellComputers.0.deviceId"]')) await page.fill('input[name="cellComputers.0.deviceId"]', "799");
   await page.click('button:has-text("Continue")');
   await page.waitForURL(/wizard\/3/);
 
@@ -266,6 +270,9 @@ const staffDraft = (name, n) => ({ ...withSecrets({ ...demo, opName: name, opId:
   check("Test ALL is submitted", await page.isVisible("text=Submitted for Review"));
   await shot("test-all-submitted");
   const all = await projectNamed("Test ALL");
+  await page.click('a:has-text("View request")');
+  await page.waitForURL(new RegExp(`/onboarding/projects/${all?.id}`), { timeout: 10000 }).catch(() => {});
+  check("View request opens the request it made", page.url().includes(`/onboarding/projects/${all?.id}`), page.url());
   check("and waits for Sales", all?.status === "sales-approval", all?.status);
   check("with every product", all && ["smart-web-pay", "entervo-connect", "smart-validation"].every((p) => all.product.includes(p)), all?.product);
   await openRequest(all.id);

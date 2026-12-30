@@ -7,8 +7,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import type { AuthUser } from "@service-hub/shared";
 import type { OnboardingForm } from "../../../types";
 import { useNavigate } from "@tanstack/react-router";
-import { normalizeDraft } from "@service-hub/shared";
-import { keys, useOnboardingSchemas } from "../../../queries";
+import { REQUEST_SECTIONS, normalizeDraft } from "@service-hub/shared";
+import { keys, useOnboardingSchemas, useSchemasForDraft } from "../../../queries";
 import * as api from "../../../api/resources";
 import { ApiError } from "../../../api";
 import { DraftSessionProvider } from "../../../components/formMode";
@@ -64,6 +64,7 @@ export function OnboardingProvider(
    * is what the resolver actually uses.
    */
   const schemas = useOnboardingSchemas(draftSession);
+  const schemasForDraft = useSchemasForDraft();
   const resolver = useMemo(
     () => zodResolver(schemas.onboardingDraftSchema) as unknown as Resolver<OnboardingForm>,
     [schemas],
@@ -138,9 +139,9 @@ export function OnboardingProvider(
   const navigate = useNavigate();
   const { onePage } = onboardingLayoutFor(currentUser.roles);
   const openWizard = useCallback(
-    () => onePage
+    (step = 0) => onePage
       ? navigate({ to: "/onboarding/request" })
-      : navigate({ to: "/onboarding/wizard/$step", params: { step: "0" }, search: { project: undefined } }),
+      : navigate({ to: "/onboarding/wizard/$step", params: { step: String(step) }, search: { project: undefined } }),
     [navigate, onePage],
   );
 
@@ -155,13 +156,18 @@ export function OnboardingProvider(
   /** Opens one of the person's drafts in the form, fresh from the server. */
   const openDraft = useCallback(async (id: number) => {
     const opened = await queryClient.fetchQuery({ queryKey: keys.draftById(id), queryFn: () => api.getDraftById(id), staleTime: 0 });
-    resetForm(normalizeDraft(opened.draft ?? {}));
+    const draft = normalizeDraft(opened.draft ?? {});
+    resetForm(draft);
     setDeclared(false);
     setSubmitted(false);
     seededFor.current = id;
     setActiveDraftId(id);
-    void openWizard();
-  }, [queryClient, resetForm, setActiveDraftId, openWizard]);
+    // Back where the person left off: the first part still incomplete, or the
+    // review when nothing is (the last step, after the six parts).
+    const check = schemasForDraft(opened.secretsOnFile);
+    const open = REQUEST_SECTIONS.find((s) => !check.isStepComplete(s.step, draft as OnboardingForm));
+    void openWizard(open ? open.step : REQUEST_SECTIONS.length);
+  }, [queryClient, resetForm, setActiveDraftId, openWizard, schemasForDraft]);
 
   /** After a draft is deleted from the list: if the form was editing it, the form lets it go too. */
   const forgetDraft = useCallback((id: number) => {

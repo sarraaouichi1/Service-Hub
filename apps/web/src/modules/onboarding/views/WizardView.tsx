@@ -29,7 +29,7 @@ export function WizardView() {
   const { step } = route.useParams();
   const { project } = route.useSearch();
   const { declared, setDeclared, submitted, setSubmitted, activeDraftId } = useOnboarding();
-  const { trigger, getValues, setError, formState } = useFormContext<OnboardingForm>();
+  const { trigger, getValues, setError, formState, watch } = useFormContext<OnboardingForm>();
   const [failure, setFailure] = useState<string | null>(null);
   const schemas = useOnboardingSchemas();
   const products = useProducts();
@@ -43,10 +43,18 @@ export function WizardView() {
 
   // What was last saved, to tell whether closing the tab would lose anything.
   const lastSaved = useRef<string | null>(null);
+  const [submittedId, setSubmittedId] = useState<number | null>(null);
   const saveDraft = useSaveDraft({
     onSuccess: (_saved, values) => { lastSaved.current = JSON.stringify(values); },
     onError: (error) => setFailure(error.message),
   });
+  // "Draft saved" answers a click on Save draft, until the next change. Read
+  // from the mutation, Continue's autosave showed it before anyone had clicked.
+  const [savedByClick, setSavedByClick] = useState(false);
+  useEffect(() => {
+    const sub = watch(() => setSavedByClick(false));
+    return () => sub.unsubscribe();
+  }, [watch]);
 
   // Moving around the app keeps the form; closing or reloading the tab doesn't.
   // The browser asks first when there is typing that no save has kept.
@@ -66,7 +74,7 @@ export function WizardView() {
    * produced them — the same slot the wizard's own validation uses.
    */
   const submitDraft = useSubmitDraft({
-    onSuccess: () => { setFailure(null); setSubmitted(true); },
+    onSuccess: (project) => { setFailure(null); setSubmittedId(project.id); setSubmitted(true); },
     onError: (error) => {
       if (error instanceof ApiError && error.fieldErrors) {
         for (const [field, message] of Object.entries(error.fieldErrors)) {
@@ -168,6 +176,12 @@ export function WizardView() {
   // stayed disabled on a draft with nothing wrong with it.
   const canSubmit = declared && wizardStep === LAST_STEP && schemas.isDraftComplete(getValues());
 
+  // A step is ticked when its part of the request is complete, not because the
+  // person is past it: a draft reopened from My drafts showed its finished
+  // steps unticked, and skipping ahead with the step nav ticked empty ones.
+  const values = getValues();
+  const stepDone = (num: number) => num < LAST_STEP && schemas.isStepComplete(num, values);
+
   if (submitted) {
     return (
       <div className="fade-in" style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: 400, textAlign: "center" }}>
@@ -180,7 +194,9 @@ export function WizardView() {
         </div>
         <div style={{ marginTop: 24, display: "flex", gap: 12 }}>
           <Link to="/onboarding/dashboard" className="btn btn-secondary">Back to Dashboard</Link>
-          <button className="btn btn-primary" onClick={() => { setSubmitted(false); goToStep(LAST_STEP); }}>View Submission</button>
+          {submittedId !== null
+            ? <Link to="/onboarding/projects/$id" params={{ id: String(submittedId) }} className="btn btn-primary" onClick={() => setSubmitted(false)}>View request</Link>
+            : <Link to="/onboarding/projects" search={{ status: "all", q: undefined }} className="btn btn-primary" onClick={() => setSubmitted(false)}>All projects</Link>}
         </div>
       </div>
     );
@@ -195,7 +211,7 @@ export function WizardView() {
         <div className="wizard-nav">
           <div className="wizard-nav-title">Steps</div>
           {WIZARD_STEPS.map((s, i) => {
-            const state = wizardStep === s.num ? "active" : wizardStep > s.num ? "done" : "todo";
+            const state = wizardStep === s.num ? "active" : stepDone(s.num) ? "done" : "todo";
             return (
               <div key={s.num}>
                 <div className={`wizard-step-item${state === "active" ? " active" : ""}`} {...clickable(() => goToStep(s.num))}>
@@ -265,7 +281,7 @@ export function WizardView() {
           <div className="wizard-footer">
             <div className="step-dots">
               {WIZARD_STEPS.map(s => (
-                <div key={s.num} className={`step-dot${wizardStep === s.num ? " active" : wizardStep > s.num ? " done" : ""}`} />
+                <div key={s.num} className={`step-dot${wizardStep === s.num ? " active" : stepDone(s.num) ? " done" : ""}`} />
               ))}
             </div>
             {failure && (
@@ -280,9 +296,9 @@ export function WizardView() {
               <button
                 type="button"
                 className="btn btn-secondary"
-                onClick={() => saveDraft.mutate(getValues())}
+                onClick={() => saveDraft.mutate(getValues(), { onSuccess: () => setSavedByClick(true) })}
                 disabled={saveDraft.isPending}>
-                {saveDraft.isPending ? "Saving…" : saveDraft.isSuccess ? "Draft saved" : "Save Draft"}
+                {saveDraft.isPending ? "Saving…" : savedByClick ? "Draft saved" : "Save Draft"}
               </button>
               {wizardStep < LAST_STEP ? (
                 <button type="button" className="btn btn-primary" onClick={() => void advance()}>

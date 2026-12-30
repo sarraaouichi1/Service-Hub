@@ -57,7 +57,8 @@ test("smart validation: operator, cell computer and car parks, as people type th
   assert.equal(f.incidentEmail, "a@h.example;b@h.example");
   assert.deepEqual([f.showLpnInReport, f.lfk], [true, true]);
   assert.deepEqual(f.cellComputers!.map((c) => [c.key, c.cellId, c.name, c.ip, c.port, c.deviceId, c.uiPassword]),
-    [["cc-5131", "5131", "CC-South", "203.0.113.10", "8443", "799", ""]]);
+    // A blank cashier device stays blank: nobody is assumed to mean 799.
+    [["cc-5131", "5131", "CC-South", "203.0.113.10", "8443", "", ""]]);
   assert.deepEqual(f.facilities!.map((x) => [x.id, x.mediaTypes, x.cellComputer, x.services]),
     [["4401", ["Barcode", "LPN"], "cc-5131", ["smart-validation"]], ["4402", ["Mobile-ID"], "cc-5131", ["smart-validation"]]]);
   assert.ok(!JSON.stringify(f).includes("hunter2"), "the password is never taken");

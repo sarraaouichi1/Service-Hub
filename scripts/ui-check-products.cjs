@@ -70,6 +70,7 @@ const check = (label, ok, extra = "") => { if (!ok) failed++; console.log(`${ok 
   await step("Cell Computers");
   await page.click('button:has-text("Add cell computer")');
   await page.fill('input[name="cellComputers.0.cellId"]', "7020");
+  if (await page.isVisible('input[name="cellComputers.0.deviceId"]')) await page.fill('input[name="cellComputers.0.deviceId"]', "799");
 
   // ── Facilities: each sheet's car park rows ───────────────────────────
   await step("Facilities");
