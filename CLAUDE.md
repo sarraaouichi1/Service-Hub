@@ -53,7 +53,7 @@ pnpm test:ui                         # browser suites, against pnpm dev
 ```
 
 The app is on :8080 in containers, :5173 locally. `db:seed` creates one account
-per role — `admin@`, `requester@`, `sales@`, `reviewer@`, `devops@`, `partner@`
+per role — `admin@`, `requester@`, `manager@` (GB), `sales@`, `reviewer@`, `devops@`, `partner@`
 and `customer@` at `scheidt-bachmann.de`, all sharing `SEED_PASSWORD`. The full
 table, with what each role may do, is in `README.md`. Local and demo only.
 
@@ -199,6 +199,20 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
   invitation; leaving Customer clears its `customerId`. A role that works by country is saved with
   its countries in the same step. A role change signs the person out
   everywhere (`revokeAllSessions`).
+- **A team manager looks after their countries' team** (v1.19, role
+  `Manager`, "Team manager"; permission `user:manage-team`). Requester rights
+  plus a part of User management: invite, resend links, reset links,
+  (de)activate and change the role of the accounts `managesAccount`
+  (scope.ts) gives them — Requester, Partner and Customer accounts
+  (`TEAM_ROLES`) whose countries all lie within the manager's. Never their
+  own account, an administrator, an S&B team or another manager; never All
+  countries, a password, or a delete. `GET /users` lists only those
+  accounts; anything else is a 404 (`NOT_YOURS`), a role or country outside
+  is a 403 (`teamProblem`). A manager's invitation always carries countries,
+  a customer's too: that is what keeps the account in the team (a customer's
+  countries give it no access, `inCountryTeam` needs `project:read-country`).
+  An administrator sets the manager's own countries; widening them widens
+  the team at once.
 - **A lost password is reset with a link an administrator creates** (v1.18,
   the key button on User management; `POST /users/:id/password-reset-link`).
   No self-service "forgot password" while no mail service is connected: it
@@ -377,6 +391,14 @@ These are invariants. Breaking one is a vulnerability, not a style regression.
 - **The Delivery Check step no longer has the submitter tick Sales' approval**
   ("Simulate approval" is gone). `salesApproved` stays in the schema, unrequired,
   for requests submitted before.
+- **A country is added on the Countries page** (v1.19): a template for a
+  country outside the built-in ten adds it to the form, User management and
+  scope (`countryOptions(templates)`; languages and currencies likewise via
+  `languageOptions` / `currencyOptions`). Country names and the ISO lists come
+  from the runtime (`Intl.DisplayNames`, `Intl.supportedValuesOf`), not a
+  hand-kept list; `countryTemplateSchema` (shared) refuses anything that
+  isn't a real country, tag or currency, and the currency rule (id 4) takes
+  any ISO 4217 code. A value no longer offered stays shown where it is set.
 - **`packages/shared/src/locale.ts` owns the country list, language tags and
   country defaults.** `localeForCountryChange` replaces what the previous
   country filled in and keeps what the person picked; the PSP only fills when

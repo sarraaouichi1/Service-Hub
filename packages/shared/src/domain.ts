@@ -110,7 +110,7 @@ export interface ProductDefinition {
 }
 
 export type UserRole =
-  | "Admin" | "Requester" | "Sales" | "Reviewer" | "DevOps" | "Partner" | "Customer";
+  | "Admin" | "Requester" | "Manager" | "Sales" | "Reviewer" | "DevOps" | "Partner" | "Customer";
 export type UserStatus = "active" | "inactive" | "pending";
 
 export interface PlatformUser {

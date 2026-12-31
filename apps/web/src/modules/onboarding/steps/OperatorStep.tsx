@@ -1,4 +1,4 @@
-import { CURRENCIES, LANGUAGE_TAGS, ONBOARDING_COUNTRIES, PRODUCT_REQUIRED_FIELDS, SHEETLESS_REQUIRED, askedFor, eReceiptOptions, hasOnboardingSheet, localeForCountryChange, parseProducts } from "@service-hub/shared";
+import { PRODUCT_REQUIRED_FIELDS, countryNameOf, countryOptions, currencyOptions, languageOptions, SHEETLESS_REQUIRED, askedFor, eReceiptOptions, hasOnboardingSheet, localeForCountryChange, parseProducts } from "@service-hub/shared";
 import type { FormTextKey } from "../../../types";
 import { Icon } from "../../../components/Icon";
 import { Field } from "../../../components/Field";
@@ -9,6 +9,15 @@ export function OperatorStep() {
   const { input, select, message, values, choose } = useStepFields();
   const selectedList = parseProducts(values.product);
   const templates = useTemplates().data ?? [];
+  // The built-in countries and those added on the Countries page; a value no
+  // longer offered (its template deleted) stays shown rather than blanked.
+  const withCurrent = (list: string[], key: FormTextKey) => {
+    const v = String(values[key] ?? "");
+    return v && !list.includes(v) ? [...list, v] : list;
+  };
+  const countries = countryOptions(templates);
+  const country = String(values.country ?? "");
+  if (country && !countries.some((c) => c.code === country)) countries.push({ code: country, name: countryNameOf(country) });
   // Asterisks follow the selected products' onboarding sheets.
   const sheetless = selectedList.some(p => !hasOnboardingSheet(p));
   const needs = (key: FormTextKey) => selectedList.some(p => (PRODUCT_REQUIRED_FIELDS[p] ?? []).some(f => f.key === key))
@@ -144,14 +153,14 @@ export function OperatorStep() {
             onChange={(e) => handleCountryChange(e.target.value)}
           >
             <option value="">Select country…</option>
-            {ONBOARDING_COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name} ({c.code})</option>)}
+            {countries.map((c) => <option key={c.code} value={c.code}>{c.name} ({c.code})</option>)}
           </select>
         </Field>
         {asks("lang") && (
           <Field label="Language Tag" required={needs("lang")} hint="ISO 639-1 + country code" error={message("lang")}>
           <select {...select("lang")}>
             <option value="">Select language…</option>
-            {LANGUAGE_TAGS.map((tag) => <option key={tag}>{tag}</option>)}
+            {withCurrent(languageOptions(templates), "lang").map((tag) => <option key={tag}>{tag}</option>)}
           </select>
         </Field>
         )}
@@ -159,7 +168,7 @@ export function OperatorStep() {
           <Field label="Currency Code" required={needsCurrency} hint="ISO 4217" error={message("currency")}>
           <select {...select("currency")}>
             <option value="">Select currency…</option>
-            {CURRENCIES.map((code) => <option key={code}>{code}</option>)}
+            {withCurrent(currencyOptions(templates), "currency").map((code) => <option key={code}>{code}</option>)}
           </select>
         </Field>
         )}

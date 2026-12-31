@@ -49,6 +49,10 @@ export const PERMISSIONS = [
   "rule:write",
   "user:read",
   "user:write",
+  // A team manager's part of User management (v1.19): invite, and look after,
+  // the requesters, partners and customers of their own countries
+  // (`managesAccount` in scope.ts). Never administrators or S&B teams.
+  "user:manage-team",
   "settings:read",
   "settings:write",
   "audit:read",
@@ -81,6 +85,14 @@ export const ROLE_PERMISSIONS: Record<UserRole, readonly Permission[]> = {
   Requester: [
     "project:read", "project:read-country", "project:delivery-check", "project:create", "project:update", "project:submit",
     "template:read", "rule:read", "account-manager:read", "installation:read", "installation:change", "installation:cancel",
+  ],
+  // A requester who also looks after the team of their countries (v1.19), as
+  // the UK team's manager asked: same request rights, plus inviting and
+  // managing that team's accounts. Their countries are set by an administrator.
+  Manager: [
+    "project:read", "project:read-country", "project:delivery-check", "project:create", "project:update", "project:submit",
+    "template:read", "rule:read", "account-manager:read", "installation:read", "installation:change", "installation:cancel",
+    "user:manage-team",
   ],
   // Sales sees installations to confirm what a change request adds, but doesn't request changes.
   Sales: ["project:read", "project:read-any", "payment:confirm", "project:reject", "account-manager:read", "installation:read", "installation:cancel"],
@@ -166,6 +178,19 @@ export function canAny(
  * yet, and changing its side only corrects the role picked at invitation.
  */
 export const EXTERNAL_ROLES: readonly UserRole[] = ["Partner", "Customer"];
+
+/**
+ * The roles a team manager may give (v1.19). Permissions still come with the
+ * role, never per person: a manager chooses which of these someone has.
+ */
+export const TEAM_ROLES: readonly UserRole[] = ["Requester", "Partner", "Customer"];
+
+/** The roles these permissions may give: every one for an administrator, the team's for a manager, none otherwise. */
+export function grantableRoles(permissions: readonly Permission[] | undefined): readonly UserRole[] {
+  if (can(permissions, "user:write")) return Object.keys(ROLE_PERMISSIONS) as UserRole[];
+  if (can(permissions, "user:manage-team")) return TEAM_ROLES;
+  return [];
+}
 
 const isExternal = (roles: readonly string[]) => roles.some((r) => (EXTERNAL_ROLES as readonly string[]).includes(r));
 

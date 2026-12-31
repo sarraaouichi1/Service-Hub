@@ -1,10 +1,10 @@
-import { ONBOARDING_COUNTRIES, buildXlsx, worksByCountry, type AuthUser } from "@service-hub/shared";
+import { buildXlsx, countryNameOf, worksByCountry, type AuthUser } from "@service-hub/shared";
 import { roleLabel } from "../../../data/display";
 
 /** Which countries an account works on (shared/scope.ts), as the admin screens show and export it. */
 export interface CountryChoice { countries: string[]; allCountries: boolean }
 
-export const countryName = (code: string) => ONBOARDING_COUNTRIES.find((c) => c.code === code)?.name ?? code;
+export const countryName = (code: string) => countryNameOf(code);
 
 /** "Belgium, Netherlands", "All countries", or "None". */
 export function countriesText(user: Pick<AuthUser, "countries" | "allCountries">): string {

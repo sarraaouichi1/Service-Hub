@@ -61,6 +61,7 @@ const TONE = {
   rose: { bg: "var(--sb-rose-50)", color: "var(--sb-rose-500)" },
   teal: { bg: "var(--sb-teal-50)", color: "var(--sb-teal-500)" },
   ink: { bg: "var(--sb-grey-900)", color: "var(--sb-sky-300)" },
+  sky: { bg: "var(--sb-sky-50)", color: "var(--sb-sky-500)" },
 } satisfies Record<string, Tone>;
 
 export const RULE_CATEGORY_TONE: Record<RuleCategory, Tone> = {
@@ -69,7 +70,7 @@ export const RULE_CATEGORY_TONE: Record<RuleCategory, Tone> = {
 };
 
 export const USER_ROLES: UserRole[] = [
-  "Admin", "Requester", "Sales", "Reviewer", "DevOps", "Partner", "Customer",
+  "Admin", "Requester", "Manager", "Sales", "Reviewer", "DevOps", "Partner", "Customer",
 ];
 
 /**
@@ -77,7 +78,7 @@ export const USER_ROLES: UserRole[] = [
  * key permissions and existing accounts); only the wording people see changes.
  */
 export const ROLE_LABELS: Record<UserRole, string> = {
-  Admin: "Admin", Requester: "Requester", Sales: "ISA team", Reviewer: "Reviewer",
+  Admin: "Admin", Requester: "Requester", Manager: "Team manager", Sales: "ISA team", Reviewer: "Reviewer",
   DevOps: "DevOps", Partner: "Partner", Customer: "Customer / Operator",
 };
 export const roleLabel = (role: UserRole | string) => ROLE_LABELS[role as UserRole] ?? role;
@@ -85,6 +86,7 @@ export const roleLabel = (role: UserRole | string) => ROLE_LABELS[role as UserRo
 export const ROLE_COLORS: Record<UserRole, Tone> = {
   Admin: TONE.ink,
   Requester: TONE.info,
+  Manager: TONE.sky,
   Sales: TONE.plum,
   Reviewer: TONE.warning,
   DevOps: TONE.teal,
@@ -130,7 +132,7 @@ export const PATCH_SEVERITY_TONE: Record<PatchSeverity, BadgeTone> = {
  */
 const ONE_PAGE_ROLES: readonly UserRole[] = ["Customer"];
 const SIMPLE_FORM_ROLES: readonly UserRole[] = ["Customer"];
-const STAFF_ROLES: readonly UserRole[] = ["Admin", "Requester", "Sales", "Reviewer", "Partner"];
+const STAFF_ROLES: readonly UserRole[] = ["Admin", "Requester", "Manager", "Sales", "Reviewer", "Partner"];
 
 export function onboardingLayoutFor(roles: readonly UserRole[] = []) {
   const prefersStepByStep = roles.some((r) => STAFF_ROLES.includes(r));

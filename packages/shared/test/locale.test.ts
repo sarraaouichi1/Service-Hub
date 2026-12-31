@@ -57,3 +57,24 @@ test("but keeps what the person chose themselves", () => {
 test("choosing the same country again changes nothing", () => {
   assert.deepEqual(localeForCountryChange({ country: "DE", lang: "de-DE", currency: "EUR", vat: "19", psp: "worldline" }, "DE", TEMPLATES), {});
 });
+
+test("a country template adds its country, language and currency to the form's lists (v1.19)", async () => {
+  const { countryOptions, languageOptions, currencyOptions, countryNameOf, isCountryCode, normalizeCountry, countryTemplateSchema } = await import("../src/index.js");
+  const added = [{ country: "IT", lang: "it-IT", currency: "EUR" }, { country: "SE", lang: "sv-SE", currency: "SEK" }, { country: "XX", lang: "xx", currency: "ZZZ" }];
+  const codes = countryOptions(added).map((c) => c.code);
+  assert.deepEqual(codes.slice(0, ONBOARDING_COUNTRIES.length), ONBOARDING_COUNTRIES.map((c) => c.code), "the built-in countries first, in their order");
+  assert.deepEqual(codes.slice(ONBOARDING_COUNTRIES.length), ["IT", "SE"], "then the added ones; a made-up code never");
+  assert.equal(countryOptions(TEMPLATES).length, ONBOARDING_COUNTRIES.length, "a template for a built-in country adds nothing");
+  assert.equal(countryNameOf("IT"), "Italy");
+  assert.equal(countryNameOf("GB"), "United Kingdom");
+  assert.equal(isCountryCode("XX"), false);
+  assert.equal(isCountryCode("EU"), false, "a grouping, not a country");
+  assert.equal(normalizeCountry("Italy"), "IT");
+  assert.ok(languageOptions(added).includes("sv-SE") && !languageOptions(added).includes("xx"));
+  assert.deepEqual(currencyOptions(added).slice(-1), ["SEK"]);
+  const currency = VALIDATION_RULES.find((r) => r.key === "currency")!;
+  assert.equal(currency.check!("SEK"), true, "the currency rule takes any ISO 4217 code");
+  assert.equal(currency.check!("EURO"), false);
+  assert.equal(countryTemplateSchema.safeParse({ title: "Italy", country: "it", lang: "it-IT", currency: "eur", vat: "22" }).data?.country, "IT");
+  assert.equal(countryTemplateSchema.safeParse({ title: "Italy", country: "IT", lang: "it-IT", currency: "EUR", vat: "101" }).success, false);
+});

@@ -10,6 +10,7 @@ export * from "./productSheets.js";
 export * from "./projectsView.js";
 export * from "./xlsx.js";
 export * from "./schemas/messaging.js";
+export * from "./schemas/templates.js";
 export * from "./installations.js";
 export * from "./lifecycle.js";
 export * from "./sheetImport.js";

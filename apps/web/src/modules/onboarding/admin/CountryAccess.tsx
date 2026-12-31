@@ -1,26 +1,34 @@
 import { useEffect, useRef, useState } from "react";
-import { ONBOARDING_COUNTRIES, type AuthUser } from "@service-hub/shared";
+import { countryOptions, type AuthUser } from "@service-hub/shared";
+import { useTemplates } from "../../../queries";
 import { Icon } from "../../../components/Icon";
 import { roleLabel } from "../../../data/display";
 import { countryName, type CountryChoice } from "./countries";
 
 /**
  * Which countries an account works on (shared/scope.ts). An access decision,
- * so only administrators set it, here: the person's own settings show it
- * read-only.
+ * so only administrators set it here, and team managers within their own
+ * countries (`only`, v1.19); the person's own settings show it read-only.
+ * The countries are the hub's: the built-in ones and those added on the
+ * Countries page.
  */
-export function CountryPicker({ value, onChange, error, idPrefix }: {
+export function CountryPicker({ value, onChange, error, idPrefix, only, legend = "Countries this person works on" }: {
   value: CountryChoice; onChange: (next: CountryChoice) => void; error?: string | null; idPrefix: string;
+  /** A team manager's countries: the only ones offered, and no All countries. */
+  only?: readonly string[] | null;
+  legend?: string;
 }) {
-  // A code the list doesn't offer (from a country template) stays choosable.
-  const codes = [...new Set([...ONBOARDING_COUNTRIES.map((c) => c.code), ...value.countries])];
+  const templates = useTemplates().data ?? [];
+  const offered = countryOptions(templates).map((c) => c.code).filter((code) => !only || only.includes(code));
+  // A code the list no longer offers (its template was deleted) stays visible while chosen.
+  const codes = [...new Set([...offered, ...(only ? [] : value.countries)])];
   const toggle = (code: string) => onChange({
     ...value,
     countries: value.countries.includes(code) ? value.countries.filter((c) => c !== code) : [...value.countries, code].sort(),
   });
   return (
     <fieldset className="country-picker" aria-describedby={error ? `${idPrefix}-error` : undefined}>
-      <legend className="country-picker-legend">Countries this person works on <span className="req-mark">*</span></legend>
+      <legend className="country-picker-legend">{legend} <span className="req-mark">*</span></legend>
       <div className="country-picker-options">
         {codes.map((code) => (
           <label key={code} className={`country-chip${value.countries.includes(code) ? " on" : ""}${value.allCountries ? " muted" : ""}`}>
@@ -29,18 +37,21 @@ export function CountryPicker({ value, onChange, error, idPrefix }: {
           </label>
         ))}
       </div>
-      <label className="country-all">
-        <input type="checkbox" checked={value.allCountries} onChange={(e) => onChange({ ...value, allCountries: e.target.checked })} />
-        <span><strong>All countries</strong> — the exception, for people who work across every country</span>
-      </label>
+      {!only && (
+        <label className="country-all">
+          <input type="checkbox" checked={value.allCountries} onChange={(e) => onChange({ ...value, allCountries: e.target.checked })} />
+          <span><strong>All countries</strong> — the exception, for people who work across every country</span>
+        </label>
+      )}
       {error && <div id={`${idPrefix}-error`} className="error-msg" role="alert">⚠ {error}</div>}
     </fieldset>
   );
 }
 
 /** Sets, or confirms, one account's countries. Saving unchanged confirms what the upgrade carried over. */
-export function CountriesDialog({ user, saving, error, onSave, onClose }: {
+export function CountriesDialog({ user, saving, error, onSave, onClose, only }: {
   user: AuthUser; saving: boolean; error: string | null; onSave: (choice: CountryChoice) => void; onClose: () => void;
+  only?: readonly string[] | null;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [choice, setChoice] = useState<CountryChoice>({ countries: user.countries ?? [], allCountries: Boolean(user.allCountries) });
@@ -62,8 +73,8 @@ export function CountriesDialog({ user, saving, error, onSave, onClose }: {
           </p>
         </div>
       </div>
-      <CountryPicker idPrefix={`countries-${user.id}`} value={choice} onChange={setChoice}
-        error={error ?? (empty ? "Choose at least one country, or All countries" : null)} />
+      <CountryPicker idPrefix={`countries-${user.id}`} value={choice} onChange={setChoice} only={only}
+        error={error ?? (empty ? (only ? "Choose at least one country" : "Choose at least one country, or All countries") : null)} />
       <div className="modal-actions">
         <button type="button" className="btn btn-secondary" onClick={() => dialog.current?.close()}>Cancel</button>
         <button type="button" className="btn btn-primary" disabled={saving || empty} onClick={() => onSave(choice)}>

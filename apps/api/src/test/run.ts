@@ -138,7 +138,7 @@ async function main() {
   check("admin may list users", (await call("/api/users", { cookie: admin.cookie })).status, 200);
   const denied = await call("/api/users", { cookie: customer.cookie });
   check("customer may not list users", denied.status, 403);
-  check("403 names the missing permission", denied.body?.required, "user:read");
+  check("403 names the permissions that would do", denied.body?.required, ["user:read", "user:manage-team"]);
   check("customer may not create users", (await call("/api/users", { method: "POST", cookie: customer.cookie, body: JSON.stringify({ email: "x@y.com", name: "X", roles: ["Admin"] }) })).status, 403);
 
   // ── User administration ─────────────────────────────────────────────────
@@ -584,6 +584,79 @@ async function main() {
   check("an administrator may delete an account that was used", (await call(`/api/users/${zedId}`, { method: "DELETE", cookie: admin.cookie })).status, 204);
   check("and the audit log says it had signed in", ((await prisma.auditEntry.findFirst({ where: { action: "user.deleted", targetId: zedId }, orderBy: { id: "desc" } }))?.summary ?? "").startsWith("Last signed in"), true);
   await prisma.user.deleteMany({ where: { email: "z@y.com" } });
+
+  // ── v1.19: a team manager looks after their countries' team ─────────────
+  {
+    const MANAGER = "manager@scheidt-bachmann.de";
+    const mgr = await login(MANAGER);
+    const post = (body: object, cookie = mgr.cookie) => call("/api/users", { method: "POST", cookie, body: JSON.stringify(body) });
+    const patch = (id: string, body: object, cookie = mgr.cookie) => call(`/api/users/${id}`, { method: "PATCH", cookie, body: JSON.stringify(body) });
+    const listed = async () => ((await call("/api/users", { cookie: mgr.cookie })).body?.users as { email: string }[]).map((u) => u.email).sort();
+    check("a team manager signs in with the team permission", (mgr.body?.user as { permissions: string[] })?.permissions.includes("user:manage-team"), true);
+    check("but not the administrator's", ["user:read", "user:write", "audit:read"].some((p) => (mgr.body?.user as { permissions: string[] }).permissions.includes(p)), false);
+    check("User management lists nobody outside their team", await listed(), []);
+    const req = await post({ email: "team.req@example.com", name: "Team Requester", roles: ["Requester"], countries: ["GB"] });
+    check("a manager invites a requester of their country", req.status, 201);
+    check("and gets the invitation link to pass on", /^\/activate\?token=/.test((req.body?.invitation as { activationPath: string })?.activationPath ?? ""), true);
+    const reqId = (req.body?.user as { id: string }).id;
+    check("a partner of their country", (await post({ email: "team.partner@example.com", name: "Team Partner", partner: "Partner GB Ltd", roles: ["Partner"], countries: ["GB"] })).status, 201);
+    const cust = await post({ email: "team.cust@example.com", name: "Team Customer", roles: ["Customer"], countries: ["GB"] });
+    check("and a customer, who keeps the country that puts them in the team", [cust.status, (cust.body?.user as { countries: string[] })?.countries], [201, ["GB"]]);
+    check("the invitation is audited under the manager's name", (await prisma.auditEntry.findFirst({ where: { action: "user.invited", targetId: reqId } }))?.actorName, "Team Manager Test");
+    for (const role of ["Admin", "Sales", "DevOps", "Reviewer", "Manager"]) {
+      check(`a manager can't give the ${role} role`, (await post({ email: `no.${role.toLowerCase()}@example.com`, name: "No", roles: [role], countries: ["GB"] })).status, 403);
+    }
+    check("nor invite someone for a country they don't manage", (await post({ email: "no.de@example.com", name: "No", roles: ["Requester"], countries: ["DE"] })).status, 403);
+    check("nor for a mix of theirs and another", (await post({ email: "no.mix@example.com", name: "No", roles: ["Requester"], countries: ["GB", "DE"] })).status, 403);
+    check("nor give All countries", (await post({ email: "no.all@example.com", name: "No", roles: ["Requester"], countries: ["GB"], allCountries: true })).status, 403);
+    check("an invitation needs its countries, a customer's too", (await post({ email: "no.none@example.com", name: "No", roles: ["Customer"] })).status, 422);
+    check("nor set the password: the person chooses it", (await post({ email: "no.pw@example.com", name: "No", roles: ["Requester"], countries: ["GB"], password: "A-fine-password1" })).status, 403);
+    check("none of the refused accounts exists", await prisma.user.count({ where: { email: { startsWith: "no." } } }), 0);
+    check("the team is listed, and only the team", await listed(), ["team.cust@example.com", "team.partner@example.com", "team.req@example.com"]);
+    // Activate the requester, as the person would.
+    const link = (await call(`/api/users/${reqId}/activation-link`, { method: "POST", cookie: mgr.cookie }));
+    check("a manager can send a new invitation link to their team", link.status, 200);
+    await call("/api/auth/activate", { method: "POST", body: JSON.stringify({ token: (link.body?.invitation as { activationPath: string }).activationPath.split("token=")[1], password: "Team-requester-pw1" }) });
+    check("deactivate a team member", (await patch(reqId, { status: "inactive" })).status, 200);
+    check("and reactivate them", (await patch(reqId, { status: "active" })).status, 200);
+    check("create a password reset link for them", (await call(`/api/users/${reqId}/password-reset-link`, { method: "POST", cookie: mgr.cookie })).status, 200);
+    const custId = (cust.body?.user as { id: string }).id;
+    check("change a role among the team's", (await patch(custId, { roles: ["Requester"] })).status, 200);
+    check("but not to one outside it", (await patch(custId, { roles: ["Admin"] })).status, 403);
+    check("nor move someone to a country they don't manage", (await patch(custId, { countries: ["DE"] })).status, 403);
+    check("nor to All countries", (await patch(custId, { allCountries: true })).status, 403);
+    check("nor delete an account", (await call(`/api/users/${custId}`, { method: "DELETE", cookie: mgr.cookie })).status, 403);
+    const requesterId = (await prisma.user.findUniqueOrThrow({ where: { email: PM } })).id;
+    const adminId = (await prisma.user.findUniqueOrThrow({ where: { email: ADMIN } })).id;
+    const partnerNl = (await prisma.user.findUniqueOrThrow({ where: { email: "partner@scheidt-bachmann.de" } })).id;
+    check("an All-countries requester is outside the team", (await patch(requesterId, { status: "inactive" })).status, 404);
+    check("so is an administrator", (await patch(adminId, { status: "inactive" })).status, 404);
+    check("and another country's partner", (await call(`/api/users/${partnerNl}/password-reset-link`, { method: "POST", cookie: mgr.cookie })).status, 404);
+    const mgrId = (await prisma.user.findUniqueOrThrow({ where: { email: MANAGER } })).id;
+    check("a manager can't change their own account here", (await patch(mgrId, { countries: ["GB", "DE"] })).status, 404);
+    check("an administrator gives the manager another country", (await patch(mgrId, { countries: ["DE", "GB"] }, admin.cookie)).status, 200);
+    check("which the manager may then invite for at once", (await post({ email: "team.de@example.com", name: "Team DE", roles: ["Requester"], countries: ["DE"] })).status, 201);
+    await patch(mgrId, { countries: ["GB"] }, admin.cookie);
+    check("taken away again, that account leaves the team", (await listed()).includes("team.de@example.com"), false);
+    check("a requester has no User management", (await call("/api/users", { cookie: (await login(PM)).cookie })).status, 403);
+    await prisma.user.deleteMany({ where: { email: { in: ["team.req@example.com", "team.partner@example.com", "team.cust@example.com", "team.de@example.com"] } } });
+  }
+
+  // ── v1.19: countries come from the country templates ────────────────────
+  {
+    const tplBody = (over: object) => JSON.stringify({ title: "Italy default", country: "IT", lang: "it-IT", currency: "EUR", vat: "22", psp: "", status: "active", ...over });
+    check("a template needs a real country", (await call("/api/templates", { method: "POST", cookie: admin.cookie, body: tplBody({ country: "XX" }) })).status, 422);
+    check("a real currency", (await call("/api/templates", { method: "POST", cookie: admin.cookie, body: tplBody({ currency: "EURO" }) })).status, 422);
+    check("a language tag", (await call("/api/templates", { method: "POST", cookie: admin.cookie, body: tplBody({ lang: "Italian" }) })).status, 422);
+    check("and a whole VAT rate", (await call("/api/templates", { method: "POST", cookie: admin.cookie, body: tplBody({ vat: "22.5" }) })).status, 422);
+    const it = await call("/api/templates", { method: "POST", cookie: admin.cookie, body: tplBody({ country: "it" }) });
+    check("a template for Italy adds the country, its code in capitals", [it.status, (it.body?.template as { country: string })?.country], [201, "IT"]);
+    const italian = await call("/api/users", { method: "POST", cookie: admin.cookie, body: JSON.stringify({ email: "it.req@example.com", name: "Italian Requester", roles: ["Requester"], countries: ["IT"] }) });
+    check("an account can then work on Italy", italian.status, 201);
+    check("a made-up country is still refused on an account", (await call("/api/users", { method: "POST", cookie: admin.cookie, body: JSON.stringify({ email: "qq@example.com", name: "QQ", roles: ["Requester"], countries: ["QQ"] }) })).status, 422);
+    await prisma.user.deleteMany({ where: { email: "it.req@example.com" } });
+    await prisma.template.deleteMany({ where: { id: (it.body?.template as { id: number }).id } });
+  }
 
   // ── Changing a role ──────────────────────────────────────────────────────
   const mover = await call("/api/users", { method: "POST", cookie: admin.cookie, body: JSON.stringify({ email: "mover@exmaple.com", name: "Role Mover", roles: ["Requester"], countries: ["GB"] }) });

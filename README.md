@@ -52,6 +52,7 @@ All seven share the password in `SEED_PASSWORD` (`ChangeMe123!dev` by default).
 |---|---|---|
 | Admin | `admin@scheidt-bachmann.de` | everything |
 | Requester (formerly Project Manager) | `requester@scheidt-bachmann.de` | create, edit and submit projects for their countries, and carry on with colleagues' there; the demo account is set to All countries |
+| Team manager | `manager@scheidt-bachmann.de` | a requester who also invites and looks after the requesters, partners and customers of their countries on User management; the demo account is set to GB |
 | Sales | `sales@scheidt-bachmann.de` | confirms delivery (correcting the sales order number or contract date itself) or rejects; sees what waits for them, what they approved and what was rejected |
 | Reviewer | `reviewer@scheidt-bachmann.de` | read projects; review, approve; read rules and the audit log |
 | DevOps | `devops@scheidt-bachmann.de` | sets up released onboardings and applies change requests; read and schedule patches; files no requests |

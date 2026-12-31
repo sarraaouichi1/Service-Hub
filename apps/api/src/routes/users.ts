@@ -1,22 +1,22 @@
 import type { FastifyInstance } from "fastify";
-import { formatDay, normalizeCountry, roleChangeProblem, valueChanges, worksByCountry } from "@service-hub/shared";
+import { can, coversCountries, formatDay, grantableRoles, isCountryCode, managesAccount, normalizeCountry, roleChangeProblem, valueChanges, worksByCountry, type AuthUser } from "@service-hub/shared";
 import { auditRequest } from "../data/audit.js";
 import { z } from "zod";
 import { passwordSchema } from "@service-hub/shared";
 import { prisma } from "../db.js";
 import { hashPassword } from "../auth/password.js";
 import { awaitsActivation, revokeAllSessions, toAuthUser } from "../auth/session.js";
-import { requirePermission } from "../rbac/guard.js";
+import { requireAnyPermission, requirePermission } from "../rbac/guard.js";
 import { issueActivationLink, issuePasswordResetLink } from "../auth/activation.js";
 
 const ROLE_VALUES = [
-  "Admin", "Requester", "Sales", "Reviewer", "DevOps", "Partner", "Customer",
+  "Admin", "Requester", "Manager", "Sales", "Reviewer", "DevOps", "Partner", "Customer",
 ] as const;
 
 const rolesSchema = z.array(z.enum(ROLE_VALUES)).min(1, "Give the user at least one role");
 
 /** Country codes, as the hub stores them (shared/scope.ts). */
-const countriesSchema = z.array(z.string().transform(normalizeCountry).refine(Boolean, "Pick countries from the list"))
+const countriesSchema = z.array(z.string().transform(normalizeCountry).refine(isCountryCode, "Pick countries from the list"))
   .max(50).transform((list) => [...new Set(list)].sort());
 
 const NEEDS_COUNTRIES = "Choose the countries this person works on, or All countries";
@@ -64,6 +64,24 @@ async function wouldOrphanAdmins(userId: string): Promise<boolean> {
   return admins.length <= 1 && admins.some((admin) => admin.id === userId);
 }
 
+const MANAGE = requireAnyPermission("user:write", "user:manage-team");
+const NOT_YOURS = "That account isn't in your team";
+
+/**
+ * What a team manager may not set (v1.19), or null. Administrators may set
+ * anything; a manager gives only the team's roles, only within their own
+ * countries, never All countries and never a password (the person chooses it).
+ */
+function teamProblem(actor: AuthUser, change: { roles?: readonly string[]; countries?: readonly string[]; allCountries?: boolean; password?: string }, after: { countries: readonly string[]; allCountries: boolean }): string | null {
+  if (can(actor.permissions, "user:write")) return null;
+  const allowed = grantableRoles(actor.permissions) as readonly string[];
+  if (change.roles && !change.roles.every((r) => allowed.includes(r))) return "You can give the Requester, Partner and Customer roles";
+  if (change.password !== undefined) return "The person chooses their own password through the invitation link";
+  if (after.allCountries) return "Only an administrator can give access to all countries";
+  if (!coversCountries(actor, after.countries)) return actor.allCountries ? NEEDS_COUNTRIES : "Choose countries you manage";
+  return null;
+}
+
 /** A user's fields as the audit trail compares them. */
 const USER_FIELDS = (u: { name: string; email: string; partner: string; roles: string[]; status: string; countries?: string[]; allCountries?: boolean }) => ({
   name: u.name, email: u.email, partner: u.partner, roles: [...u.roles].sort(), status: u.status,
@@ -71,16 +89,26 @@ const USER_FIELDS = (u: { name: string; email: string; partner: string; roles: s
 });
 
 export async function userRoutes(app: FastifyInstance) {
-  app.get("/users", { preHandler: requirePermission("user:read") }, async () => {
+  // A team manager sees only the accounts they manage (scope.ts).
+  app.get("/users", { preHandler: requireAnyPermission("user:read", "user:manage-team") }, async (request) => {
     const users = await prisma.user.findMany({ orderBy: { createdAt: "asc" } });
-    return { users: users.map(toAuthUser) };
+    const shown = can(request.authUser!.permissions, "user:read") ? users : users.filter((u) => managesAccount(request.authUser!, u));
+    return { users: shown.map(toAuthUser) };
   });
 
-  app.post("/users", { preHandler: requirePermission("user:write") }, async (request, reply) => {
+  app.post("/users", { preHandler: MANAGE }, async (request, reply) => {
     const parsed = createUserSchema.safeParse(request.body);
     if (!parsed.success) {
       return reply.code(422).send({ message: "Check the form", fieldErrors: invalid(parsed.error.issues) });
     }
+    // A manager's invitation always names its countries, a customer's too: they
+    // are how the account stays in that manager's team.
+    const byManager = !can(request.authUser!.permissions, "user:write");
+    if (byManager && parsed.data.countries.length === 0) {
+      return reply.code(422).send({ message: NEEDS_COUNTRIES, fieldErrors: { countries: NEEDS_COUNTRIES } });
+    }
+    const refused = teamProblem(request.authUser!, parsed.data, parsed.data);
+    if (refused) return reply.code(403).send({ message: refused });
 
     // No country, no access: someone who works by country starts with theirs.
     if (worksByCountry(parsed.data.roles) && !parsed.data.allCountries && parsed.data.countries.length === 0) {
@@ -131,10 +159,11 @@ export async function userRoutes(app: FastifyInstance) {
    */
   app.post<{ Params: { id: string } }>(
     "/users/:id/password-reset-link",
-    { preHandler: requirePermission("user:write") },
+    { preHandler: MANAGE },
     async (request, reply) => {
       const target = await prisma.user.findUnique({ where: { id: request.params.id } });
       if (!target) return reply.code(404).send({ message: "No such user" });
+      if (target.id !== request.authUser!.id && !managesAccount(request.authUser!, target)) return reply.code(404).send({ message: NOT_YOURS });
       if (target.id === request.authUser!.id) {
         return reply.code(409).send({ message: "Change your own password under Settings, Account" });
       }
@@ -159,10 +188,11 @@ export async function userRoutes(app: FastifyInstance) {
   /** A new link for someone who lost or never received theirs. Replaces the old one. */
   app.post<{ Params: { id: string } }>(
     "/users/:id/activation-link",
-    { preHandler: requirePermission("user:write") },
+    { preHandler: MANAGE },
     async (request, reply) => {
       const target = await prisma.user.findUnique({ where: { id: request.params.id } });
       if (!target) return reply.code(404).send({ message: "No such user" });
+      if (!managesAccount(request.authUser!, target)) return reply.code(404).send({ message: NOT_YOURS });
       if (!awaitsActivation(target)) {
         return reply.code(409).send({ message: "This account is already active — it doesn't need an invitation link" });
       }
@@ -180,7 +210,7 @@ export async function userRoutes(app: FastifyInstance) {
 
   app.patch<{ Params: { id: string } }>(
     "/users/:id",
-    { preHandler: requirePermission("user:write") },
+    { preHandler: MANAGE },
     async (request, reply) => {
       const parsed = updateUserSchema.safeParse(request.body);
       if (!parsed.success) {
@@ -189,6 +219,12 @@ export async function userRoutes(app: FastifyInstance) {
 
       const target = await prisma.user.findUnique({ where: { id: request.params.id } });
       if (!target) return reply.code(404).send({ message: "No such user" });
+      if (!managesAccount(request.authUser!, target)) return reply.code(404).send({ message: NOT_YOURS });
+      // The account stays in the manager's team after the change too.
+      const teamRefused = teamProblem(request.authUser!, parsed.data, {
+        countries: parsed.data.countries ?? target.countries, allCountries: parsed.data.allCountries ?? target.allCountries,
+      });
+      if (teamRefused) return reply.code(403).send({ message: teamRefused });
       // Only the person activates their account, by choosing a password through
       // the link. Marked active by someone else, it can't sign in and its link
       // stops working.

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { FormTextKey, RuleCategory, RuleSeverity, ValidationRule } from "../domain.js";
+import { COMMON_CURRENCIES, isoCurrencies } from "../locale.js";
 
 /**
  * The single definition of every field-level validation rule.
@@ -56,8 +57,8 @@ const atLeastMinVersion = (value: string) => {
   return true;
 };
 
-/** Currencies the Cell Computer step offers. Kept in step with that select. */
-export const CURRENCIES = ["GBP", "EUR", "CHF", "USD", "CAD"] as const;
+/** The currencies the form offers first; a country template may add others (`currencyOptions`). */
+export const CURRENCIES = COMMON_CURRENCIES;
 
 const digitsOnly = /^\d+$/;
 /**
@@ -109,10 +110,11 @@ export const VALIDATION_RULES: RuleDefinition[] = [
   },
   {
     id: 4, key: "currency", field: "Currency Code", category: "Localisation", type: "Enum (ISO 4217)",
-    pattern: CURRENCIES.join(", "), severity: "error", active: true,
+    // Any ISO 4217 code, since a country added on the Countries page brings its own (v1.19).
+    pattern: `ISO 4217 code: ${CURRENCIES.join(", ")}…`, severity: "error", active: true,
     description: "Must be a valid ISO 4217 code",
-    message: `Must be one of ${CURRENCIES.join(", ")}`,
-    check: (value) => (CURRENCIES as readonly string[]).includes(value),
+    message: "Must be an ISO 4217 currency code, such as EUR or GBP",
+    check: (value) => isoCurrencies().includes(value),
   },
   {
     id: 5, key: "lang", field: "Language Tag", category: "Localisation", type: "Regex",

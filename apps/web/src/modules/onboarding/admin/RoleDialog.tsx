@@ -12,8 +12,12 @@ import type { CountryChoice } from "./countries";
  * the server refuses the rest. A role that works by country is saved with its
  * countries, asked here in the same step.
  */
-export function RoleDialog({ user, saving, error, onSave, onClose }: {
+export function RoleDialog({ user, saving, error, onSave, onClose, grantable = USER_ROLES, only }: {
   user: AuthUser; saving: boolean; error: string | null;
+  /** The roles the person changing it may give (`grantableRoles`): a team manager, the team's. */
+  grantable?: readonly UserRole[];
+  /** A team manager's countries: every account they manage keeps to them. */
+  only?: readonly string[] | null;
   onSave: (change: { roles: UserRole[]; countries?: string[]; allCountries?: boolean }) => void;
   onClose: () => void;
 }) {
@@ -29,8 +33,9 @@ export function RoleDialog({ user, saving, error, onSave, onClose }: {
   // Never used (never signed in): every role, since nothing about it is set
   // yet. The server also counts submitted requests as use and refuses then.
   const used = Boolean(user.lastLoginAt);
-  const offered = USER_ROLES.filter((r) => !roleChangeProblem(user.roles, [r], { used }));
-  const byCountry = worksByCountry([role]);
+  const offered = USER_ROLES.filter((r) => grantable.includes(r) && !roleChangeProblem(user.roles, [r], { used }));
+  // A manager's team keeps its countries whatever the role, customers too (scope.ts).
+  const byCountry = worksByCountry([role]) || Boolean(only);
   const noCountries = byCountry && !countries.allCountries && countries.countries.length === 0;
   const unchanged = role === current && (!byCountry || (
     countries.allCountries === Boolean(user.allCountries) &&
@@ -57,8 +62,8 @@ export function RoleDialog({ user, saving, error, onSave, onClose }: {
       </select>
       {byCountry && (
         <div style={{ marginTop: 16 }}>
-          <CountryPicker idPrefix={`role-countries-${user.id}`} value={countries} onChange={setCountries}
-            error={noCountries ? "Choose at least one country, or All countries" : null} />
+          <CountryPicker idPrefix={`role-countries-${user.id}`} value={countries} onChange={setCountries} only={only}
+            error={noCountries ? (only ? "Choose at least one country" : "Choose at least one country, or All countries") : null} />
         </div>
       )}
       {role !== current && user.status === "active" && (

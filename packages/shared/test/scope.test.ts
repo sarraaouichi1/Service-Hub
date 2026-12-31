@@ -64,3 +64,27 @@ test("an account keeps to its side when its role changes", () => {
   assert.notEqual(roleChangeProblem(["Requester"], ["Customer"]), null);
   assert.equal(roleChangeProblem(["Customer"], ["Requester"], { used: false }), null);
 });
+
+test("a team manager manages the requesters, partners and customers of their countries, and nobody else (v1.19)", async () => {
+  const { managesAccount, coversCountries, grantableRoles, TEAM_ROLES } = await import("../src/index.js");
+  const manager = { id: "m", permissions: permissionsFor(["Manager"]), countries: ["GB"], allCountries: false };
+  const admin = { id: "a", permissions: permissionsFor(["Admin"]), countries: [], allCountries: false };
+  const account = (roles: string[], countries: string[], allCountries = false, id = "x") => ({ id, roles, countries, allCountries });
+  assert.equal(managesAccount(manager, account(["Requester"], ["GB"])), true);
+  assert.equal(managesAccount(manager, account(["Partner"], ["GB"])), true);
+  assert.equal(managesAccount(manager, account(["Customer"], ["GB"])), true);
+  assert.equal(managesAccount(manager, account(["Requester"], ["DE"])), false, "another country");
+  assert.equal(managesAccount(manager, account(["Requester"], ["GB", "DE"])), false, "partly another country");
+  assert.equal(managesAccount(manager, account(["Requester"], [], true)), false, "All countries is the administrator's");
+  assert.equal(managesAccount(manager, account(["Customer"], [])), false, "a customer with no country belongs to no team");
+  for (const role of ["Admin", "Sales", "DevOps", "Reviewer", "Manager"]) assert.equal(managesAccount(manager, account([role], ["GB"])), false, role);
+  assert.equal(managesAccount(manager, account(["Requester"], ["GB"], false, "m")), false, "not their own account");
+  assert.equal(managesAccount({ ...manager, allCountries: true }, account(["Requester"], ["DE"])), true, "an All-countries manager covers every country");
+  assert.equal(managesAccount(admin, account(["Admin"], [])), true);
+  assert.equal(managesAccount({ id: "r", permissions: permissionsFor(["Requester"]), countries: ["GB"] }, account(["Requester"], ["GB"])), false);
+  assert.deepEqual(grantableRoles(manager.permissions), TEAM_ROLES);
+  assert.equal(grantableRoles(admin.permissions).length, 8);
+  assert.deepEqual(grantableRoles(permissionsFor(["Requester"])), []);
+  assert.equal(coversCountries(manager, []), false);
+  assert.equal(worksByCountry(["Manager"]), true, "a manager's countries are set like a requester's");
+});

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { ONBOARDING_COUNTRIES, passwordSchema, worksByCountry } from "@service-hub/shared";
+import { isoCountries, passwordSchema, worksByCountry } from "@service-hub/shared";
 import { countriesText } from "../../admin/countries";
 import { Field } from "../../../../components/Field";
 import { Icon } from "../../../../components/Icon";
@@ -76,12 +76,13 @@ export function AccountSettingsView() {
             <Field label="Country you're based in">
               <select className="form-select" value={profile.country} onChange={(e) => set({ country: e.target.value })}>
                 <option value="">Not set</option>
-                {ONBOARDING_COUNTRIES.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
+                {/* Where someone is based, not access: every country. */}
+                {isoCountries().map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
               </select>
             </Field>
             {worksByCountry(currentUser.roles) && (
               // Which requests someone sees is an access decision: an administrator sets it.
-              <Field label="Countries you work on" hint="Set by an administrator — ask them to change it">
+              <Field label="Countries you work on" hint="Set by an administrator or your team manager — ask them to change it">
                 <input className="form-input" value={countriesText(currentUser)} readOnly aria-readonly="true" />
               </Field>
             )}

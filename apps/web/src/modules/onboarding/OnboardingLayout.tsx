@@ -27,6 +27,8 @@ interface NavLink {
   fuzzy?: boolean;
   /** Hidden from anyone who lacks any of these. The API enforces the same rule. */
   permission?: Permission | Permission[];
+  /** Hidden from anyone who holds none of these. */
+  anyPermission?: Permission[];
 }
 
 export function OnboardingLayout() {
@@ -102,7 +104,8 @@ function OnboardingShell() {
     // country's locale; the admin screen is for S&B staff.
     { to: "/onboarding/admin/templates", icon: "globe", label: "Countries", permission: ["template:read", "project:read-any"] },
     { to: "/onboarding/admin/rules", icon: "shield", label: "Validation rules", permission: "rule:read" },
-    { to: "/onboarding/admin/users", icon: "users", label: "User management", permission: "user:read" },
+    // Administrators see everyone; a team manager (v1.19) their own team.
+    { to: "/onboarding/admin/users", icon: "users", label: "User management", anyPermission: ["user:read", "user:manage-team"] },
     // Not "Notifications": that is the person's own inbox, just above. This is who
     // the workflow e-mails and posts to — the audit log's "Email and Teams" area.
     { to: "/onboarding/admin/notifications", icon: "mail", label: "Email and Teams", permission: "account-manager:read" },
@@ -112,7 +115,8 @@ function OnboardingShell() {
 
   // A section with nothing the user may reach shouldn't leave a heading behind.
   const allowed = (items: NavLink[]) => items.filter(item =>
-    !item.permission || [item.permission].flat().every(p => can(p)));
+    (!item.permission || [item.permission].flat().every(p => can(p)))
+    && (!item.anyPermission || item.anyPermission.some(p => can(p))));
 
   const renderNav = (items: NavLink[]) => items.map(item => (
     <Link key={item.to} to={item.to} className="nav-item"

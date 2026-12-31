@@ -1,16 +1,16 @@
 import { useState } from "react";
-import { worksByCountry, type AuthUser } from "@service-hub/shared";
+import { countryOptions, grantableRoles, worksByCountry, type AuthUser } from "@service-hub/shared";
 import type { InviteDraft, InviteDraftTextKey, UserRole } from "../../../types";
 import { ROLE_COLORS, USER_ROLES, roleLabel } from "../../../data/display";
 import { Icon } from "../../../components/Icon";
 import { AsyncSection } from "../../../components/AsyncSection";
 import { ApiError, type Invitation } from "../../../api";
-import { useCreateUser, useDeleteUser, useIssueActivationLink, useIssuePasswordResetLink, useUpdateUser, useUsers } from "../../../queries";
+import { useCreateUser, useDeleteUser, useIssueActivationLink, useIssuePasswordResetLink, useTemplates, useUpdateUser, useUsers } from "../../../queries";
 import { InvitationDialog } from "./InvitationDialog";
 import { CountriesDialog, CountryPicker } from "./CountryAccess";
 import { RoleDialog } from "./RoleDialog";
 import { useAuth } from "../../auth/useAuth";
-import { countriesText, exportCountryAccess, needsCountryCheck, type CountryChoice } from "./countries";
+import { countriesText, countryName, exportCountryAccess, needsCountryCheck, type CountryChoice } from "./countries";
 
 type Invite = InviteDraft & CountryChoice;
 const EMPTY_INVITE: Invite = { name: "", email: "", role: "Customer", partner: "", countries: [], allCountries: false };
@@ -35,8 +35,17 @@ function formatLastLogin(iso: string | null | undefined): string {
 export function AdminUsers() {
   const query = useUsers();
   const users = query.data ?? [];
+  const { user: me, can } = useAuth();
+  // A team manager (v1.19) sees the same page for their own team: the server
+  // lists only the accounts they manage and refuses anything outside it, so
+  // this only decides what to offer.
+  const team = !can("user:write");
+  const grantable = USER_ROLES.filter((r) => grantableRoles(me?.permissions).includes(r));
+  const templates = useTemplates().data ?? [];
+  const teamCountries = !team ? null : me?.allCountries ? countryOptions(templates).map((c) => c.code) : (me?.countries ?? []);
+  const emptyInvite: Invite = { ...EMPTY_INVITE, role: team ? "Requester" : EMPTY_INVITE.role };
   const [showInvite, setShowInvite] = useState(false);
-  const [invite, setInvite] = useState<Invite>(EMPTY_INVITE);
+  const [invite, setInvite] = useState<Invite>(emptyInvite);
   const [filter, setFilter] = useState<"all" | "check" | UserRole>("all");
   const [failure, setFailure] = useState<string | null>(null);
   const [editing, setEditing] = useState<AuthUser | null>(null);
@@ -51,7 +60,7 @@ export function AdminUsers() {
   // last active administrator can't be demoted or deactivated.
   const createUser = useCreateUser({
     onSuccess: (result) => {
-      setShowInvite(false); setInvite(EMPTY_INVITE); setFailure(null);
+      setShowInvite(false); setInvite(emptyInvite); setFailure(null);
       if (result.invitation) setIssued({ name: result.user.name, email: result.user.email, invitation: result.invitation });
     },
     onError: (error) => setFailure(error instanceof ApiError ? error.message : "Couldn't invite that user"),
@@ -77,13 +86,12 @@ export function AdminUsers() {
   // Any account but one's own (the server also keeps the last administrator).
   // A used one's name stays on its history; the confirmation says so, and
   // points at deactivating for someone who should only lose access.
-  const { user: me } = useAuth();
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const deleteUser = useDeleteUser({
     onError: (error) => setFailure(error instanceof ApiError ? error.message : "Couldn't delete that account"),
     onSuccess: () => { setConfirmDelete(null); setFailure(null); },
   });
-  const deletable = (u: AuthUser) => u.id !== me?.id;
+  const deletable = (u: AuthUser) => !team && u.id !== me?.id;
 
   const [roleEditing, setRoleEditing] = useState<AuthUser | null>(null);
   const [roleError, setRoleError] = useState<string | null>(null);
@@ -97,9 +105,11 @@ export function AdminUsers() {
     onSuccess: () => { setEditing(null); setCountryError(null); },
   });
 
-  const toCheck = users.filter(needsCountryCheck);
+  // Confirming what the v1.11 upgrade carried over is the administrator's.
+  const toCheck = team ? [] : users.filter(needsCountryCheck);
   const filtered = filter === "all" ? users : filter === "check" ? toCheck : users.filter(u => u.roles.includes(filter));
-  const inviteByCountry = worksByCountry([invite.role]);
+  // A manager's invitations always carry countries, a customer's too: that is how the account stays in their team.
+  const inviteByCountry = worksByCountry([invite.role]) || team;
   const inviteNeedsCountries = inviteByCountry && !invite.allCountries && invite.countries.length === 0;
 
   const sendInvite = () => {
@@ -117,8 +127,12 @@ export function AdminUsers() {
     <div className="fade-in">
       <div className="page-header" style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start" }}>
         <div>
-          <div className="page-title">User Management</div>
-          <div className="page-desc">Manage platform access, roles, and permissions.</div>
+          <div className="page-title">{team ? "Your team" : "User Management"}</div>
+          <div className="page-desc">
+            {team
+              ? `Invite and look after your team's requesters, partners and customers. What each person may do comes with their role. Your countries: ${me?.allCountries ? "all" : (me?.countries ?? []).map(countryName).join(", ")}.`
+              : "Manage platform access, roles, and permissions."}
+          </div>
         </div>
         <button className="btn btn-primary" onClick={() => setShowInvite(true)}>
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
@@ -153,14 +167,15 @@ export function AdminUsers() {
                 value={invite.role}
                 onChange={e => setInvite({ ...invite, role: e.target.value as UserRole })}
               >
-                {USER_ROLES.map(r => <option key={r} value={r}>{roleLabel(r)}</option>)}
+                {grantable.map(r => <option key={r} value={r}>{roleLabel(r)}</option>)}
               </select>
             </div>
           </div>
           {inviteByCountry && (
             <div style={{ marginBottom: 16 }}>
-              <CountryPicker idPrefix="invite-countries" value={invite} onChange={(c) => setInvite({ ...invite, ...c })}
-                error={inviteNeedsCountries && invite.email && invite.name ? "Choose at least one country, or All countries" : null} />
+              <CountryPicker idPrefix="invite-countries" value={invite} onChange={(c) => setInvite({ ...invite, ...c })} only={teamCountries}
+                legend={invite.role === "Customer" ? "Country of this customer" : undefined}
+                error={inviteNeedsCountries && invite.email && invite.name ? (team ? "Choose at least one country" : "Choose at least one country, or All countries") : null} />
             </div>
           )}
           <div style={{ display: "flex", gap: 10 }}>
@@ -199,7 +214,7 @@ export function AdminUsers() {
 
       {/* Filter tabs */}
       <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
-        {(["all", ...(toCheck.length ? ["check" as const] : []), ...USER_ROLES] as ("all" | "check" | UserRole)[]).map(r => (
+        {(["all", ...(toCheck.length ? ["check" as const] : []), ...grantable] as ("all" | "check" | UserRole)[]).map(r => (
           <button key={r} onClick={() => setFilter(r)}
             style={{ padding: "5px 12px", borderRadius: 20, border: "1px solid", fontSize: 12, fontWeight: 600, cursor: "pointer", transition: "all 0.12s",
               background: filter === r ? "var(--navy)" : "var(--color-surface)",
@@ -228,6 +243,11 @@ export function AdminUsers() {
         </div>
         <AsyncSection query={query} label="users">
           {() => <>
+        {filtered.length === 0 && (
+          <div className="small text-muted" style={{ padding: "18px" }}>
+            {team && users.length === 0 ? "Nobody in your team yet. Invite your first colleague with Invite User." : "No accounts match this filter."}
+          </div>
+        )}
         {filtered.map((u, i) => (
           <div key={u.id} style={{ display: "grid", gridTemplateColumns: "2.3fr 2fr 1.1fr 1.1fr 1.6fr 1fr 104px", columnGap: 12, padding: "12px 18px", borderBottom: i < filtered.length - 1 ? "1px solid var(--gray-100)" : "none", alignItems: "center" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -250,7 +270,7 @@ export function AdminUsers() {
             </div>
             <div style={{ fontSize: 12.5, color: "var(--gray-600)" }}>{u.partner}</div>
             <div className="user-countries">
-              {worksByCountry(u.roles) ? <>
+              {worksByCountry(u.roles) || team ? <>
                 <button type="button" className="link-button" onClick={() => { setCountryError(null); setEditing(u); }} aria-label={`Countries for ${u.name}`}>
                   {countriesText(u)}
                 </button>
@@ -305,10 +325,11 @@ export function AdminUsers() {
       {issued && <InvitationDialog {...issued} onClose={() => setIssued(null)} />}
       {roleEditing && (
         <RoleDialog user={roleEditing} saving={saveRole.isPending} error={roleError} onClose={() => setRoleEditing(null)}
+          grantable={grantable} only={teamCountries}
           onSave={(change) => saveRole.mutate({ id: roleEditing.id, patch: change })} />
       )}
       {editing && (
-        <CountriesDialog user={editing} saving={saveCountries.isPending} error={countryError} onClose={() => setEditing(null)}
+        <CountriesDialog user={editing} saving={saveCountries.isPending} error={countryError} onClose={() => setEditing(null)} only={teamCountries}
           onSave={(c) => saveCountries.mutate({ id: editing.id, patch: { countries: c.countries, allCountries: c.allCountries } })} />
       )}
     </div>

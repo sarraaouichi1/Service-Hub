@@ -3,19 +3,11 @@ import { z } from "zod";
 import { prisma } from "../db.js";
 import { DEFAULT_PLATFORM_CONFIG } from "../data/seed-data.js";
 import { audit } from "../data/audit.js";
-import { cancellationSettingsSchema, valueChanges, type AuditTargetType } from "@service-hub/shared";
+import { cancellationSettingsSchema, countryTemplateSchema, valueChanges, type AuditTargetType } from "@service-hub/shared";
 import type { Prisma } from "@prisma/client";
 import { requirePermission } from "../rbac/guard.js";
 
-const templateSchema = z.object({
-  title: z.string().min(1, "A title is required"),
-  country: z.string().min(1, "A country is required"),
-  lang: z.string().min(1, "A language tag is required"),
-  currency: z.string().min(1, "A currency is required"),
-  vat: z.string().min(1, "A VAT rate is required"),
-  psp: z.string().default(""),
-  status: z.enum(["active", "draft"]).default("draft"),
-});
+const templateSchema = countryTemplateSchema;
 
 const ruleUpdateSchema = z.object({
   active: z.boolean().optional(),
